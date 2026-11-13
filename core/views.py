@@ -1,3 +1,6 @@
 from django.shortcuts import render
+from .models import Guardian
 
-# Create your views here.
+def guardian_list(request):
+    guardians = Guardian.objects.all() 
+    return render(request, 'guardian_list.html', {'guardians': guardians})
