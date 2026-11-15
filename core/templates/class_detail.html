@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block content %}
+
+{% load humanize %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h2>{{ class_level.name }} - Student List</h2>
+        <p class="text-muted mb-0">{{ class_level.school.name }}</p>
+    </div>
+    <div>
+        <a href="{% url 'register_student_in_class' class_level.id %}" class="btn btn-primary me-2">Register Student</a>
+        <!-- PASS FILTERS TO EXPORT -->
+        <a href="{% url 'export_students' class_level.id %}?filter_status={{ filter_status }}&filter_category={{ filter_category }}" class="btn btn-success me-2">Download Report</a>
+        <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary">Back to Dashboard</a>
+    </div>
+</div>
+
+<!-- Class Totals (Updates based on filters) -->
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card bg-primary text-white shadow-sm"><div class="card-body text-center"><h6>Expected</h6><h4>₦{{ class_expected|intcomma }}</h4></div></div>
+    </div>
+    <div class="col-md-3">
+        <div class="card bg-success text-white shadow-sm"><div class="card-body text-center"><h6>Collected</h6><h4>₦{{ class_collected|intcomma }}</h4></div></div>
+    </div>
+    <div class="col-md-3">
+        <div class="card bg-danger text-white shadow-sm"><div class="card-body text-center"><h6>Outstanding</h6><h4>₦{{ class_outstanding|intcomma }}</h4></div></div>
+    </div>
+    <div class="col-md-3">
+        <div class="card bg-dark text-white shadow-sm"><div class="card-body text-center"><h6>Collection Rate</h6><h4>{{ class_rate }}%</h4></div></div>
+    </div>
+</div>
+
+<!-- Filters -->
+<div class="card shadow-sm mb-3">
+    <div class="card-body bg-light">
+        <form method="GET" class="row align-items-end">
+            <div class="col-md-4">
+                <label class="fw-bold">Filter by Status</label>
+                <select name="filter_status" class="form-select">
+                    <option value="">All Students</option>
+                    <option value="owing" {% if filter_status == 'owing' %}selected{% endif %}>Only Owing</option>
+                    <option value="cleared" {% if filter_status == 'cleared' %}selected{% endif %}>Only Cleared</option>
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="fw-bold">Filter by Fee Category</label>
+                <select name="filter_category" class="form-select">
+                    <option value="">All Categories</option>
+                    {% for cat in categories %}
+                    <option value="{{ cat.name }}" {% if filter_category == cat.name %}selected{% endif %}>{{ cat.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4">
+                <button type="submit" class="btn btn-primary w-100">Apply Filters</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-body">
+        <table class="table table-hover align-middle">
+            <!-- ... YOUR EXISTING TABLE CODE ... -->
+        </table>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-body">
+        <table class="table table-hover align-middle">
+            <thead class="table-dark">
+                <tr>
+                    <th>Admission No.</th>
+                    <th>Student Name</th>
+                    <th>Total Fees</th>
+                    <th>Total Paid</th>
+                    <th>Balance</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for student in students %}
+                <tr>
+                    <td>{{ student.admission_number }}</td>
+                    <td class="fw-bold">{{ student.first_name }} {{ student.last_name }}</td>
+                    <td>₦{{ student.total_owed }}</td>
+                    <td class="text-success">₦{{ student.total_paid|intcomma }}</td>
+                    <td class="text-danger fw-bold">₦{{ student.balance|intcomma }}</td>
+                    <td><span class="badge bg-{{ student.status_color }}">{{ student.status|intcomma }}</span></td>
+                    <td>
+                        <!-- THIS IS THE FIX FOR THE VIEW PROFILE BUTTON -->
+                        <a href="{% url 'student_detail' student.id %}" class="btn btn-sm btn-primary">View Profile</a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="text-center py-4 text-muted">No students match your filters.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

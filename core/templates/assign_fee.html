@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row justify-content-center mt-4">
+    <div class="col-md-6">
+        <div class="card shadow-sm">
+            <div class="card-body p-4">
+                <h3 class="mb-4">Assign Fee to {{ student.first_name }}</h3>
+                <form method="POST">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label>Fee Category</label>
+                        {{ form.category }}
+                    </div>
+                    <div class="mb-3">
+                        <label>Term</label>
+                        {{ form.term }}
+                    </div>
+                    <div class="mb-3">
+                        <label>Amount (₦)</label>
+                        <!-- Add class="money-input" and change to type="text" -->
+                        <input type="text" name="amount" class="form-control money-input" required placeholder="e.g. 50,000">
+                    </div>
+                    <button type="submit" class="btn btn-success w-100 mt-3">Add Fee Invoice</button>
+                    <a href="{% url 'student_detail' student.id %}" class="btn btn-outline-secondary w-100 mt-2">Cancel</a>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.querySelectorAll('.money-input').forEach(input => {
+        input.addEventListener('input', function(e) {
+            let value = this.value.replace(/[^0-9.]/g, '');
+            let parts = value.split('.');
+            parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+            if (parts.length > 1) {
+                parts[1] = parts[1].slice(0, 2);
+                this.value = parts[0] + '.' + parts[1];
+            } else {
+                this.value = parts[0];
+            }
+        });
+    });
+</script>
+{% endblock %}

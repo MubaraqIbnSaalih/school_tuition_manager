@@ -2,12 +2,25 @@ from django.db import models
 from django.utils import timezone
 
 class School(models.Model):
+    SCHOOL_TYPES = (
+        ('Primary', 'Primary Only'),
+        ('Secondary', 'Secondary Only'),
+        ('Both', 'Both Primary and Secondary'),
+    )
     name = models.CharField(max_length=255)
+    school_type = models.CharField(max_length=20, choices=SCHOOL_TYPES, default='Both')
     address = models.TextField(blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
         return self.name
+
+class ClassLevel(models.Model):
+    school = models.ForeignKey(School, on_delete=models.CASCADE)
+    name = models.CharField(max_length=50) # e.g., "JSS1", "Primary 1"
+
+    def __str__(self):
+        return f"{self.name} ({self.school.name})"
 
 class Guardian(models.Model):
     school = models.ForeignKey(School, on_delete=models.CASCADE)
@@ -20,10 +33,11 @@ class Guardian(models.Model):
 
 class Student(models.Model):
     guardian = models.ForeignKey(Guardian, on_delete=models.CASCADE, related_name='students')
+    class_level = models.ForeignKey(ClassLevel, on_delete=models.SET_NULL, null=True) # Now a dropdown
     first_name = models.CharField(max_length=100)
+    middle_name = models.CharField(max_length=100, blank=True, null=True)
     last_name = models.CharField(max_length=100)
     admission_number = models.CharField(max_length=50, unique=True)
-    current_class = models.CharField(max_length=50)
 
     def __str__(self):
         return f"{self.first_name} {self.last_name} ({self.admission_number})"
@@ -36,17 +50,26 @@ class AcademicSession(models.Model):
         return self.name
 
 class Term(models.Model):
+    TERM_CHOICES = (
+        ('First Term', 'First Term'),
+        ('Second Term', 'Second Term'),
+        ('Third Term', 'Third Term'),
+    )
     session = models.ForeignKey(AcademicSession, on_delete=models.CASCADE)
-    name = models.CharField(max_length=50) # e.g., "First Term"
+    name = models.CharField(max_length=50, choices=TERM_CHOICES) # Now a dropdown
 
     def __str__(self):
         return f"{self.name} - {self.session.name}"
 
 class FeeCategory(models.Model):
     school = models.ForeignKey(School, on_delete=models.CASCADE)
-    name = models.CharField(max_length=100) # e.g., "Tuition", "Bus"
+    name = models.CharField(max_length=100) 
     parent_category = models.ForeignKey('self', on_delete=models.SET_NULL, blank=True, null=True, related_name='sub_categories')
     is_optional = models.BooleanField(default=False)
+
+    class Meta:
+        verbose_name = "Fee Category"
+        verbose_name_plural = "Fee Categories" # Fixes the spelling!
 
     def __str__(self):
         if self.parent_category:
@@ -60,7 +83,6 @@ class StudentFee(models.Model):
     amount = models.DecimalField(max_digits=10, decimal_places=2) 
 
     class Meta:
-        # This prevents billing the same student twice for the same category in the same term
         unique_together = ('student', 'term', 'category')
 
     def __str__(self):
@@ -69,13 +91,12 @@ class StudentFee(models.Model):
 class Payment(models.Model):
     guardian = models.ForeignKey(Guardian, on_delete=models.CASCADE, related_name='payments')
     amount = models.DecimalField(max_digits=10, decimal_places=2)
-    # Automatically sets the date to today
-    payment_date = models.DateField(default=timezone.now) 
+    payment_datetime = models.DateTimeField(default=timezone.now) 
     payment_method = models.CharField(max_length=50, default='Cash') 
     reference_number = models.CharField(max_length=100, blank=True, null=True) 
     
     def __str__(self):
-        return f"Payment of NGN {self.amount} by {self.guardian.name} on {self.payment_date}"
+        return f"Payment of NGN {self.amount} by {self.guardian.name} on {self.payment_datetime}"
 
 class PaymentAllocation(models.Model):
     payment = models.ForeignKey(Payment, on_delete=models.CASCADE, related_name='allocations')
@@ -83,4 +104,4 @@ class PaymentAllocation(models.Model):
     amount_allocated = models.DecimalField(max_digits=10, decimal_places=2)
     
     def __str__(self):
-        return f"NGN {self.amount_allocated} for {self.student_fee.student.first_name} (from {self.payment.guardian.name})"
+        return f"NGN {self.amount_allocated} for {self.student_fee.student.first_name}"

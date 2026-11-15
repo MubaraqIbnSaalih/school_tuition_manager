@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row justify-content-center mt-5">
+    <div class="col-md-8 text-center">
+        <h2 class="mb-4">Register a Student</h2>
+        <p class="text-muted mb-5">Select a class below to begin registering a student.</p>
+        <div class="row">
+            {% for class in classes %}
+            <div class="col-md-4 mb-4">
+                <a href="{% url 'register_student_in_class' class.id %}" class="text-decoration-none">
+                    <div class="card shadow-sm border-success h-100">
+                        <div class="card-body py-5">
+                            <h3 class="text-success">{{ class.name }}</h3>
+                            <p class="text-muted mb-0">Click to register</p>
+                        </div>
+                    </div>
+                </a>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}

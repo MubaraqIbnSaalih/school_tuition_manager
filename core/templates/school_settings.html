@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2 class="mb-4">School Setup & Settings</h2>
+
+<ul class="nav nav-tabs mb-4" id="myTab" role="tablist">
+  <li class="nav-item" role="presentation">
+    <button class="nav-link active fw-bold" id="session-tab" data-bs-toggle="tab" data-bs-target="#session" type="button">Academic Sessions</button>
+  </li>
+  <li class="nav-item" role="presentation">
+    <button class="nav-link fw-bold" id="term-tab" data-bs-toggle="tab" data-bs-target="#term" type="button">Terms</button>
+  </li>
+  <li class="nav-item" role="presentation">
+    <button class="nav-link fw-bold" id="class-tab" data-bs-toggle="tab" data-bs-target="#class" type="button">Classes</button>
+  </li>
+</ul>
+
+<div class="tab-content" id="myTabContent">
+  
+  <!-- SESSIONS TAB -->
+  <div class="tab-pane fade show active" id="session" role="tabpanel">
+    <div class="row">
+        <div class="col-md-4">
+            <div class="card shadow-sm">
+                <div class="card-header bg-dark text-white">Add New Session</div>
+                <div class="card-body">
+                    <form method="POST">
+                        {% csrf_token %}
+                        <div class="mb-3">{{ session_form.name }}</div>
+                        <button type="submit" name="add_session" class="btn btn-primary w-100">Add Session</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-8">
+            <div class="card shadow-sm">
+                <div class="card-body">
+                    <table class="table">
+                        <thead><tr><th>Session Name</th></tr></thead>
+                        <tbody>
+                            {% for session in sessions %}
+                            <tr><td>{{ session.name }}</td></tr>
+                            {% empty %}<tr><td>No sessions added.</td></tr>{% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+  </div>
+
+  <!-- TERMS TAB -->
+  <div class="tab-pane fade" id="term" role="tabpanel">
+    <div class="row">
+        <div class="col-md-4">
+            <div class="card shadow-sm">
+                <div class="card-header bg-dark text-white">Add New Term</div>
+                <div class="card-body">
+                    <form method="POST">
+                        {% csrf_token %}
+                        <div class="mb-3">
+                            <label>Session</label>
+                            {{ term_form.session }}
+                        </div>
+                        <div class="mb-3">
+                            <label>Term Name</label>
+                            {{ term_form.name }}
+                        </div>
+                        <button type="submit" name="add_term" class="btn btn-primary w-100">Add Term</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-8">
+            <div class="card shadow-sm">
+                <div class="card-body">
+                    <table class="table">
+                        <thead><tr><th>Term</th><th>Session</th></tr></thead>
+                        <tbody>
+                            {% for term in terms %}
+                            <tr><td>{{ term.name }}</td><td>{{ term.session.name }}</td></tr>
+                            {% empty %}<tr><td colspan="2">No terms added.</td></tr>{% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+  </div>
+
+  <!-- CLASSES TAB -->
+  <div class="tab-pane fade" id="class" role="tabpanel">
+    <div class="row">
+        <div class="col-md-4">
+            <div class="card shadow-sm">
+                <div class="card-header bg-dark text-white">Add New Class</div>
+                <div class="card-body">
+                    <form method="POST">
+                        {% csrf_token %}
+                        <div class="mb-3">{{ class_form.name }}</div>
+                        <button type="submit" name="add_class" class="btn btn-primary w-100">Add Class</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-8">
+            <div class="card shadow-sm">
+                <div class="card-body">
+                    <table class="table">
+                        <thead><tr><th>Class Name</th></tr></thead>
+                        <tbody>
+                            {% for class in classes %}
+                            <tr><td>{{ class.name }}</td></tr>
+                            {% empty %}<tr><td>No classes added.</td></tr>{% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+  </div>
+
+</div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+{% endblock %}

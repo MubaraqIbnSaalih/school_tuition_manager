@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2>{{ school.name }} - Financial Dashboard</h2>
+</div>
+
+<!-- Top Level Analytics (Your Vision) -->
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card text-white bg-primary mb-3 shadow-sm">
+            <div class="card-body">
+                <h6>Total Expected</h6>
+                <h3 class="display-6">₦{{ total_expected|intcomma }}</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-white bg-success mb-3 shadow-sm">
+            <div class="card-body">
+                <h6>Total Collected</h6>
+                <h3 class="display-6">₦{{ total_collected|intcomma }}</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-white bg-danger mb-3 shadow-sm">
+            <div class="card-body">
+                <h6>Outstanding</h6>
+                <h3 class="display-6">₦{{ total_outstanding|intcomma }}</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-white bg-dark mb-3 shadow-sm">
+            <div class="card-body">
+                <h6>Collection Rate</h6>
+                <h3 class="display-6">{{ collection_percentage }}%</h3>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Drill Down into Classes -->
+<div class="card shadow-sm">
+    <div class="card-header bg-secondary text-white">
+        <h5 class="mb-0">Classes Breakdown</h5>
+    </div>
+    <div class="card-body">
+        <table class="table table-hover align-middle">
+            <thead class="table-dark">
+                <tr>
+                    <th>Class Name</th>
+                    <th>Students</th>
+                    <th>Expected</th>
+                    <th>Collected</th>
+                    <th>Outstanding</th>
+                    <th>Rate</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for data in class_data %}
+                <tr>
+                    <td class="fw-bold">{{ data.class_obj.name }}</td>
+                    <td>{{ data.student_count }}</td>
+                    <td>₦{{ data.expected|intcomma }}</td>
+                    <td class="text-success">₦{{ data.collected|intcomma }}</td>
+                    <td class="text-danger">₦{{ data.outstanding|intcomma }}</td>
+                    <td><span class="badge bg-info text-dark">{{ data.rate }}%</span></td>
+                    <td>
+                        <a href="{% url 'class_detail' data.class_obj.id %}" class="btn btn-sm btn-primary">View Students</a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="7" class="text-center">No classes added yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

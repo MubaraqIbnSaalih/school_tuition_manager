@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row justify-content-center mt-4">
+    <div class="col-md-10">
+        
+        <!-- Payment Summary Card -->
+        <div class="card shadow-sm mb-4 border-primary">
+            <div class="card-header bg-primary text-white">
+                <h4 class="mb-0">Allocating Payment for {{ payment.guardian.name }}</h4>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-4">
+                        <strong>Total Amount Paid:</strong> <br>
+                        <span class="fs-4 text-success">₦{{ payment.amount }}</span>
+                    </div>
+                    <div class="col-md-4">
+                        <strong>Payment Method:</strong> <br>
+                        {{ payment.payment_method }}
+                    </div>
+                    <div class="col-md-4">
+                        <strong>Unallocated Balance:</strong> <br>
+                        <span class="fs-4 text-danger">₦{{ unallocated_balance }}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Allocation Table -->
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <h5 class="mb-3">Students & Their Outstanding Fees</h5>
+                <form method="POST">
+                    {% csrf_token %}
+                    <table class="table table-bordered">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Student</th>
+                                <th>Fee Category</th>
+                                <th>Term</th>
+                                <th>Total Fee</th>
+                                <th>Amount to Allocate (₦)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for fee in student_fees %}
+                            <tr>
+                                <td>{{ fee.student.first_name }} {{ fee.student.last_name }}</td>
+                                <td>{{ fee.category.name }}</td>
+                                <td>{{ fee.term.name }}</td>
+                                <td>₦{{ fee.amount }}</td>
+                                <td>
+                                    <!-- We use the fee ID as the name of the input -->
+                                    <input type="number" name="fee_{{ fee.id }}" class="form-control" placeholder="0.00" step="0.01" min="0">
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="5" class="text-center">No fees have been assigned to this guardian's students yet. Go to the Admin panel to create a StudentFee.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    
+                    {% if student_fees %}
+                        <button type="submit" class="btn btn-success w-100 mt-3">Save Allocations</button>
+                    {% endif %}
+                    <a href="{% url 'payment_list' %}" class="btn btn-outline-secondary w-100 mt-2">Back to Payments</a>
+                </form>
+            </div>
+        </div>
+
+    </div>
+</div>
+{% endblock %}

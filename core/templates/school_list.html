@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2>Schools</h2>
+    <a href="{% url 'add_school' %}" class="btn btn-primary">+ Add New School</a>
+</div>
+
+<div class="row">
+    {% for school in schools %}
+    <div class="col-md-4">
+        <div class="card shadow-sm mb-4 border-0">
+            <div class="card-body text-center bg-dark text-white rounded">
+                <h4>{{ school.name }}</h4>
+                <p class="text-light mb-4">{{ school.school_type }}</p>
+                <a href="{% url 'school_detail' school.id %}" class="btn btn-light w-100 fw-bold text-dark">View Classes</a>
+            </div>
+        </div>
+    </div>
+    {% empty %}
+    <div class="col-12">
+        <div class="alert alert-warning">No schools found in the database. Click "+ Add New School" to create one.</div>
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}

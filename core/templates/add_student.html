@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row justify-content-center mt-4">
+    <div class="col-md-8">
+        <div class="card shadow-sm">
+            <div class="card-body p-4">
+                <h3 class="mb-4">Register New Student</h3>
+                <form method="POST">
+                    {% csrf_token %}
+                    
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <label class="fw-bold">First Name</label>
+                            {{ form.first_name }}
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="fw-bold">Middle Name</label>
+                            {{ form.middle_name }}
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="fw-bold">Last Name</label>
+                            {{ form.last_name }}
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="fw-bold">Admission Number</label>
+                        {{ form.admission_number }}
+                    </div>
+                    
+                    {% if form.class_level.is_hidden %}
+                        {{ form.class_level }}
+                    {% else %}
+                        <div class="mb-3">
+                            <label class="fw-bold">Class Level</label>
+                            {{ form.class_level }}
+                        </div>
+                    {% endif %}
+                    
+                    <div class="mb-3">
+                        <label class="fw-bold">Guardian Name</label>
+                        {{ form.guardian_name }}
+                        <div class="form-text text-muted">Leave blank to automatically use "[Student Name] Parent".</div>
+                    </div>
+                    
+                    <hr>
+                    <h5 class="mb-3 text-primary">Assign Fees (Optional)</h5>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="fw-bold">Select Term</label>
+                            {{ form.term }}
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="fw-bold">Select Fees</label>
+                            <div class="border p-3 rounded" style="max-height: 150px; overflow-y: auto;">
+                                {% for checkbox in form.selected_fees %}
+                                    <div class="form-check">
+                                        {{ checkbox.tag }}
+                                        <label class="form-check-label">{{ checkbox.choice_label }}</label>
+                                    </div>
+                                {% endfor %}
+                            </div>
+                            <div class="form-text text-muted">You can assign the exact amounts later on the profile.</div>
+                        </div>
+                    </div>
+                    
+                    <button type="submit" class="btn btn-success w-100 mt-3">Register Student</button>
+                    <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary w-100 mt-2">Cancel</a>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
