@@ -1,5 +1,6 @@
 import re
 import csv
+from django.contrib.auth.decorators import login_required
 from decimal import Decimal
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
@@ -9,6 +10,7 @@ from .models import *
 from .forms import *
 
 # --- Dashboard & School ---
+@login_required
 def dashboard(request):
     school = School.objects.first()
     if not school:
@@ -60,6 +62,7 @@ def dashboard(request):
     }
     return render(request, 'dashboard.html', context)
 
+@login_required
 def add_school(request):
     if request.method == 'POST':
         form = SchoolForm(request.POST)
@@ -70,16 +73,19 @@ def add_school(request):
         form = SchoolForm()
     return render(request, 'add_school.html', {'form': form})
 
+@login_required
 def school_list(request):
     schools = School.objects.all()
     return render(request, 'school_list.html', {'schools': schools})
 
+@login_required
 def school_detail(request, school_id):
     school = get_object_or_404(School, id=school_id)
     classes = ClassLevel.objects.filter(school=school)
     return render(request, 'school_detail.html', {'school': school, 'classes': classes})
 
 # --- Classes & Students ---
+@login_required
 def class_detail(request, class_id):
     class_level = get_object_or_404(ClassLevel, id=class_id)
     students = Student.objects.filter(class_level=class_level)
@@ -120,14 +126,17 @@ def class_detail(request, class_id):
     class_rate = (class_collected / class_expected * 100) if class_expected > 0 else 0
 
     categories = FeeCategory.objects.all()
+    terms = Term.objects.all()
     context = {
         'class_level': class_level, 'students': student_data,
+        'categories': categories, 'terms': terms,
         'categories': categories, 'filter_category': filter_category, 'filter_status': filter_status,
         'class_expected': class_expected, 'class_collected': class_collected,
         'class_outstanding': class_outstanding, 'class_rate': round(class_rate, 1)
     }
     return render(request, 'class_detail.html', context)
 
+@login_required
 def export_class_students(request, class_id):
     class_level = get_object_or_404(ClassLevel, id=class_id)
     students = Student.objects.filter(class_level=class_level)
@@ -173,10 +182,12 @@ def export_class_students(request, class_id):
     
     return response
 
+@login_required
 def register_student_start(request):
     classes = ClassLevel.objects.all()
     return render(request, 'register_student_start.html', {'classes': classes})
 
+@login_required
 def register_student(request, class_id=None):
     preset_class = None
     if class_id:
@@ -195,22 +206,32 @@ def register_student(request, class_id=None):
             
             term = form.cleaned_data.get('term')
             selected_fees = form.cleaned_data.get('selected_fees')
+            
             if term and selected_fees:
                 for category in selected_fees:
+                    # Look for the default structure for this class/term/category
+                    structure = FeeStructure.objects.filter(
+                        class_level=student.class_level, term=term, category=category
+                    ).first()
+                    
+                    # If it exists, use the amount. Otherwise, 0.
+                    fee_amount = structure.amount if structure else Decimal('0.00')
+                    
                     StudentFee.objects.create(
-                        student=student, term=term, category=category, amount=0
+                        student=student, term=term, category=category, amount=fee_amount
                     )
             
             messages.success(request, "Student registered successfully!")
-            return redirect('class_detail', class_id=student.class_level.id) 
+            return redirect('student_detail', student_id=student.id) # Take them straight to profile to verify
     else:
         form = StudentForm(preset_class=preset_class)
     return render(request, 'add_student.html', {'form': form})
-
+@login_required
 def student_list(request):
     students = Student.objects.all()
     return render(request, 'student_list.html', {'students': students})
 
+@login_required
 def student_detail(request, student_id):
     student = get_object_or_404(Student, id=student_id)
     fees = student.fees.all()
@@ -227,6 +248,7 @@ def student_detail(request, student_id):
     }
     return render(request, 'student_detail.html', context)
 
+@login_required
 def record_student_payment(request, student_id):
     if request.method == 'POST':
         student = get_object_or_404(Student, id=student_id)
@@ -287,6 +309,7 @@ def record_student_payment(request, student_id):
             
         return redirect('student_detail', student_id=student.id)
 
+@login_required
 def assign_fee(request, student_id):
     student = get_object_or_404(Student, id=student_id)
     if request.method == 'POST':
@@ -295,22 +318,33 @@ def assign_fee(request, student_id):
             student_fee = form.save(commit=False)
             student_fee.student = student
             
-            raw_amount = form.cleaned_data.get('amount')
-            if isinstance(raw_amount, str):
-                student_fee.amount = Decimal(re.sub(r'[^\d.]', '', raw_amount))
+            # The form has already cleaned the amount, so we just use it directly
+            student_fee.amount = form.cleaned_data.get('amount')
                 
-            student_fee.save()
-            messages.success(request, f"Added fee.")
-            return redirect('student_detail', student_id=student.id)
+            try:
+                student_fee.save()
+                messages.success(request, f"Added {student_fee.category.name} fee invoice successfully.")
+                return redirect('student_detail', student_id=student.id)
+            except Exception as e:
+                messages.error(request, "This student already has this fee for the selected term.")
+        else:
+            error_list = []
+            for field, errors in form.errors.items():
+                for error in errors:
+                    error_list.append(f"{field.capitalize()}: {error}")
+            messages.error(request, f"Failed to add fee. {', '.join(error_list)}")
     else:
         form = AssignFeeForm()
+        
     return render(request, 'assign_fee.html', {'form': form, 'student': student})
-
 # --- Payments & Allocations ---
+
+@login_required
 def payment_list(request):
     payments = Payment.objects.all().order_by('-payment_datetime')
     return render(request, 'payment_list.html', {'payments': payments})
 
+@login_required
 def allocate_payment(request, payment_id):
     payment = get_object_or_404(Payment, id=payment_id)
     students = payment.guardian.students.all()
@@ -342,10 +376,13 @@ def allocate_payment(request, payment_id):
     return render(request, 'allocate_payment.html', {'payment': payment, 'student_fees': student_fees, 'unallocated_balance': unallocated_balance})
 
 # --- Fees Setup ---
+
+@login_required
 def fee_category_list(request):
     categories = FeeCategory.objects.all()
     return render(request, 'fee_category_list.html', {'categories': categories})
 
+@login_required
 def add_fee_category(request):
     if request.method == 'POST':
         form = FeeCategoryForm(request.POST)
@@ -359,6 +396,7 @@ def add_fee_category(request):
         form = FeeCategoryForm()
     return render(request, 'add_fee_category.html', {'form': form})
 
+@login_required
 def edit_fee_category(request, category_id):
     category = get_object_or_404(FeeCategory, id=category_id)
     if request.method == 'POST':
@@ -372,6 +410,7 @@ def edit_fee_category(request, category_id):
     return render(request, 'edit_fee_category.html', {'form': form, 'category': category})
 
 # --- School Settings ---
+@login_required
 def school_settings(request):
     school = School.objects.first()
     
@@ -400,21 +439,137 @@ def school_settings(request):
                 class_level.save()
                 messages.success(request, "Class Level added.")
                 return redirect('school_settings')
+                
+        elif 'add_fee_structure' in request.POST: # NEW
+            fee_form = FeeStructureForm(request.POST)
+            if fee_form.is_valid():
+                fee_form.save()
+                messages.success(request, "Class Fee Structure added.")
+                return redirect('school_settings')
     else:
         session_form = AcademicSessionForm()
         term_form = TermForm()
         class_form = ClassLevelForm()
+        fee_form = FeeStructureForm() # NEW
         
     sessions = AcademicSession.objects.filter(school=school)
     terms = Term.objects.filter(session__school=school)
     classes = ClassLevel.objects.filter(school=school)
+    fee_structures = FeeStructure.objects.filter(class_level__school=school) # NEW
     
     context = {
         'session_form': session_form, 'term_form': term_form, 'class_form': class_form,
+        'fee_form': fee_form, 'fee_structures': fee_structures,
         'sessions': sessions, 'terms': terms, 'classes': classes,
     }
     return render(request, 'school_settings.html', context)
 
+@login_required
 def record_payment_start(request):
     classes = ClassLevel.objects.all()
     return render(request, 'record_payment_start.html', {'classes': classes})
+
+@login_required
+def payment_detail(request, payment_id):
+    payment = get_object_or_404(Payment, id=payment_id)
+    allocations = payment.allocations.all()
+    return render(request, 'payment_detail.html', {'payment': payment, 'allocations': allocations})
+
+@login_required
+def delete_payment(request, payment_id):
+    if request.method == 'POST':
+        payment = get_object_or_404(Payment, id=payment_id)
+        amount = payment.amount
+        payer = payment.guardian.name
+        payment.delete() # This deletes the payment and its allocations
+        messages.success(request, f"Payment of ₦{amount:,.2f} by {payer} has been deleted. Balances restored.")
+        return redirect('payment_list')
+    return redirect('payment_list')
+
+def edit_student_fee(request, fee_id):
+    fee = get_object_or_404(StudentFee, id=fee_id)
+    if request.method == 'POST':
+        raw_amount = request.POST.get('amount')
+        clean_amount = re.sub(r'[^\d.]', '', raw_amount)
+        if clean_amount:
+            fee.amount = Decimal(clean_amount)
+            fee.save()
+            messages.success(request, "Fee amount updated.")
+        return redirect('student_detail', student_id=fee.student.id)
+    
+    return render(request, 'edit_student_fee.html', {'fee': fee})
+
+@login_required
+def print_receipt(request, payment_id):
+    payment = get_object_or_404(Payment, id=payment_id)
+    allocations = payment.allocations.all()
+    school = School.objects.first()
+    
+    context = {
+        'payment': payment,
+        'allocations': allocations,
+        'school': school,
+    }
+    return render(request, 'receipt.html', context)
+
+@login_required
+def generate_invoices(request, class_id):
+    class_level = get_object_or_404(ClassLevel, id=class_id)
+    
+    if request.method == 'POST':
+        term_id = request.POST.get('term')
+        if not term_id:
+            messages.error(request, "Please select a term.")
+            return redirect('class_detail', class_id=class_level.id)
+            
+        term = get_object_or_404(Term, id=term_id)
+        
+        # 1. Get all the default fees for this class and term
+        structures = FeeStructure.objects.filter(class_level=class_level, term=term)
+        
+        if not structures.exists():
+            messages.error(request, f"Failed: No Fee Structure found for {class_level.name} in {term.name}. Please go to Settings -> Class Fees and add them first.")
+            return redirect('class_detail', class_id=class_level.id)
+
+        # 2. Get all students in this class
+        students = Student.objects.filter(class_level=class_level)
+        
+        if not students.exists():
+            messages.warning(request, f"There are no students registered in {class_level.name}.")
+            return redirect('class_detail', class_id=class_level.id)
+
+        count_created = 0
+        count_skipped = 0
+        
+        # 3. Loop through every student and every fee structure
+        for student in students:
+            for structure in structures:
+                fee, created = StudentFee.objects.get_or_create(
+                    student=student,
+                    term=term,
+                    category=structure.category,
+                    defaults={'amount': structure.amount}
+                )
+                if created:
+                    count_created += 1
+                else:
+                    count_skipped += 1
+                    
+        messages.success(request, f"Success: Generated {count_created} new invoices. (Skipped {count_skipped} that already existed).")
+        return redirect('print_class_bills', class_id=class_level.id)
+        
+    return redirect('class_detail', class_id=class_level.id)
+
+@login_required
+def print_class_bills(request, class_id):
+    class_level = get_object_or_404(ClassLevel, id=class_id)
+    students = Student.objects.filter(class_level=class_level)
+    school = School.objects.first()
+    
+    # We just need the students and their fees
+    context = {
+        'class_level': class_level,
+        'students': students,
+        'school': school,
+    }
+    return render(request, 'print_class_bills.html', context)

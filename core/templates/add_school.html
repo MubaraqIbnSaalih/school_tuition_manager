@@ -3,14 +3,34 @@
 {% block content %}
 <div class="row justify-content-center mt-5">
     <div class="col-md-6">
-        <div class="card shadow">
+        <div class="card shadow-lg border-0">
             <div class="card-body p-5">
-                <h3 class="text-center mb-4">Welcome! Setup Your School</h3>
-                <p class="text-muted text-center mb-4">Before you can start managing fees, please enter your school details.</p>
+                <div class="text-center mb-4">
+                    <h2 class="fw-bold text-primary">Welcome to STM Portal</h2>
+                    <p class="text-muted">Let's set up your school to get started.</p>
+                </div>
+                
                 <form method="POST">
                     {% csrf_token %}
-                    {{ form.as_p }}
-                    <button type="submit" class="btn btn-primary w-100 mt-3">Save and Continue</button>
+                    
+                    <div class="mb-4">
+                        <label class="fw-bold mb-2">School Name</label>
+                        {{ form.name }}
+                        {% if form.name.errors %}
+                            <div class="text-danger small mt-1">{{ form.name.errors.0 }}</div>
+                        {% endif %}
+                        <div class="form-text text-muted">e.g. Bright Future Academy</div>
+                    </div>
+
+                    <div class="mb-4">
+                        <label class="fw-bold mb-2">School Address (Optional)</label>
+                        {{ form.address }}
+                        {% if form.address.errors %}
+                            <div class="text-danger small mt-1">{{ form.address.errors.0 }}</div>
+                        {% endif %}
+                    </div>
+
+                    <button type="submit" class="btn btn-primary w-100 btn-lg mt-3">Save & Continue to Dashboard</button>
                 </form>
             </div>
         </div>

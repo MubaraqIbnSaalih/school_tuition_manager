@@ -1,14 +1,14 @@
 from django import forms
-from .models import Guardian, School, Student, ClassLevel, Payment, StudentFee, FeeCategory, Term, AcademicSession
+from decimal import Decimal
+from .models import Guardian, School, Student, ClassLevel, Payment, StudentFee, FeeCategory, Term, AcademicSession, FeeStructure
 
 class SchoolForm(forms.ModelForm):
     class Meta:
         model = School
-        fields = ['name', 'school_type', 'address']
+        fields = ['name', 'address'] # Removed 'school_type'
         widgets = {
-            'address': forms.Textarea(attrs={'rows': 3, 'class': 'form-control'}),
             'name': forms.TextInput(attrs={'class': 'form-control'}),
-            'school_type': forms.Select(attrs={'class': 'form-select'}),
+            'address': forms.Textarea(attrs={'rows': 3, 'class': 'form-control'}),
         }
 
 class GuardianForm(forms.ModelForm):
@@ -69,14 +69,20 @@ class PaymentForm(forms.ModelForm):
         }
 
 class AssignFeeForm(forms.ModelForm):
+    amount = forms.CharField(widget=forms.TextInput(attrs={'class': 'form-control money-input', 'placeholder': 'e.g. 50,000'}))
     class Meta:
         model = StudentFee
         fields = ['term', 'category', 'amount']
         widgets = {
             'term': forms.Select(attrs={'class': 'form-select'}),
             'category': forms.Select(attrs={'class': 'form-select'}),
-            'amount': forms.NumberInput(attrs={'class': 'form-control', 'placeholder': 'e.g. 50000'}),
         }
+    def clean_amount(self):
+        raw_amount = self.cleaned_data.get('amount')
+        if not raw_amount: raise forms.ValidationError("This field is required.")
+        clean_amount = str(raw_amount).replace(',', '').strip()
+        try: return Decimal(clean_amount)
+        except ValueError: raise forms.ValidationError("Enter a valid number.")
 
 class FeeCategoryForm(forms.ModelForm):
     class Meta:
@@ -112,3 +118,21 @@ class ClassLevelForm(forms.ModelForm):
         widgets = {
             'name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. JSS1, Primary 4'}),
         }
+
+
+class FeeStructureForm(forms.ModelForm):
+    class Meta:
+        model = FeeStructure
+        fields = ['class_level', 'term', 'category', 'amount']
+        widgets = {
+            'class_level': forms.Select(attrs={'class': 'form-select'}),
+            'term': forms.Select(attrs={'class': 'form-select'}),
+            'category': forms.Select(attrs={'class': 'form-select'}),
+            'amount': forms.TextInput(attrs={'class': 'form-control money-input', 'placeholder': 'e.g. 150,000'}),
+        }
+    def clean_amount(self):
+        raw_amount = self.cleaned_data.get('amount')
+        if not raw_amount: raise forms.ValidationError("This field is required.")
+        clean_amount = str(raw_amount).replace(',', '').strip()
+        try: return Decimal(clean_amount)
+        except ValueError: raise forms.ValidationError("Enter a valid number.")

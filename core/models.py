@@ -1,14 +1,9 @@
 from django.db import models
+import uuid
 from django.utils import timezone
 
 class School(models.Model):
-    SCHOOL_TYPES = (
-        ('Primary', 'Primary Only'),
-        ('Secondary', 'Secondary Only'),
-        ('Both', 'Both Primary and Secondary'),
-    )
     name = models.CharField(max_length=255)
-    school_type = models.CharField(max_length=20, choices=SCHOOL_TYPES, default='Both')
     address = models.TextField(blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -93,10 +88,16 @@ class Payment(models.Model):
     amount = models.DecimalField(max_digits=10, decimal_places=2)
     payment_datetime = models.DateTimeField(default=timezone.now) 
     payment_method = models.CharField(max_length=50, default='Cash') 
-    reference_number = models.CharField(max_length=100, blank=True, null=True) 
+    # Auto-generates a reference number like 'REF-8A2B9C' if left blank
+    reference_number = models.CharField(max_length=100, blank=True, unique=True) 
+    
+    def save(self, *args, **kwargs):
+        if not self.reference_number:
+            self.reference_number = f"REF-{uuid.uuid4().hex[:6].upper()}"
+        super().save(*args, **kwargs)
     
     def __str__(self):
-        return f"Payment of NGN {self.amount} by {self.guardian.name} on {self.payment_datetime}"
+        return f"{self.reference_number} - NGN {self.amount} by {self.guardian.name}"
 
 class PaymentAllocation(models.Model):
     payment = models.ForeignKey(Payment, on_delete=models.CASCADE, related_name='allocations')
@@ -105,3 +106,15 @@ class PaymentAllocation(models.Model):
     
     def __str__(self):
         return f"NGN {self.amount_allocated} for {self.student_fee.student.first_name}"
+
+class FeeStructure(models.Model):
+    class_level = models.ForeignKey(ClassLevel, on_delete=models.CASCADE, related_name='fee_structures')
+    term = models.ForeignKey(Term, on_delete=models.CASCADE)
+    category = models.ForeignKey(FeeCategory, on_delete=models.CASCADE)
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+
+    class Meta:
+        unique_together = ('class_level', 'term', 'category')
+
+    def __str__(self):
+        return f"{self.class_level.name} - {self.category.name} ({self.term.name}): NGN {self.amount}"

@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block content %}
+<div class="row justify-content-center mt-4">
+    <div class="col-md-8">
+        <div class="card shadow-sm mb-4">
+            <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+                <h4 class="mb-0">Payment Details ({{ payment.reference_number }})</h4>
+                <a href="{% url 'payment_list' %}" class="btn btn-sm btn-light">Back to Log</a>
+            </div>
+            <div class="card-body">
+                <div class="row mb-4">
+                    <div class="col-md-6">
+                        <p><strong>Payer:</strong> {{ payment.guardian.name }}</p>
+                        <p><strong>Phone:</strong> {{ payment.guardian.phone_number }}</p>
+                    </div>
+                    <div class="col-md-6 text-end">
+                        <p><strong>Date:</strong> {{ payment.payment_datetime|date:"M d, Y - H:i A" }}</p>
+                        <p><strong>Method:</strong> {{ payment.payment_method }}</p>
+                        <h4 class="text-success">₦{{ payment.amount|intcomma }}</h4>
+                    </div>
+                </div>
+
+                <h5 class="border-bottom pb-2">Allocation Breakdown</h5>
+                <table class="table table-sm">
+                    <thead>
+                        <tr><th>Student</th><th>Fee Category</th><th>Term</th><th>Amount</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for alloc in allocations %}
+                        <tr>
+                            <td>{{ alloc.student_fee.student.first_name }} {{ alloc.student_fee.student.last_name }}</td>
+                            <td>{{ alloc.student_fee.category.name }}</td>
+                            <td>{{ alloc.student_fee.term.name }}</td>
+                            <td>₦{{ alloc.amount_allocated|intcomma }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+
+                <!-- The Correction Section -->
+                <div class="mt-5 p-3 bg-light border border-danger rounded">
+                    <h6 class="text-danger fw-bold">Danger Zone</h6>
+                    <p class="text-muted small mb-3">If this payment was recorded by mistake, deleting it will reverse the allocations and restore the students' outstanding balances.</p>
+                    <form method="POST" action="{% url 'delete_payment' payment.id %}">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Are you absolutely sure you want to delete this payment? This action cannot be undone.');">
+                            Delete Payment & Reverse Balances
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

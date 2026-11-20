@@ -12,7 +12,7 @@
         <div class="card text-white bg-primary mb-3 shadow-sm">
             <div class="card-body">
                 <h6>Total Expected</h6>
-                <h3 class="display-6">₦{{ total_expected|intcomma }}</h3>
+                <h3 class="mb-0 fs-4">₦{{ total_expected|floatformat:0|intcomma }}</h3>
             </div>
         </div>
     </div>
@@ -20,7 +20,7 @@
         <div class="card text-white bg-success mb-3 shadow-sm">
             <div class="card-body">
                 <h6>Total Collected</h6>
-                <h3 class="display-6">₦{{ total_collected|intcomma }}</h3>
+                <h3 class="mb-0 fs-4">₦{{ total_collected|floatformat:0|intcomma }}</h3>
             </div>
         </div>
     </div>
@@ -28,7 +28,7 @@
         <div class="card text-white bg-danger mb-3 shadow-sm">
             <div class="card-body">
                 <h6>Outstanding</h6>
-                <h3 class="display-6">₦{{ total_outstanding|intcomma }}</h3>
+                <h3 class="mb-0 fs-4">₦{{ total_outstanding|floatformat:0|intcomma }}</h3>
             </div>
         </div>
     </div>
@@ -36,7 +36,7 @@
         <div class="card text-white bg-dark mb-3 shadow-sm">
             <div class="card-body">
                 <h6>Collection Rate</h6>
-                <h3 class="display-6">{{ collection_percentage }}%</h3>
+                <h3 class="mb-0 fs-4">{{ collection_percentage }}%</h3>
             </div>
         </div>
     </div>

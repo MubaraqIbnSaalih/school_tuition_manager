@@ -4,7 +4,7 @@
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-4">
     <h2>Student Profile: {{ student.first_name }} {{ student.last_name }}</h2>
-    <a href="{% url 'student_list' %}" class="btn btn-outline-secondary">Back to Students</a>
+    <a href="{% url 'class_detail' student.class_level.id %}" class="btn btn-outline-secondary">Back to Class</a>
 </div>
 
 <div class="row">
@@ -56,18 +56,16 @@
             <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
                 <span>Fee Breakdown</span>
                 <div>
-                    <!-- Always allow adding fees -->
                     <a href="{% url 'assign_fee' student.id %}" class="btn btn-sm btn-light fw-bold me-2">+ Add Fee</a>
                     
-                    <!-- Only allow payment if they owe money -->
-                    {% if outstanding_balance > 0 %}
-                        <button class="btn btn-sm btn-light fw-bold" data-bs-toggle="modal" data-bs-target="#paymentModal">
-                            + Record Payment
-                        </button>
+                    <!-- SMART BUTTON LOGIC -->
+                    {% if total_owed == 0 %}
+                        <button class="btn btn-sm btn-secondary fw-bold" disabled title="Add a fee first to enable payments">No Fees Assigned</button>
+                    {% elif outstanding_balance > 0 %}
+                        <!-- ACTIONABLE BUTTON -->
+                        <button class="btn btn-sm btn-warning fw-bold text-dark" data-bs-toggle="modal" data-bs-target="#paymentModal">+ Record Payment</button>
                     {% else %}
-                        <button class="btn btn-sm btn-secondary fw-bold" disabled title="Student is fully paid">
-                            Fully Paid
-                        </button>
+                        <button class="btn btn-sm btn-success fw-bold" disabled>Fully Paid</button>
                     {% endif %}
                 </div>
             </div>
@@ -80,6 +78,7 @@
                             <th>Amount</th>
                             <th>Paid</th>
                             <th>Balance</th>
+                            <th>Action</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -90,6 +89,9 @@
                             <td>₦{{ fee.amount|intcomma }}</td>
                             <td class="text-success">₦{{ fee.paid|intcomma }}</td> 
                             <td class="text-danger">₦{{ fee.balance|intcomma }}</td>
+                            <td>
+                                <a href="{% url 'edit_student_fee' fee.id %}" class="btn btn-sm btn-outline-secondary">Edit Amount</a>
+                            </td>
                         </tr>
                         {% empty %}
                         <tr>
@@ -107,25 +109,31 @@
 <div class="card shadow-sm mt-4">
     <div class="card-header bg-dark text-white">Payment History</div>
     <div class="card-body">
-        <table class="table table-sm">
+        <table class="table table-sm align-middle">
             <thead>
                 <tr>
                     <th>Date</th>
                     <th>Amount Paid</th>
                     <th>Method</th>
                     <th>Allocated To</th>
+                    <th>Action</th>
                 </tr>
             </thead>
             <tbody>
                 {% for fee in fees %}
                     {% for allocation in fee.allocations.all %}
                     <tr>
-                        <td>{{ allocation.payment.payment_datetime|date:"M d, Y" }}</td>
+                        <td>{{ allocation.payment.payment_datetime|date:"M d, Y - H:i A" }}</td>
                         <td class="text-success">₦{{ allocation.amount_allocated|intcomma }}</td>
                         <td>{{ allocation.payment.payment_method }}</td>
                         <td>{{ fee.category.name }}</td>
+                        <td>
+                            <a href="{% url 'print_receipt' allocation.payment.id %}" target="_blank" class="btn btn-sm btn-outline-secondary">Print Receipt</a>
+                        </td>
                     </tr>
                     {% endfor %}
+                {% empty %}
+                <tr><td colspan="5" class="text-center text-muted">No payments made yet.</td></tr>
                 {% endfor %}
             </tbody>
         </table>
@@ -146,7 +154,7 @@
               <div class="row mb-4">
                   <div class="col-md-6">
                       <label class="fw-bold">Total Amount Received (₦)</label>
-                    <input type="text" name="total_amount" class="form-control form-control-lg money-input" placeholder="e.g. 150,000">
+                      <input type="text" name="total_amount" class="form-control form-control-lg money-input" required placeholder="e.g. 150,000">
                   </div>
                   <div class="col-md-6">
                       <label class="fw-bold">Payment Method</label>
@@ -196,16 +204,9 @@
     // Event Delegation: Works for modals and dynamically loaded content
     document.addEventListener('input', function (e) {
         if (e.target.classList.contains('money-input')) {
-            // 1. Remove non-numeric characters except decimals
             let value = e.target.value.replace(/[^0-9.]/g, '');
-            
-            // 2. Split into integer and decimal parts
             let parts = value.split('.');
-            
-            // 3. Add commas to the integer part
             parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-            
-            // 4. Reassemble and limit to 2 decimal places
             if (parts.length > 1) {
                 parts[1] = parts[1].slice(0, 2);
                 e.target.value = parts[0] + '.' + parts[1];

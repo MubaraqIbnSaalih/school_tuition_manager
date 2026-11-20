@@ -4,19 +4,21 @@
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h2>Payment Audit Log</h2>
-    <p class="text-muted mb-0">This is a permanent, read-only record of all transactions.</p>
+    <p class="text-muted mb-0">This is a permanent record of all transactions.</p>
 </div>
 
 <div class="card shadow-sm">
     <div class="card-body">
-        <table class="table table-hover">
+        <table class="table table-hover align-middle">
             <thead class="table-dark">
                 <tr>
                     <th>Date & Time</th>
                     <th>Payer (Guardian)</th>
+                    <th>Student(s) Paid For</th>
                     <th>Amount</th>
                     <th>Method</th>
                     <th>Ref / Teller</th>
+                    <th>Action</th>
                 </tr>
             </thead>
             <tbody>
@@ -24,13 +26,23 @@
                 <tr>
                     <td>{{ payment.payment_datetime|date:"M d, Y - H:i A" }}</td>
                     <td>{{ payment.guardian.name }}</td>
+                    <td>
+                        <!-- This regroups allocations by student so we don't get duplicates -->
+                        {% regroup payment.allocations.all by student_fee.student as student_list %}
+                        {% for student in student_list %}
+                            <span class="badge bg-secondary">{{ student.grouper.first_name }} {{ student.grouper.last_name }}</span>
+                        {% endfor %}
+                    </td>
                     <td class="text-success fw-bold">₦{{ payment.amount|intcomma }}</td>
                     <td>{{ payment.payment_method }}</td>
-                    <td>{{ payment.reference_number|default:"-" }}</td>
+                    <td>{{ payment.reference_number }}</td>
+                    <td>
+                        <a href="{% url 'payment_detail' payment.id %}" class="btn btn-sm btn-outline-primary">View Details</a>
+                    </td>
                 </tr>
                 {% empty %}
                 <tr>
-                    <td colspan="5" class="text-center py-4 text-muted">No payments have been recorded yet.</td>
+                    <td colspan="7" class="text-center py-4 text-muted">No payments have been recorded yet.</td>
                 </tr>
                 {% endfor %}
             </tbody>

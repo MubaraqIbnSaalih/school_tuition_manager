@@ -10,6 +10,9 @@
     </div>
     <div>
         <a href="{% url 'register_student_in_class' class_level.id %}" class="btn btn-primary me-2">Register Student</a>
+        <button class="btn btn-warning fw-bold text-dark me-2" data-bs-toggle="modal" data-bs-target="#invoiceModal">
+    Generate Invoices
+        </button>
         <!-- PASS FILTERS TO EXPORT -->
         <a href="{% url 'export_students' class_level.id %}?filter_status={{ filter_status }}&filter_category={{ filter_category }}" class="btn btn-success me-2">Download Report</a>
         <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary">Back to Dashboard</a>
@@ -104,5 +107,38 @@
             </tbody>
         </table>
     </div>
+</div>
+
+<!-- BULK INVOICING MODAL -->
+<div class="modal fade" id="invoiceModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header bg-warning">
+        <h5 class="modal-title fw-bold text-dark">Generate Term Invoices</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <form method="POST" action="{% url 'generate_invoices' class_level.id %}">
+          {% csrf_token %}
+          <div class="modal-body">
+              <p>This will automatically apply all default Class Fees to <strong>every student</strong> in {{ class_level.name }} for the selected term.</p>
+              <p class="text-muted small">Note: If a student already has a fee for this term, it will be skipped (no duplicates).</p>
+              
+              <div class="mb-3">
+                  <label class="fw-bold">Select Term</label>
+                  <select name="term" class="form-select" required>
+                      <option value="">-- Select Term --</option>
+                      {% for term in terms %}
+                          <option value="{{ term.id }}">{{ term.name }} ({{ term.session.name }})</option>
+                      {% endfor %}
+                  </select>
+              </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-warning fw-bold text-dark">Generate Invoices</button>
+          </div>
+      </form>
+    </div>
+  </div>
 </div>
 {% endblock %}

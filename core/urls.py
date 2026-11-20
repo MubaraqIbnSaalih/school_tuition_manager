@@ -26,5 +26,11 @@ urlpatterns = [
     path('classes/<int:class_id>/register/', views.register_student, name='register_student_in_class'),
     path('register-student/', views.register_student_start, name='register_student_start'),
     # THIS IS THE LINE THAT WAS MISSING
-    path('settings/', views.school_settings, name='school_settings'), 
+    path('settings/', views.school_settings, name='school_settings'),
+    path('payments/<int:payment_id>/', views.payment_detail, name='payment_detail'), 
+    path('payments/<int:payment_id>/delete/', views.delete_payment, name='delete_payment'),
+    path('student-fees/<int:fee_id>/edit/', views.edit_student_fee, name='edit_student_fee'),
+    path('payments/<int:payment_id>/receipt/', views.print_receipt, name='print_receipt'),
+    path('classes/<int:class_id>/generate-invoices/', views.generate_invoices, name='generate_invoices'),
+    path('classes/<int:class_id>/print-bills/', views.print_class_bills, name='print_class_bills'),
 ]

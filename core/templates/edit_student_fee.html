@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row justify-content-center mt-4">
+    <div class="col-md-6">
+        <div class="card shadow-sm border-warning">
+            <div class="card-body p-4">
+                <h3 class="mb-4">Edit Fee Amount</h3>
+                <div class="alert alert-warning">
+                    <strong>Warning:</strong> Changing this amount will immediately update the student's outstanding balance.
+                </div>
+                
+                <p><strong>Student:</strong> {{ fee.student.first_name }} {{ fee.student.last_name }}</p>
+                <p><strong>Category:</strong> {{ fee.category.name }} ({{ fee.term.name }})</p>
+                
+                <form method="POST" onsubmit="return confirm('Are you absolutely sure you want to change this fee amount? This action will alter the financial records.');">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label class="fw-bold">Amount (₦)</label>
+                        <input type="text" name="amount" class="form-control money-input" value="{{ fee.amount }}" required>
+                    </div>
+                    <button type="submit" class="btn btn-success w-100">Save Changes</button>
+                    <a href="{% url 'student_detail' fee.student.id %}" class="btn btn-outline-secondary w-100 mt-2">Cancel</a>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Format money input with commas
+    document.addEventListener('input', function (e) {
+        if (e.target.classList.contains('money-input')) {
+            let value = e.target.value.replace(/[^0-9.]/g, '');
+            let parts = value.split('.');
+            parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+            if (parts.length > 1) {
+                parts[1] = parts[1].slice(0, 2);
+                e.target.value = parts[0] + '.' + parts[1];
+            } else {
+                e.target.value = parts[0];
+            }
+        }
+    });
+</script>
+{% endblock %}
