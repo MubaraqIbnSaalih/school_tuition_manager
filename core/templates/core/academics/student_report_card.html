@@ -5,13 +5,13 @@
 <style>
     @page {
         size: A4 portrait;
-        margin: 6.5mm;
+        margin: 5.5mm;
     }
     @media print {
         body {
             background: #ffffff !important;
-            font-size: 9px !important;
-            line-height: 1.22 !important;
+            font-size: 8.8px !important;
+            line-height: 1.2 !important;
         }
         nav, aside, header, footer, .sidebar, .navbar, .topbar, .d-print-none {
             display: none !important;
@@ -26,23 +26,50 @@
             box-shadow: none !important;
             border: 1.25px solid #0f172a !important;
             border-radius: 0 !important;
-            padding: 7px 9px !important;
+            padding: 6px 8px !important;
+        }
+        .tams-header-band {
+            padding-bottom: 6px !important;
+        }
+        .tams-title-banner {
+            padding: 4px 8px !important;
+            margin: 5px 0 !important;
+        }
+        .tams-student-strip {
+            padding: 5px 8px !important;
+            margin-bottom: 6px !important;
         }
         .tams-table th, .tams-table td {
             padding: 2px 5px !important;
-            font-size: 8.6px !important;
+            font-size: 8.4px !important;
+            line-height: 1.18 !important;
+        }
+        .tams-summary-grid {
+            gap: 4px !important;
+            padding: 5px 6px !important;
+            margin-bottom: 6px !important;
+            grid-template-columns: repeat(9, minmax(0, 1fr)) !important;
+        }
+        .tams-summary-cell {
+            padding: 3px 5px !important;
+        }
+        .tams-summary-label {
+            font-size: 0.58rem !important;
+        }
+        .tams-summary-val {
+            font-size: 0.78rem !important;
         }
         .tams-insight-strip {
             padding: 5px 8px !important;
             margin-bottom: 6px !important;
-            font-size: 9px !important;
-            line-height: 1.28 !important;
+            font-size: 8.6px !important;
+            line-height: 1.24 !important;
             break-inside: avoid;
         }
         .tams-analytics-row {
             display: flex !important;
             flex-wrap: nowrap !important;
-            gap: 8px !important;
+            gap: 6px !important;
             margin-bottom: 6px !important;
             break-inside: avoid;
         }
@@ -55,15 +82,68 @@
             flex: 0 0 44% !important;
         }
         .tams-chart-canvas {
-            height: 88px !important;
+            height: 76px !important;
         }
         textarea.tams-remark-input {
             border: none !important;
             background: transparent !important;
             resize: none !important;
             padding: 0 !important;
-            min-height: 24px !important;
-            font-size: 8.8px !important;
+            min-height: 22px !important;
+            font-size: 8.4px !important;
+        }
+
+        /* Automatic density scaling for 11–14 subjects */
+        .tams-sheet.subj-count-med .tams-table th,
+        .tams-sheet.subj-count-med .tams-table td {
+            padding: 1.6px 4px !important;
+            font-size: 8px !important;
+            line-height: 1.14 !important;
+        }
+        .tams-sheet.subj-count-med .tams-chart-canvas {
+            height: 66px !important;
+        }
+
+        /* Automatic density scaling for 15–20+ subjects */
+        .tams-sheet.subj-count-high {
+            padding: 5px 7px !important;
+        }
+        .tams-sheet.subj-count-high .tams-title-banner {
+            padding: 3px 6px !important;
+            margin: 4px 0 !important;
+        }
+        .tams-sheet.subj-count-high .tams-student-strip {
+            padding: 4px 7px !important;
+            margin-bottom: 5px !important;
+        }
+        .tams-sheet.subj-count-high .tams-table th,
+        .tams-sheet.subj-count-high .tams-table td {
+            padding: 1.2px 4px !important;
+            font-size: 7.5px !important;
+            line-height: 1.1 !important;
+        }
+        .tams-sheet.subj-count-high .subj-name-cell {
+            max-width: 170px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .tams-sheet.subj-count-high .tams-summary-grid {
+            margin-bottom: 5px !important;
+            padding: 4px 5px !important;
+        }
+        .tams-sheet.subj-count-high .tams-insight-strip {
+            padding: 4px 7px !important;
+            margin-bottom: 5px !important;
+            font-size: 8px !important;
+            line-height: 1.18 !important;
+        }
+        .tams-sheet.subj-count-high .tams-chart-canvas {
+            height: 56px !important;
+        }
+        .tams-sheet.subj-count-high textarea.tams-remark-input {
+            min-height: 18px !important;
+            font-size: 7.8px !important;
         }
     }
 
@@ -193,7 +273,8 @@
 </div>
 
 {% if report %}
-<div class="tams-sheet">
+{% with subj_total=report.score_rows|length %}
+<div class="tams-sheet {% if subj_total >= 15 %}subj-count-high{% elif subj_total >= 11 %}subj-count-med{% endif %}">
 
     <!-- 1. Modern School Letterhead & Result Title -->
     <div class="tams-header-band">
@@ -251,11 +332,12 @@
         </div>
     </div>
 
-    <!-- 3. Subject Scores Table -->
+    <!-- 3. Subject Scores Table (with S/N) -->
     <div class="table-responsive mb-2">
         <table class="table table-bordered tams-table align-middle mb-0">
             <thead>
                 <tr>
+                    <th class="text-center" style="width: 38px;">S/N</th>
                     <th>Subject</th>
                     {% if mode == "midterm" %}
                         <th class="text-center">CA</th>
@@ -274,7 +356,8 @@
             <tbody>
                 {% for row in report.score_rows %}
                 <tr>
-                    <td class="fw-semibold">{{ row.subject.name }}</td>
+                    <td class="text-center tabular-nums text-muted">{{ forloop.counter }}</td>
+                    <td class="fw-semibold subj-name-cell">{{ row.subject.name }}</td>
                     {% if mode == "midterm" %}
                         <td class="text-center tabular-nums">{{ row.obtained }}</td>
                     {% else %}
@@ -290,16 +373,16 @@
                 </tr>
                 {% empty %}
                 <tr>
-                    <td colspan="9" class="text-center text-muted py-2">No subject scores recorded for this term.</td>
+                    <td colspan="10" class="text-center text-muted py-2">No subject scores recorded for this term.</td>
                 </tr>
                 {% endfor %}
             </tbody>
             <tfoot class="table-light fw-bold small">
                 <tr>
                     {% if mode == "midterm" %}
-                        <td colspan="2" class="text-end text-uppercase">Totals:</td>
+                        <td colspan="3" class="text-end text-uppercase">Totals:</td>
                     {% else %}
-                        <td colspan="4" class="text-end text-uppercase">Totals:</td>
+                        <td colspan="5" class="text-end text-uppercase">Totals:</td>
                     {% endif %}
                     <td class="text-center tabular-nums">{{ report.total_obtained }}/{{ report.total_obtainable }}</td>
                     <td class="text-center tabular-nums">{{ report.overall_percentage }}%</td>
@@ -315,7 +398,7 @@
     <div class="tams-summary-grid tabular-nums">
         <div class="tams-summary-cell">
             <div class="tams-summary-label">Subjects</div>
-            <div class="tams-summary-val">{{ report.score_rows|length }}</div>
+            <div class="tams-summary-val">{{ subj_total }}</div>
         </div>
         <div class="tams-summary-cell">
             <div class="tams-summary-label">Marks Obtainable</div>
@@ -398,7 +481,7 @@
         </div>
         <div class="col-lg-5 tams-analytics-right">
             <div class="border rounded p-2 bg-light h-100 small">
-                <div class="mb-2">
+                <div class="mb-1">
                     <div class="fw-bold text-success text-uppercase" style="font-size: 0.72rem;">Strongest Subjects</div>
                     {% for item in report.strengths %}
                         <div class="text-truncate">{{ item.subject.name }} (<strong>{{ item.percentage }}%</strong>)</div>
@@ -523,6 +606,7 @@
     </div>
 
 </div>
+{% endwith %}
 
 <script>
     function applyAutoRemark(kind) {
@@ -569,7 +653,7 @@
             var dpr = window.devicePixelRatio || 1;
             var rect = canvas.getBoundingClientRect();
             var w = Math.max(260, rect.width || 420);
-            var h = Math.max(84, rect.height || 105);
+            var h = Math.max(54, rect.height || 105);
             canvas.width = w * dpr;
             canvas.height = h * dpr;
 
