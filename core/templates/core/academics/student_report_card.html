@@ -434,7 +434,7 @@
         </div>
         <div class="tams-summary-cell">
             <div class="tams-summary-label">Times Absent</div>
-            <div class="tams-summary-val {% if report.attendance.days_absent %}text-danger{% endif %}">{{ report.attendance.days_absent|floatformat:0 }}</div>
+            <div class="tams-summary-val {% if report.attendance.units_absent %}text-danger{% endif %}">{{ report.attendance.units_absent|floatformat:0 }}</div>
         </div>
     </div>
 
@@ -562,25 +562,21 @@
         </div>
     </form>
 
-    <!-- 8. Grading Key & How % + GPA Read Together -->
+    <!-- 8. Grading Key & Assessment Note -->
     <div class="border rounded px-2 py-1 mb-2 bg-light small">
         <div class="d-flex flex-wrap gap-2 tabular-nums mb-1">
-            <span><strong>A1:</strong> 75–100% (5.0)</span>
-            <span><strong>B2:</strong> 70–74% (4.5)</span>
-            <span><strong>B3:</strong> 65–69% (4.0)</span>
-            <span><strong>C4:</strong> 60–64% (3.5)</span>
-            <span><strong>C5:</strong> 55–59% (3.0)</span>
-            <span><strong>C6:</strong> 50–54% (2.5)</span>
-            <span><strong>D7:</strong> 45–49% (2.0)</span>
-            <span><strong>E8:</strong> 40–44% (1.0)</span>
-            <span><strong>F9:</strong> 0–39% (0.0)</span>
+            <span><strong>A1:</strong> 75–100 (5.0)</span>
+            <span><strong>B2:</strong> 70–74 (4.5)</span>
+            <span><strong>B3:</strong> 65–69 (4.0)</span>
+            <span><strong>C4:</strong> 60–64 (3.5)</span>
+            <span><strong>C5:</strong> 55–59 (3.0)</span>
+            <span><strong>C6:</strong> 50–54 (2.5)</span>
+            <span><strong>D7:</strong> 45–49 (2.0)</span>
+            <span><strong>E8:</strong> 40–44 (1.0)</span>
+            <span><strong>F9:</strong> 0–39 (0.0)</span>
         </div>
         <div class="text-muted border-top pt-1" style="font-size: 0.78rem;">
-            <strong>Reading % &amp; GPA Together:</strong>
-            High % + High GPA = strong, balanced mastery &bull;
-            Steady % + Low GPA = strong marks in a few subjects masking F9 grades in others &bull;
-            Sub-50% + Fair GPA (no F9s) = close to credit with room to grow &bull;
-            Low % + Low GPA = extra foundational support needed.
+            <strong>Assessment Note:</strong> Percentage shows the overall mark average across all subjects, while Grade Point Average (GPA) reflects steady passing performance across every subject.
         </div>
     </div>
 

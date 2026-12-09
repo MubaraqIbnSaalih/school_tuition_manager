@@ -370,32 +370,25 @@ def get_term_attendance_summary(student: Student, term: Term) -> dict:
     days_absent = 0
 
     for rec in records:
-        pres_u, max_u, norm_status = _normalize_binary_units(rec)
+        max_u = rec.max_daily_units or Decimal("2.0")
+        got_u = rec.units_present or ZERO
         units_obtainable += max_u
-        units_obtained += pres_u
-        if norm_status == DailyAttendance.STATUS_PRESENT:
+        units_obtained += got_u
+        if got_u > ZERO:
             days_present += 1
-        elif norm_status == DailyAttendance.STATUS_ABSENT:
+        else:
             days_absent += 1
 
-    pct = (
-        _q1((units_obtained / units_obtainable) * HUNDRED)
-        if units_obtainable > ZERO
-        else Decimal("0.0")
-    )
-    units_per_day = _q1(units_obtainable / Decimal(len(records))) if records else TWO
+    units_absent = max(ZERO, units_obtainable - units_obtained)
 
     return {
         "records_count": len(records),
-        "days_opened": len(records),
-        "units_per_day": units_per_day,
-        "units_obtained": _q1(units_obtained),
-        "units_obtainable": _q1(units_obtainable),
+        "units_obtained": units_obtained,
+        "units_obtainable": units_obtainable,
+        "units_absent": units_absent,
         "days_present": days_present,
         "days_absent": days_absent,
-        "percentage": pct,
     }
-
 
 def build_weekly_attendance_register(
     class_level: ClassLevel,
