@@ -1069,3 +1069,120 @@ def build_student_cumulative_transcript(student: Student) -> dict:
         "standing_label": standing_label,
         "standing_tone": standing_tone,
     }
+
+def build_subject_broadsheet(
+    subject: Subject,
+    class_level: ClassLevel,
+    term: Term,
+    mode: str = "terminal",
+) -> dict:
+    school = class_level.school if class_level else School.objects.first()
+    scheme = get_assessment_scheme(school=school, class_level=class_level, term=term)
+    is_midterm = (mode or "").lower() == "midterm"
+
+    enrollments = list(
+        TermEnrollment.objects.filter(
+            term=term,
+            class_level=class_level,
+            status=Student.STATUS_ACTIVE,
+        )
+        .select_related("student")
+        .order_by("student__first_name", "student__last_name")
+    )
+    students = (
+        [e.student for e in enrollments]
+        if enrollments
+        else list(
+            Student.objects.filter(class_level=class_level, status=Student.STATUS_ACTIVE).order_by(
+                "first_name", "last_name"
+            )
+        )
+    )
+
+    scores_map = {
+        sc.student_id: sc
+        for sc in SubjectScore.objects.filter(
+            student_id__in=[s.id for s in students],
+            term=term,
+            subject=subject,
+        )
+    }
+
+    rows = []
+    scored_pcts = []
+    for st in students:
+        sc = scores_map.get(st.id)
+        if not sc or (sc.ca1_score is None and sc.ca2_score is None and sc.exam_score is None):
+            rows.append(
+                {
+                    "student": st,
+                    "ca1": None,
+                    "ca2": None,
+                    "exam": None,
+                    "obtained": None,
+                    "obtainable": None,
+                    "percentage": None,
+                    "grade": "—",
+                    "grade_point": None,
+                    "remark": "Not Scored",
+                    "_sort_pct": Decimal("-1.00"),
+                }
+            )
+            continue
+
+        c1 = Decimal(str(sc.ca1_score)) if sc.ca1_score is not None else ZERO
+        c2 = Decimal(str(sc.ca2_score)) if sc.ca2_score is not None else ZERO
+        ex = Decimal(str(sc.exam_score)) if sc.exam_score is not None else ZERO
+
+        if is_midterm and scheme.midterm_uses_ca1_only:
+            obt = c1
+            mx = Decimal(str(scheme.max_ca1 or Decimal("15.00")))
+        elif is_midterm:
+            obt = c1 + c2
+            mx = Decimal(str(scheme.max_ca1 or ZERO)) + Decimal(str(scheme.max_ca2 or ZERO))
+        else:
+            obt = c1 + c2 + ex
+            mx = Decimal(str(scheme.total_obtainable or HUNDRED))
+
+        pct = _q2((obt / mx) * HUNDRED) if mx > ZERO else ZERO
+        letter, gp, auto_remark = grade_from_percentage(pct)
+        scored_pcts.append(pct)
+
+        rows.append(
+            {
+                "student": st,
+                "ca1": sc.ca1_score,
+                "ca2": sc.ca2_score,
+                "exam": sc.exam_score,
+                "obtained": _q2(obt),
+                "obtainable": _q2(mx),
+                "percentage": pct,
+                "grade": letter,
+                "grade_point": _q2(gp),
+                "remark": sc.teacher_remark if sc.teacher_remark else auto_remark,
+                "_sort_pct": pct,
+            }
+        )
+
+    rows.sort(key=lambda r: r["_sort_pct"], reverse=True)
+    assign_tie_aware_ranks(rows, score_key="_sort_pct")
+    for r in rows:
+        if r["_sort_pct"] < ZERO:
+            r["position_label"] = "—"
+        r.pop("_sort_pct", None)
+
+    class_avg = _q2(sum(scored_pcts, ZERO) / Decimal(len(scored_pcts))) if scored_pcts else ZERO
+    highest_pct = max(scored_pcts) if scored_pcts else ZERO
+    lowest_pct = min(scored_pcts) if scored_pcts else ZERO
+
+    return {
+        "subject": subject,
+        "class_level": class_level,
+        "term": term,
+        "mode": "midterm" if is_midterm else "terminal",
+        "scheme": scheme,
+        "rows": rows,
+        "class_average": class_avg,
+        "highest_percentage": highest_pct,
+        "lowest_percentage": lowest_pct,
+    }
