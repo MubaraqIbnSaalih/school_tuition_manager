@@ -1186,3 +1186,74 @@ def build_subject_broadsheet(
         "highest_percentage": highest_pct,
         "lowest_percentage": lowest_pct,
     }
+
+def sync_compulsory_subjects_for_class(
+    class_level: ClassLevel,
+    term: Term | None = None,
+) -> int:
+    """
+    Ensures active students in `class_level` have `StudentSubject` rows for
+    compulsory subjects assigned to `class_level` (for `term` or class-wide).
+    Returns the number of newly created `StudentSubject` records.
+    """
+    if not class_level:
+        return 0
+
+    cs_qs = ClassSubject.objects.filter(class_level=class_level, is_compulsory=True)
+    if term is not None:
+        scoped_ids = list(cs_qs.filter(term=term).values_list("subject_id", flat=True))
+        compulsory_ids = scoped_ids or list(
+            cs_qs.filter(term__isnull=True).values_list("subject_id", flat=True)
+        )
+    else:
+        compulsory_ids = list(cs_qs.filter(term__isnull=True).values_list("subject_id", flat=True))
+
+    if not compulsory_ids:
+        return 0
+
+    if term is not None:
+        student_ids = list(
+            TermEnrollment.objects.filter(
+                term=term,
+                class_level=class_level,
+                status=Student.STATUS_ACTIVE,
+            ).values_list("student_id", flat=True)
+        )
+    else:
+        student_ids = []
+
+    if not student_ids:
+        student_ids = list(
+            Student.objects.filter(
+                class_level=class_level,
+                status=Student.STATUS_ACTIVE,
+            ).values_list("id", flat=True)
+        )
+
+    if not student_ids:
+        return 0
+
+    existing_pairs = set(
+        StudentSubject.objects.filter(
+            student_id__in=student_ids,
+            subject_id__in=compulsory_ids,
+            term=term,
+        ).values_list("student_id", "subject_id")
+    )
+
+    to_create = [
+        StudentSubject(
+            student_id=sid,
+            subject_id=sub_id,
+            term=term,
+            is_active=True,
+        )
+        for sid in student_ids
+        for sub_id in compulsory_ids
+        if (sid, sub_id) not in existing_pairs
+    ]
+
+    if to_create:
+        StudentSubject.objects.bulk_create(to_create, ignore_conflicts=True)
+
+    return len(to_create)
