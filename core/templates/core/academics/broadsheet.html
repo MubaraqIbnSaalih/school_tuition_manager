@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Class Broadsheet — ResultDesk{% endblock %}
 
 {% block content %}
@@ -97,9 +98,12 @@
     <!-- Print-Only Official School Header -->
     <div class="d-none d-print-block text-center border-bottom border-2 p-3">
         <div class="d-flex justify-content-center align-items-center gap-3">
-            {% if school.logo %}
-                <img src="{{ school.logo.url }}" alt="{{ school.name }}" style="height: 46px; width: auto; object-fit: contain;">
-            {% endif %}
+            <img
+                src="{% if school.logo %}{{ school.logo.url }}{% else %}{% static 'images/mb_logo.png' %}{% endif %}"
+                alt="{{ school.name }}"
+                style="height: 48px; width: 48px; object-fit: contain;"
+                onerror="this.style.display='none'"
+            >
             <div>
                 <h4 class="fw-bold text-uppercase mb-0">{{ school.name|default:"SCHOOL BROADSHEET" }}</h4>
                 {% if school.address %}<div class="small text-muted">{{ school.address }}</div>{% endif %}
@@ -111,12 +115,18 @@
     </div>
 
     <!-- Screen Card Header -->
-    <div class="card-header bg-white d-flex justify-content-between align-items-center d-print-none">
-        <div>
+    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2 d-print-none">
+        <div class="d-flex align-items-center gap-2">
+            <img
+                src="{% if school.logo %}{{ school.logo.url }}{% else %}{% static 'images/mb_logo.png' %}{% endif %}"
+                alt="{{ school.name }}"
+                style="height: 28px; width: 28px; object-fit: contain;"
+                onerror="this.style.display='none'"
+            >
             <strong>{{ selected_class.name }}</strong> — {{ selected_term }} ({{ mode|title }} Broadsheet)
         </div>
         <div class="small text-muted">
-            <code>—</code> = Subject not offered by student
+            <code>—</code> = Subject not offered / no score recorded
         </div>
     </div>
 
@@ -141,17 +151,33 @@
                     {% for row in broadsheet_rows %}
                     <tr>
                         <td class="fw-bold tabular-nums">{{ row.position_label }}</td>
-                        <td class="text-start fw-semibold">{{ row.student.first_name }} {{ row.student.last_name }}</td>
+                        <td class="text-start fw-semibold">
+                            {{ row.student.first_name }} {{ row.student.middle_name }} {{ row.student.last_name }}
+                        </td>
                         {% for cell in row.cells %}
                             <td class="tabular-nums">
-                                {% if cell %}
-                                    {{ cell.obtained|floatformat:0 }}
-                                {% else %}
+                                {% if cell is None %}
                                     <span class="text-muted" title="Not offered">—</span>
+                                {% elif cell.obtained is not None %}
+                                    {{ cell.obtained|floatformat:0 }}
+                                {% elif cell.total is not None %}
+                                    {{ cell.total|floatformat:0 }}
+                                {% elif cell.score is not None %}
+                                    {{ cell.score|floatformat:0 }}
+                                {% elif cell.value is not None %}
+                                    {{ cell.value|floatformat:0 }}
+                                {% else %}
+                                    <span class="text-muted" title="No score">—</span>
                                 {% endif %}
                             </td>
                         {% endfor %}
-                        <td class="tabular-nums fw-semibold">{{ row.total_obtained|floatformat:0 }}/{{ row.total_obtainable|floatformat:0 }}</td>
+                        <td class="tabular-nums fw-semibold">
+                            {% if row.total_obtainable %}
+                                {{ row.total_obtained|floatformat:0 }}/{{ row.total_obtainable|floatformat:0 }}
+                            {% else %}
+                                {{ row.total_obtained|floatformat:0 }}
+                            {% endif %}
+                        </td>
                         <td class="tabular-nums fw-bold">{{ row.percentage }}%</td>
                         <td class="tabular-nums fw-bold text-primary">{{ row.term_gpa }}</td>
                         <td class="tabular-nums">{{ row.cgpa }}</td>

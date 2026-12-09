@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Report Card — {{ student.first_name }} {{ student.last_name }}{% endblock %}
 
 {% block content %}
@@ -119,7 +120,7 @@
     <div class="text-center border-bottom border-2 pb-2 mb-2">
         <div class="d-flex justify-content-center align-items-center gap-3 mb-1">
             {% if school.logo %}
-                <img src="{{ school.logo.url }}" alt="{{ school.name }}" class="school-logo-print">
+                <img src="{% if school.logo %}{{ school.logo.url }}{% else %}{% static 'images/mb_logo.png' %}{% endif %}" alt="{{ school.name }}" class="school-logo-print" onerror="this.style.display='none'">
             {% endif %}
             <div>
                 <h4 class="fw-bold text-uppercase mb-0">{{ school.name|default:"SCHOOL REPORT SHEET" }}</h4>
@@ -309,35 +310,46 @@
         </table>
     </div>
 
-    <!-- 4. Remarks -->
+    <!-- 4. Remarks & Next-Term Resumption Date -->
     <form method="POST" class="mb-2">
         {% csrf_token %}
         <div class="row g-2">
-            <div class="col-md-6">
-                <div class="p-1 px-2 border rounded bg-light">
+            <div class="col-md-5">
+                <div class="p-1 px-2 border rounded bg-light h-100">
                     <label class="form-label small fw-bold text-uppercase mb-0">Class Teacher's Remark</label>
                     <textarea
                         name="class_teacher_remark"
-                        rows="1"
+                        rows="2"
                         class="form-control form-control-sm remark-box"
                         placeholder="Class teacher comment..."
                     >{{ report.remarks.class_teacher_remark|default:"" }}</textarea>
                 </div>
             </div>
-            <div class="col-md-6">
-                <div class="p-1 px-2 border rounded bg-light">
+            <div class="col-md-5">
+                <div class="p-1 px-2 border rounded bg-light h-100">
                     <label class="form-label small fw-bold text-uppercase mb-0">Principal's Remark</label>
                     <textarea
                         name="principal_remark"
-                        rows="1"
+                        rows="2"
                         class="form-control form-control-sm remark-box"
                         placeholder="Principal's comment..."
                     >{{ report.remarks.principal_remark|default:"" }}</textarea>
                 </div>
             </div>
+            <div class="col-md-2 d-print-none">
+                <div class="p-1 px-2 border rounded bg-light h-100">
+                    <label class="form-label small fw-bold text-uppercase mb-0">Next Term Begins</label>
+                    <input
+                        type="date"
+                        name="next_term_begins"
+                        value="{% if report.next_term_begins %}{{ report.next_term_begins|date:'Y-m-d'|default:report.next_term_begins }}{% endif %}"
+                        class="form-control form-control-sm"
+                    >
+                </div>
+            </div>
         </div>
         <div class="mt-1 d-print-none">
-            <button type="submit" class="btn btn-sm btn-primary">Save Remarks</button>
+            <button type="submit" class="btn btn-sm btn-primary">Save Remarks &amp; Resumption Date</button>
         </div>
     </form>
 
@@ -369,7 +381,14 @@
         </div>
         <div class="col-4">
             <div class="border-top border-dark pt-1">
-                Next Term Begins: <strong>{{ report.next_term_begins|default:"_______________" }}</strong>
+                Next Term Begins:
+                <strong>
+                    {% if report.next_term_begins %}
+                        {{ report.next_term_begins|date:"jS F, Y"|default:report.next_term_begins }}
+                    {% else %}
+                        _______________
+                    {% endif %}
+                </strong>
             </div>
         </div>
     </div>

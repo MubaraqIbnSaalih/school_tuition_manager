@@ -1257,7 +1257,9 @@ def student_report_card(request, student_id):
     if request.method == "POST" and selected_term:
         ct_remark = (request.POST.get("class_teacher_remark") or "").strip()
         pr_remark = (request.POST.get("principal_remark") or "").strip()
-        TermReportRemark.objects.update_or_create(
+        next_term_raw = (request.POST.get("next_term_begins") or "").strip()
+
+        remark_obj, _ = TermReportRemark.objects.update_or_create(
             student=student,
             term=selected_term,
             defaults={
@@ -1266,10 +1268,33 @@ def student_report_card(request, student_id):
                 "updated_by": request.user,
             },
         )
-        messages.success(request, "Report card remarks saved.")
+
+        # Save next_term_begins onto Term (and School if supported) so it applies across the term
+        parsed_date = None
+        if next_term_raw:
+            try:
+                parsed_date = datetime.strptime(next_term_raw, "%Y-%m-%d").date()
+            except ValueError:
+                parsed_date = None
+
+        if hasattr(selected_term, "next_term_begins"):
+            selected_term.next_term_begins = parsed_date or next_term_raw or None
+            selected_term.save(update_fields=["next_term_begins"])
+        elif school and hasattr(school, "next_term_begins"):
+            school.next_term_begins = parsed_date or next_term_raw or None
+            school.save(update_fields=["next_term_begins"])
+        elif hasattr(remark_obj, "next_term_begins"):
+            remark_obj.next_term_begins = parsed_date or next_term_raw or None
+            remark_obj.save(update_fields=["next_term_begins"])
+        else:
+            request.session[f"next_term_begins_{selected_term.id}"] = next_term_raw
+
+        messages.success(request, "Report card remarks and next-term resumption date saved.")
         return redirect(f"{request.path}?term={selected_term.id}&mode={mode}")
 
     report = build_student_term_report(student, selected_term, mode=mode) if selected_term else None
+    if report and selected_term and not report.get("next_term_begins"):
+        report["next_term_begins"] = request.session.get(f"next_term_begins_{selected_term.id}", "")
 
     return render(
         request,

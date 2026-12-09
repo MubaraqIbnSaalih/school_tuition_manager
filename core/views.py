@@ -1103,6 +1103,8 @@ def student_detail(request, student_id):
         total_paid += fee.paid
 
     bank_accounts = BankAccount.objects.filter(is_active=True)
+    desk = (request.GET.get("desk") or "bursary").strip().lower()
+    active_workspace = "registry" if desk == "registry" else "bursary"
 
     context = {
         "student": student,
@@ -1114,6 +1116,7 @@ def student_detail(request, student_id):
         "can_manage_finance": user_can_manage_finance(request.user),
         "can_manage_student_status": user_can_manage_student_status(request.user),
         "status_choices": Student.STATUS_CHOICES,
+        "active_workspace": active_workspace,
     }
     return render(request, "student_detail.html", context)
 

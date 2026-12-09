@@ -1053,15 +1053,15 @@ def build_class_broadsheet(
         else []
     )
     relevant_ids = set(
-        ClassSubject.objects.filter(class_level=class_level, is_compulsory=True)
-        .filter(term__in=[term, None])
+        ClassSubject.objects.filter(class_level=class_level)
+        .filter(Q(term=term) | Q(term__isnull=True))
         .values_list("subject_id", flat=True)
     )
     student_ids = [s.id for s in students]
     if student_ids:
         relevant_ids.update(
             StudentSubject.objects.filter(student_id__in=student_ids, is_active=True)
-            .filter(term__in=[term, None])
+            .filter(Q(term=term) | Q(term__isnull=True))
             .values_list("subject_id", flat=True)
         )
         relevant_ids.update(
@@ -1079,12 +1079,19 @@ def build_class_broadsheet(
     )
     score_lookup = {(sc.student_id, sc.subject_id): sc for sc in scores_qs}
 
+    ordered_terms = get_ordered_terms(school=school)
+    target_idx = next(
+        (i for i, t in enumerate(ordered_terms) if t.id == term.id), len(ordered_terms) - 1
+    )
+    prior_terms = ordered_terms[: target_idx + 1]
+
     rows = []
     for st in students:
         reg_ids = set(
             get_student_registered_subjects(st, term=term).values_list("id", flat=True)
         )
-        cells = {}
+        ordered_cells = []
+        cells_by_id = {}
         total_obt = ZERO
         total_max = ZERO
         gp_weighted = ZERO
@@ -1092,12 +1099,16 @@ def build_class_broadsheet(
         has_any_score = False
 
         for subj in subjects:
-            if subj.id not in reg_ids:
-                cells[subj.id] = None
-                continue
             sc = score_lookup.get((st.id, subj.id))
+            if subj.id not in reg_ids and not sc:
+                ordered_cells.append(None)
+                cells_by_id[subj.id] = None
+                continue
+
             if not sc or (sc.ca1_score is None and sc.ca2_score is None and sc.exam_score is None):
-                cells[subj.id] = None
+                cell_data = {"obtained": None, "not_scored": True}
+                ordered_cells.append(cell_data)
+                cells_by_id[subj.id] = cell_data
                 continue
 
             has_any_score = True
@@ -1126,26 +1137,56 @@ def build_class_broadsheet(
             gp_weighted += gp * w
             weight_sum += w
 
-            cells[subj.id] = {
+            cell_data = {
                 "obtained": _q2(obt),
                 "percentage": pct,
                 "grade": letter,
                 "gp": _q2(gp),
             }
+            ordered_cells.append(cell_data)
+            cells_by_id[subj.id] = cell_data
 
         overall_pct = _q2((total_obt / total_max) * HUNDRED) if (has_any_score and total_max > ZERO) else None
         gpa = _q2(gp_weighted / weight_sum) if (has_any_score and weight_sum > ZERO) else None
         overall_grade, _, _ = grade_from_percentage(overall_pct) if overall_pct is not None else ("—", ZERO, "")
 
+        # Compute cumulative GPA up to selected term
+        cgpa_gp_sum = ZERO
+        cgpa_w_sum = ZERO
+        for t in prior_terms:
+            t_reg_ids = list(
+                get_student_registered_subjects(st, term=t).values_list("id", flat=True)
+            )
+            t_scores = SubjectScore.objects.filter(
+                student=st, term=t, subject_id__in=t_reg_ids
+            ).select_related("subject")
+            t_scheme = get_assessment_scheme(school=school, class_level=class_level, term=t)
+            use_mid = bool(is_midterm and t.id == term.id)
+            for tsc in t_scores:
+                has_s, s_obt, s_max = _score_for_mode(tsc, t_scheme, is_midterm=use_mid)
+                if not has_s or s_max <= ZERO:
+                    continue
+                tw = Decimal(str(tsc.subject.credit_weight or ONE))
+                if tw <= ZERO:
+                    tw = ONE
+                _, tgp, _ = grade_from_percentage(_q2((s_obt / s_max) * HUNDRED))
+                cgpa_gp_sum += tgp * tw
+                cgpa_w_sum += tw
+        cgpa = _q2(cgpa_gp_sum / cgpa_w_sum) if cgpa_w_sum > ZERO else gpa
+
         rows.append(
             {
                 "student": st,
-                "cells": cells,
-                "total_obtained": _q2(total_obt) if has_any_score else None,
-                "total_obtainable": _q2(total_max) if has_any_score else None,
+                "cells": ordered_cells,
+                "cells_by_id": cells_by_id,
+                "total_obtained": _q2(total_obt) if has_any_score else ZERO,
+                "total_obtainable": _q2(total_max) if has_any_score else ZERO,
+                "percentage": overall_pct if overall_pct is not None else ZERO,
                 "overall_percentage": overall_pct,
                 "overall_grade": overall_grade,
+                "term_gpa": gpa if gpa is not None else "—",
                 "gpa": gpa,
+                "cgpa": cgpa if cgpa is not None else "—",
                 "_sort_pct": overall_pct if overall_pct is not None else Decimal("-1.00"),
             }
         )
