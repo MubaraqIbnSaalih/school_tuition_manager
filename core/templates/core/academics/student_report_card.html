@@ -356,15 +356,19 @@
     </div>
 
     <!-- 5. Result Insight & Track Guidance (Toggleable) -->
-    {% if school.show_gpa_insights|default:True and report.result_insight or school.show_stream_guidance|default:True and report.track_guidance %}
+    {% if school.show_gpa_insights|default:True and report.result_insight.message or school.show_stream_guidance|default:True and report.track_guidance %}
     <div class="tams-insight-strip">
-        {% if school.show_gpa_insights|default:True and report.result_insight %}
-            <div>
-                <strong>Result Insight:</strong> {{ report.result_insight }}
+        {% if school.show_gpa_insights|default:True and report.result_insight.message %}
+            <div class="d-flex flex-wrap align-items-baseline gap-2">
+                <strong>Result Insight:</strong>
+                {% if report.result_insight.verdict %}
+                    <span class="badge bg-{{ report.result_insight.tone|default:'primary' }}">{{ report.result_insight.verdict }}</span>
+                {% endif %}
+                <span>{{ report.result_insight.message }}</span>
             </div>
         {% endif %}
         {% if school.show_stream_guidance|default:True and report.track_guidance %}
-            <div class="{% if school.show_gpa_insights|default:True and report.result_insight %}border-top mt-1 pt-1{% endif %}">
+            <div class="{% if school.show_gpa_insights|default:True and report.result_insight.message %}border-top mt-1 pt-1{% endif %}">
                 <strong>Track Guidance:</strong>
                 <span class="fw-semibold">{{ report.track_guidance.title }}.</span>
                 <span>{{ report.track_guidance.detail }}</span>
@@ -475,9 +479,9 @@
         </div>
     </form>
 
-    <!-- 8. Grading Key & Sign-Off Strip -->
+    <!-- 8. Grading Key & How % + GPA Read Together -->
     <div class="border rounded px-2 py-1 mb-2 bg-light small">
-        <div class="d-flex flex-wrap gap-2 tabular-nums">
+        <div class="d-flex flex-wrap gap-2 tabular-nums mb-1">
             <span><strong>A1:</strong> 75–100% (5.0)</span>
             <span><strong>B2:</strong> 70–74% (4.5)</span>
             <span><strong>B3:</strong> 65–69% (4.0)</span>
@@ -487,6 +491,13 @@
             <span><strong>D7:</strong> 45–49% (2.0)</span>
             <span><strong>E8:</strong> 40–44% (1.0)</span>
             <span><strong>F9:</strong> 0–39% (0.0)</span>
+        </div>
+        <div class="text-muted border-top pt-1" style="font-size: 0.78rem;">
+            <strong>Reading % &amp; GPA Together:</strong>
+            High % + High GPA = strong, balanced mastery &bull;
+            Steady % + Low GPA = strong marks in a few subjects masking F9 grades in others &bull;
+            Sub-50% + Fair GPA (no F9s) = close to credit with room to grow &bull;
+            Low % + Low GPA = extra foundational support needed.
         </div>
     </div>
 
