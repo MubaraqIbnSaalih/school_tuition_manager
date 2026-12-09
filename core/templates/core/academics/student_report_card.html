@@ -1,6 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
-{% block title %}Report Card — {{ student.first_name }} {{ student.last_name }}{% endblock %}
+{% block title %}Report Card — {{ student.first_name }} {{ student.last_name }} | TAMS{% endblock %}
 
 {% block content %}
 <style>
@@ -62,17 +61,9 @@
             padding: 0 !important;
             min-height: 28px !important;
         }
-        .school-logo-print {
-            height: 40px !important;
-        }
         .subject-chart-canvas {
             height: 120px !important;
         }
-    }
-    .school-logo-print {
-        height: 48px;
-        width: auto;
-        object-fit: contain;
     }
     .subject-chart-canvas {
         width: 100%;
@@ -118,18 +109,11 @@
 
     <!-- 1. Official School Letterhead & Title -->
     <div class="text-center border-bottom border-2 pb-2 mb-2">
-        <div class="d-flex justify-content-center align-items-center gap-3 mb-1">
-            {% if school.logo %}
-                <img src="{% if school.logo %}{{ school.logo.url }}{% else %}{% static 'images/mb_logo.png' %}{% endif %}" alt="{{ school.name }}" class="school-logo-print" onerror="this.style.display='none'">
-            {% endif %}
-            <div>
-                <h4 class="fw-bold text-uppercase mb-0">{{ school.name|default:"SCHOOL REPORT SHEET" }}</h4>
-                {% if school.address %}
-                    <div class="text-muted small">{{ school.address }}</div>
-                {% endif %}
-            </div>
-        </div>
-        <div class="fw-bold text-uppercase small pt-1 border-top">
+        <h4 class="fw-bold text-uppercase mb-0">{{ school.name|default:"SCHOOL REPORT SHEET" }}</h4>
+        {% if school.address %}
+            <div class="text-muted small">{{ school.address }}</div>
+        {% endif %}
+        <div class="fw-bold text-uppercase small pt-1 mt-1 border-top">
             {% if report.term.session %}{{ report.term.session }} ACADEMIC SESSION — {% endif %}
             {% if mode == "midterm" %}
                 MID-TERM PROGRESS REPORT SHEET ({{ report.term.name|upper }})
@@ -158,16 +142,21 @@
             <strong>Term:</strong> {{ report.term.name }}
         </div>
         <div class="col-12 border-top pt-1 mt-1 d-flex flex-wrap justify-content-between gap-2">
-            <span><strong>Days Opened:</strong> <span class="tabular-nums">{{ report.attendance.records_count }}</span></span>
+            <span>
+                <strong>Days Opened:</strong>
+                <span class="tabular-nums">{{ report.attendance.records_count }} days ({{ report.attendance.units_obtainable }} units)</span>
+            </span>
             <span><strong>Present:</strong> <span class="tabular-nums">{{ report.attendance.days_present }}</span></span>
             <span><strong>Absent:</strong> <span class="tabular-nums">{{ report.attendance.days_absent }}</span></span>
-            <span><strong>Attendance:</strong> <span class="tabular-nums fw-semibold">{{ report.attendance.units_obtained }}/{{ report.attendance.units_obtainable }} ({{ report.attendance.percentage }}%)</span></span>
+            <span>
+                <strong>Attendance:</strong>
+                <span class="tabular-nums fw-semibold">{{ report.attendance.units_obtained }}/{{ report.attendance.units_obtainable }} ({{ report.attendance.percentage }}%)</span>
+            </span>
         </div>
     </div>
 
     <!-- 2. Top Two-Card Row: Left = Summary & Standing | Right = Subject Comparison Graph + Strengths/Needs -->
     <div class="row g-2 mb-2 print-two-col">
-        <!-- Left Card -->
         <div class="col-lg-5 print-col-left">
             <div class="card h-100 border">
                 <div class="card-header bg-light fw-bold small text-uppercase">
@@ -209,7 +198,6 @@
             </div>
         </div>
 
-        <!-- Right Card: Subject Graph + Strengths & Needs Support -->
         <div class="col-lg-7 print-col-right">
             <div class="card h-100 border">
                 <div class="card-header bg-light d-flex justify-content-between align-items-center">
@@ -302,7 +290,7 @@
                     {% endif %}
                     <td class="text-center tabular-nums">{{ report.total_obtained }}/{{ report.total_obtainable }}</td>
                     <td class="text-center tabular-nums">{{ report.overall_percentage }}%</td>
-                    <td class="text-center" id="summaryGradeCell"></td>
+                    <td class="text-center" id="summaryGradeCell">{{ report.overall_grade }}</td>
                     <td class="text-center tabular-nums" id="summaryGpCell" data-gpa="{{ report.term_gpa }}">{{ report.term_gpa }}</td>
                     <td class="small" id="summaryRemarkCell"></td>
                 </tr>
@@ -310,30 +298,48 @@
         </table>
     </div>
 
-    <!-- 4. Remarks & Next-Term Resumption Date -->
-    <form method="POST" class="mb-2">
+    <!-- 4. Remarks (Auto-Generated + Editable) & Resumption Date -->
+    <form method="POST" id="remarksForm" class="mb-2">
         {% csrf_token %}
         <div class="row g-2">
             <div class="col-md-5">
                 <div class="p-1 px-2 border rounded bg-light h-100">
-                    <label class="form-label small fw-bold text-uppercase mb-0">Class Teacher's Remark</label>
+                    <div class="d-flex justify-content-between align-items-center">
+                        <label class="form-label small fw-bold text-uppercase mb-0">Class Teacher's Remark</label>
+                        {% if report.auto_class_teacher_remark %}
+                        <button type="button" class="btn btn-link btn-sm p-0 small d-print-none" onclick="applyAutoRemark('ct')">
+                            Auto-fill
+                        </button>
+                        {% endif %}
+                    </div>
                     <textarea
+                        id="id_class_teacher_remark"
                         name="class_teacher_remark"
                         rows="2"
                         class="form-control form-control-sm remark-box"
+                        data-auto="{{ report.auto_class_teacher_remark|escape }}"
                         placeholder="Class teacher comment..."
-                    >{{ report.remarks.class_teacher_remark|default:"" }}</textarea>
+                    >{{ report.effective_class_teacher_remark }}</textarea>
                 </div>
             </div>
             <div class="col-md-5">
                 <div class="p-1 px-2 border rounded bg-light h-100">
-                    <label class="form-label small fw-bold text-uppercase mb-0">Principal's Remark</label>
+                    <div class="d-flex justify-content-between align-items-center">
+                        <label class="form-label small fw-bold text-uppercase mb-0">Principal's Remark</label>
+                        {% if report.auto_principal_remark %}
+                        <button type="button" class="btn btn-link btn-sm p-0 small d-print-none" onclick="applyAutoRemark('pr')">
+                            Auto-fill
+                        </button>
+                        {% endif %}
+                    </div>
                     <textarea
+                        id="id_principal_remark"
                         name="principal_remark"
                         rows="2"
                         class="form-control form-control-sm remark-box"
+                        data-auto="{{ report.auto_principal_remark|escape }}"
                         placeholder="Principal's comment..."
-                    >{{ report.remarks.principal_remark|default:"" }}</textarea>
+                    >{{ report.effective_principal_remark }}</textarea>
                 </div>
             </div>
             <div class="col-md-2 d-print-none">
@@ -348,12 +354,12 @@
                 </div>
             </div>
         </div>
-        <div class="mt-1 d-print-none">
+        <div class="mt-1 d-print-none d-flex gap-2">
             <button type="submit" class="btn btn-sm btn-primary">Save Remarks &amp; Resumption Date</button>
         </div>
     </form>
 
-<!-- 5. Grading Key & Standing Guide -->
+    <!-- 5. Grading Key & Standing Guide -->
     <div class="border rounded px-2 py-1 mb-2 bg-light small">
         <div class="d-flex flex-wrap gap-2 tabular-nums">
             <span><strong>A1:</strong> 75–100% (5.0)</span>
@@ -396,6 +402,16 @@
 </div>
 
 <script>
+    function applyAutoRemark(kind) {
+        var el = document.getElementById(kind === "ct" ? "id_class_teacher_remark" : "id_principal_remark");
+        if (!el) return;
+        var autoVal = el.getAttribute("data-auto");
+        if (autoVal) {
+            el.value = autoVal;
+            el.focus();
+        }
+    }
+
     (function () {
         var gpEl = document.getElementById("summaryGpCell");
         var remEl = document.getElementById("summaryRemarkCell");

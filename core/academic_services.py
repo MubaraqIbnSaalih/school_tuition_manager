@@ -1,5 +1,6 @@
 from datetime import timedelta
 from decimal import Decimal, ROUND_HALF_UP
+
 from django.db.models import Q
 from django.utils import timezone
 
@@ -40,7 +41,7 @@ def get_academic_role(user) -> str:
         return ""
     if user.is_superuser:
         return StaffProfile.ROLE_OWNER
-    profile = getattr(user, "staff_profile", None)
+    profile = getattr(user, "staff_profile", None) or getattr(user, "staffprofile", None)
     return profile.role if profile else StaffProfile.ROLE_TEACHER
 
 
@@ -64,12 +65,9 @@ def can_view_broadsheets_and_reports(user) -> bool:
 def get_active_class_teacher_ids(class_level: ClassLevel, term: Term | None = None) -> set[int]:
     if not class_level:
         return set()
-    qs = ClassTeacherAssignment.objects.filter(
-        class_level=class_level,
-        is_active=True,
-    )
+    qs = ClassTeacherAssignment.objects.filter(class_level=class_level, is_active=True)
     if term is not None:
-        qs = qs.filter(term__in=[term, None])
+        qs = qs.filter(Q(term=term) | Q(term__isnull=True))
     return set(qs.values_list("teacher_id", flat=True))
 
 
@@ -86,7 +84,7 @@ def get_active_subject_teacher_ids(
         is_active=True,
     )
     if term is not None:
-        qs = qs.filter(term__in=[term, None])
+        qs = qs.filter(Q(term=term) | Q(term__isnull=True))
     return set(qs.values_list("teacher_id", flat=True))
 
 
@@ -98,6 +96,81 @@ def can_manage_attendance(user, class_level: ClassLevel, term: Term | None = Non
     return user.id in get_active_class_teacher_ids(class_level, term=term)
 
 
+def get_user_academic_scope(user, school, term=None) -> dict:
+    profile = getattr(user, "staff_profile", None) or getattr(user, "staffprofile", None)
+    role = getattr(profile, "role", None)
+
+    is_academic_admin = bool(
+        user.is_superuser
+        or role
+        in {
+            StaffProfile.ROLE_OWNER,
+            StaffProfile.ROLE_HEAD_TEACHER,
+            StaffProfile.ROLE_REGISTRAR,
+        }
+    )
+
+    if is_academic_admin:
+        all_classes = list(ClassLevel.objects.filter(school=school).order_by("name"))
+        all_subjects = list(Subject.objects.filter(school=school, is_active=True).order_by("name"))
+        return {
+            "role": role or "SUPERUSER",
+            "is_academic_admin": True,
+            "is_class_teacher": False,
+            "is_subject_teacher": False,
+            "managed_classes": all_classes,
+            "managed_class_ids": {c.id for c in all_classes},
+            "subject_assignments": [],
+            "allowed_subject_pairs": None,
+            "all_classes": all_classes,
+            "all_subjects": all_subjects,
+        }
+
+    ct_qs = ClassTeacherAssignment.objects.filter(
+        school=school, teacher=user, is_active=True
+    ).select_related("class_level")
+    if term:
+        ct_qs = ct_qs.filter(Q(term=term) | Q(term__isnull=True))
+    managed_classes = [a.class_level for a in ct_qs]
+    managed_class_ids = {c.id for c in managed_classes}
+
+    st_qs = SubjectTeacherAssignment.objects.filter(
+        school=school, teacher=user, is_active=True
+    ).select_related("class_level", "subject")
+    if term:
+        st_qs = st_qs.filter(Q(term=term) | Q(term__isnull=True))
+    subject_assignments = list(st_qs)
+
+    allowed_pairs = {(a.class_level_id, a.subject_id) for a in subject_assignments}
+    if managed_class_ids:
+        all_subj_ids = list(
+            Subject.objects.filter(school=school, is_active=True).values_list("id", flat=True)
+        )
+        for cid in managed_class_ids:
+            for sid in all_subj_ids:
+                allowed_pairs.add((cid, sid))
+
+    accessible_class_ids = managed_class_ids | {a.class_level_id for a in subject_assignments}
+    accessible_subject_ids = {a.subject_id for a in subject_assignments}
+    if managed_class_ids:
+        accessible_subject_ids.update(
+            Subject.objects.filter(school=school, is_active=True).values_list("id", flat=True)
+        )
+
+    return {
+        "role": role,
+        "is_academic_admin": False,
+        "is_class_teacher": bool(managed_classes),
+        "is_subject_teacher": bool(subject_assignments),
+        "managed_classes": managed_classes,
+        "managed_class_ids": managed_class_ids,
+        "subject_assignments": subject_assignments,
+        "allowed_subject_pairs": allowed_pairs,
+        "all_classes": list(ClassLevel.objects.filter(id__in=accessible_class_ids).order_by("name")),
+        "all_subjects": list(Subject.objects.filter(id__in=accessible_subject_ids).order_by("name")),
+    }
+
+
 def can_edit_subject_scores(user, subject, class_level, term=None, school=None) -> bool:
     if school is None:
         school = getattr(class_level, "school", None) or getattr(subject, "school", None)
@@ -107,52 +180,27 @@ def can_edit_subject_scores(user, subject, class_level, term=None, school=None) 
     return (class_level.id, subject.id) in scope["allowed_subject_pairs"]
 
 
-def can_view_subject_broadsheet(
-    user,
-    subject: Subject,
-    class_level: ClassLevel,
-    term: Term | None = None,
-) -> bool:
-    if not user or not user.is_authenticated:
-        return False
-    if can_view_broadsheets_and_reports(user) or can_override_academics(user):
+def can_view_subject_broadsheet(user, school, subject, class_level, term=None) -> bool:
+    scope = get_user_academic_scope(user, school, term=term)
+    if scope["is_academic_admin"]:
         return True
-    if user.id in get_active_subject_teacher_ids(subject, class_level, term=term):
+    if class_level.id in scope["managed_class_ids"]:
         return True
-    if user.id in get_active_class_teacher_ids(class_level, term=term):
+    return (class_level.id, subject.id) in scope["allowed_subject_pairs"]
+
+
+def can_view_student_report(user, school, student, term=None) -> bool:
+    scope = get_user_academic_scope(user, school, term=term)
+    if scope["is_academic_admin"]:
         return True
-    return False
+    return bool(student.class_level_id and student.class_level_id in scope["managed_class_ids"])
 
 
-def sync_compulsory_subjects_for_class(class_level: ClassLevel, term: Term | None = None, user=None) -> int:
-    if not class_level:
-        return 0
-
-    qs = ClassSubject.objects.filter(class_level=class_level, is_compulsory=True)
-    if term is not None:
-        qs = qs.filter(Q(term=term) | Q(term__isnull=True))
-    else:
-        qs = qs.filter(term__isnull=True)
-
-    compulsory_subject_ids = list(qs.values_list("subject_id", flat=True).distinct())
-    if not compulsory_subject_ids:
-        return 0
-
-    student_ids = list(
-        Student.objects.filter(class_level=class_level, status=Student.STATUS_ACTIVE).values_list("id", flat=True)
-    )
-    created_count = 0
-    for sid in student_ids:
-        for subj_id in compulsory_subject_ids:
-            _, created = StudentSubject.objects.get_or_create(
-                student_id=sid,
-                subject_id=subj_id,
-                term=term,
-                defaults={"is_active": True, "assigned_by": user},
-            )
-            if created:
-                created_count += 1
-    return created_count
+def can_view_class_broadsheet(user, school, class_level, term=None) -> bool:
+    scope = get_user_academic_scope(user, school, term=term)
+    if scope["is_academic_admin"]:
+        return True
+    return class_level.id in scope["managed_class_ids"]
 
 
 def get_student_registered_subjects(student: Student, term: Term | None = None):
@@ -176,7 +224,7 @@ def get_student_registered_subjects(student: Student, term: Term | None = None):
 
     st_qs = StudentSubject.objects.filter(student=student)
     if term is not None:
-        st_scoped = st_qs.filter(term__in=[term, None])
+        st_scoped = st_qs.filter(Q(term=term) | Q(term__isnull=True))
     else:
         st_scoped = st_qs.filter(term__isnull=True)
 
@@ -309,9 +357,7 @@ def _normalize_binary_units(rec: DailyAttendance | None) -> tuple[Decimal, Decim
 
 
 def get_term_attendance_summary(student: Student, term: Term) -> dict:
-    records = list(
-        DailyAttendance.objects.filter(student=student, term=term).order_by("date")
-    )
+    records = list(DailyAttendance.objects.filter(student=student, term=term).order_by("date"))
     units_obtained = ZERO
     units_obtainable = ZERO
     days_present = 0
@@ -331,9 +377,12 @@ def get_term_attendance_summary(student: Student, term: Term) -> dict:
         if units_obtainable > ZERO
         else Decimal("0.0")
     )
+    units_per_day = _q1(units_obtainable / Decimal(len(records))) if records else TWO
 
     return {
         "records_count": len(records),
+        "days_opened": len(records),
+        "units_per_day": units_per_day,
         "units_obtained": _q1(units_obtained),
         "units_obtainable": _q1(units_obtainable),
         "days_present": days_present,
@@ -361,14 +410,15 @@ def build_weekly_attendance_register(
         .select_related("student")
         .order_by("student__first_name", "student__last_name")
     )
-    if enrollments:
-        students = [e.student for e in enrollments]
-    else:
-        students = list(
+    students = (
+        [e.student for e in enrollments]
+        if enrollments
+        else list(
             Student.objects.filter(class_level=class_level, status=Student.STATUS_ACTIVE).order_by(
                 "first_name", "last_name"
             )
         )
+    )
 
     student_ids = [s.id for s in students]
     week_records = DailyAttendance.objects.filter(
@@ -400,13 +450,7 @@ def build_weekly_attendance_register(
             else:
                 cell_display = "—"
                 cell_status = ""
-            day_cells.append(
-                {
-                    "date": d,
-                    "display": cell_display,
-                    "status": cell_status,
-                }
-            )
+            day_cells.append({"date": d, "display": cell_display, "status": cell_status})
 
         term_summary = get_term_attendance_summary(st, term)
         class_week_units_obtained += week_units
@@ -452,6 +496,7 @@ def build_weekly_attendance_register(
         "class_term_percentage": class_term_pct,
     }
 
+
 def get_gpa_standing(gpa: Decimal) -> tuple[str, str]:
     if gpa >= Decimal("4.50"):
         return ("Distinction Standing", "success")
@@ -462,6 +507,73 @@ def get_gpa_standing(gpa: Decimal) -> tuple[str, str]:
     if gpa >= Decimal("1.50"):
         return ("Academic Watch — Falling Behind", "warning")
     return ("Critical Support Needed", "danger")
+
+
+def generate_automated_remarks(
+    student: Student,
+    overall_pct: Decimal,
+    term_gpa: Decimal,
+    attendance: dict,
+    strengths: list[dict],
+    weaknesses: list[dict],
+    school: School | None = None,
+) -> tuple[str, str]:
+    """
+    Smartly generates Class Teacher and Principal remarks based on academic standing,
+    attendance rate, and subject strengths/support needs. Respects school-level
+    automation settings if defined on School.
+    """
+    if school is not None and getattr(school, "enable_auto_remarks", True) is False:
+        return ("", "")
+
+    first_name = (student.first_name or "Student").strip()
+    att_pct = Decimal(str(attendance.get("percentage") or Decimal("100.0")))
+    top_names = [s["subject"].name for s in (strengths or [])[:2] if s.get("subject")]
+    weak_names = [w["subject"].name for w in (weaknesses or [])[:2] if w.get("subject")]
+
+    if overall_pct >= Decimal("75.00") or term_gpa >= Decimal("4.50"):
+        ct_base = (
+            f"{first_name} delivered an outstanding performance this term with strong mastery across subjects"
+            + (f", particularly in {' and '.join(top_names)}." if top_names else ".")
+        )
+        pr_base = (
+            f"Commendable academic excellence by {first_name}. Keep up this high standard and aim even higher next term."
+        )
+    elif overall_pct >= Decimal("60.00") or term_gpa >= Decimal("3.50"):
+        ct_base = (
+            f"{first_name} made solid progress this term"
+            + (f", showing strength in {' and '.join(top_names)}" if top_names else "")
+            + (f" while needing extra practice in {' and '.join(weak_names)}" if weak_names else "")
+            + "."
+        )
+        pr_base = (
+            f"Good result overall. With consistent revision and focus on weaker areas, {first_name} can reach distinction level."
+        )
+    elif overall_pct >= Decimal("50.00") or term_gpa >= Decimal("2.50"):
+        ct_base = (
+            f"{first_name} achieved a fair result this term"
+            + (f", with encouraging marks in {' and '.join(top_names)}" if top_names else "")
+            + (f", though {' and '.join(weak_names)} requires closer attention" if weak_names else "")
+            + "."
+        )
+        pr_base = (
+            f"Fair performance. {first_name} is encouraged to stay focused, complete assignments promptly, and seek timely help where needed."
+        )
+    else:
+        ct_base = (
+            f"{first_name} had a challenging term and needs structured support"
+            + (f", especially in {' and '.join(weak_names)}" if weak_names else "")
+            + "."
+        )
+        pr_base = (
+            f"Academic support is advised for {first_name} next term. Closer home-school follow-up and steady study habits are recommended."
+        )
+
+    if attendance.get("records_count", 0) > 0 and att_pct < Decimal("75.0"):
+        ct_base += f" Punctuality and class attendance ({att_pct}%) should also improve next term."
+        pr_base += f" Note that attendance stood at {att_pct}%; regular school attendance is essential."
+
+    return (ct_base.strip(), pr_base.strip())
 
 
 def _score_for_mode(
@@ -487,9 +599,7 @@ def _score_for_mode(
         max_pts = Decimal(str(scheme.max_ca1 or ZERO)) + Decimal(str(scheme.max_ca2 or ZERO))
         return True, c1 + c2, max_pts
 
-    has_score = (
-        sc.ca1_score is not None or sc.ca2_score is not None or sc.exam_score is not None
-    )
+    has_score = sc.ca1_score is not None or sc.ca2_score is not None or sc.exam_score is not None
     if not has_score:
         return False, ZERO, ZERO
     max_pts = Decimal(str(scheme.total_obtainable or HUNDRED))
@@ -517,15 +627,15 @@ def build_student_term_report(
     }
 
     class_student_ids = list(
-        TermEnrollment.objects.filter(term=term, class_level=class_level)
-        .values_list("student_id", flat=True)
+        TermEnrollment.objects.filter(term=term, class_level=class_level).values_list(
+            "student_id", flat=True
+        )
     )
     if not class_student_ids and class_level:
         class_student_ids = list(
             Student.objects.filter(class_level=class_level).values_list("id", flat=True)
         )
 
-    # Compute class average and highest percentage per subject for peer comparison chart
     class_subj_pcts: dict[int, list[Decimal]] = {}
     all_class_scores = SubjectScore.objects.filter(
         student_id__in=class_student_ids, term=term, subject_id__in=offered_subject_ids
@@ -540,11 +650,7 @@ def build_student_term_report(
         for sid, vals in class_subj_pcts.items()
         if vals
     }
-    class_subj_high_map = {
-        sid: max(vals)
-        for sid, vals in class_subj_pcts.items()
-        if vals
-    }
+    class_subj_high_map = {sid: max(vals) for sid, vals in class_subj_pcts.items() if vals}
 
     score_rows = []
     total_obtained = ZERO
@@ -590,9 +696,7 @@ def build_student_term_report(
         )
 
     overall_pct = (
-        _q2((total_obtained / total_obtainable) * HUNDRED)
-        if total_obtainable > ZERO
-        else ZERO
+        _q2((total_obtained / total_obtainable) * HUNDRED) if total_obtainable > ZERO else ZERO
     )
     term_gpa = _q2(weighted_gp_sum / weight_sum) if weight_sum > ZERO else ZERO
     overall_letter, _, overall_auto_remark = grade_from_percentage(overall_pct)
@@ -649,8 +753,9 @@ def build_student_term_report(
             get_student_registered_subjects(student, term=t).values_list("id", flat=True)
         )
         t_scores = list(
-            SubjectScore.objects.filter(student=student, term=t, subject_id__in=t_reg_ids)
-            .select_related("subject")
+            SubjectScore.objects.filter(student=student, term=t, subject_id__in=t_reg_ids).select_related(
+                "subject"
+            )
         )
         if not t_scores:
             continue
@@ -686,6 +791,26 @@ def build_student_term_report(
 
     attendance = get_term_attendance_summary(student, term)
     remarks_obj = TermReportRemark.objects.filter(student=student, term=term).first()
+    auto_ct_remark, auto_pr_remark = generate_automated_remarks(
+        student=student,
+        overall_pct=overall_pct,
+        term_gpa=term_gpa,
+        attendance=attendance,
+        strengths=strengths,
+        weaknesses=weaknesses,
+        school=school,
+    )
+    effective_ct_remark = (
+        remarks_obj.class_teacher_remark
+        if (remarks_obj and (remarks_obj.class_teacher_remark or "").strip())
+        else auto_ct_remark
+    )
+    effective_pr_remark = (
+        remarks_obj.principal_remark
+        if (remarks_obj and (remarks_obj.principal_remark or "").strip())
+        else auto_pr_remark
+    )
+
     next_term_begins = getattr(term, "next_term_begins", None) or getattr(school, "next_term_begins", None)
 
     return {
@@ -712,312 +837,13 @@ def build_student_term_report(
         "weaknesses": weaknesses,
         "attendance": attendance,
         "remarks": remarks_obj,
+        "auto_class_teacher_remark": auto_ct_remark,
+        "auto_principal_remark": auto_pr_remark,
+        "effective_class_teacher_remark": effective_ct_remark,
+        "effective_principal_remark": effective_pr_remark,
         "next_term_begins": next_term_begins,
     }
 
-
-def build_student_cumulative_transcript(student: Student) -> dict:
-    school = student.class_level.school if student.class_level else School.objects.first()
-    ordered_terms = get_ordered_terms(school=school)
-
-    scored_term_ids = set(
-        SubjectScore.objects.filter(student=student).values_list("term_id", flat=True)
-    )
-    enrolled_term_ids = set(
-        TermEnrollment.objects.filter(student=student).values_list("term_id", flat=True)
-    )
-    relevant_term_ids = scored_term_ids | enrolled_term_ids
-
-    term_blocks = []
-    running_gp_sum = ZERO
-    running_w_sum = ZERO
-
-    for t in ordered_terms:
-        if t.id not in relevant_term_ids:
-            continue
-        report = build_student_term_report(student, t, mode="terminal")
-        for row in report["score_rows"]:
-            w = Decimal(str(row["subject"].credit_weight or ONE))
-            if w <= ZERO:
-                w = ONE
-            running_gp_sum += row["grade_point"] * w
-            running_w_sum += w
-
-        running_cgpa = _q2(running_gp_sum / running_w_sum) if running_w_sum > ZERO else ZERO
-        enrollment = (
-            TermEnrollment.objects.filter(student=student, term=t)
-            .select_related("class_level")
-            .first()
-        )
-        class_label = (
-            enrollment.class_level.name
-            if enrollment and enrollment.class_level
-            else (student.class_level.name if student.class_level else "—")
-        )
-
-        term_blocks.append(
-            {
-                "term": t,
-                "class_name": class_label,
-                "score_rows": report["score_rows"],
-                "total_obtained": report["total_obtained"],
-                "total_obtainable": report["total_obtainable"],
-                "overall_percentage": report["overall_percentage"],
-                "term_gpa": report["term_gpa"],
-                "cumulative_gpa_to_date": running_cgpa,
-                "attendance": report["attendance"],
-            }
-        )
-
-    final_cgpa = _q2(running_gp_sum / running_w_sum) if running_w_sum > ZERO else ZERO
-    return {
-        "student": student,
-        "school": school,
-        "term_blocks": term_blocks,
-        "final_cgpa": final_cgpa,
-    }
-
-
-def build_subject_broadsheet(
-    class_level: ClassLevel,
-    subject: Subject,
-    term: Term,
-    mode: str = "terminal",
-) -> dict:
-    school = class_level.school or School.objects.first()
-    scheme = get_assessment_scheme(school=school, class_level=class_level, term=term)
-    is_midterm = (mode or "").lower() == "midterm"
-
-    enrollments = list(
-        TermEnrollment.objects.filter(
-            term=term,
-            class_level=class_level,
-            status=Student.STATUS_ACTIVE,
-        )
-        .select_related("student")
-        .order_by("student__first_name", "student__last_name")
-    )
-    if enrollments:
-        students = [e.student for e in enrollments]
-    else:
-        students = list(
-            Student.objects.filter(class_level=class_level, status=Student.STATUS_ACTIVE).order_by(
-                "first_name", "last_name"
-            )
-        )
-
-    scores_map = {
-        sc.student_id: sc
-        for sc in SubjectScore.objects.filter(
-            student__in=students, subject=subject, term=term
-        )
-    }
-
-    if is_midterm and scheme.midterm_uses_ca1_only:
-        obtainable = Decimal(str(scheme.max_ca1 or Decimal("15.00")))
-    elif is_midterm:
-        obtainable = Decimal(str(scheme.max_ca1 or ZERO)) + Decimal(str(scheme.max_ca2 or ZERO))
-    else:
-        obtainable = Decimal(str(scheme.total_obtainable or HUNDRED))
-
-    rows = []
-    ranked_pool = []
-
-    for st in students:
-        takes_subject = get_student_registered_subjects(st, term=term).filter(id=subject.id).exists()
-        sc = scores_map.get(st.id)
-
-        if not takes_subject and not sc:
-            rows.append(
-                {
-                    "student": st,
-                    "not_offered": True,
-                    "ca1": None,
-                    "ca2": None,
-                    "exam": None,
-                    "total": None,
-                    "percentage": None,
-                    "grade": "—",
-                    "grade_point": None,
-                    "remark": "Not Offered",
-                }
-            )
-            continue
-
-        has_score = bool(
-            sc and (sc.ca1_score is not None or sc.ca2_score is not None or sc.exam_score is not None)
-        )
-        if not has_score:
-            rows.append(
-                {
-                    "student": st,
-                    "not_offered": False,
-                    "ca1": None,
-                    "ca2": None,
-                    "exam": None,
-                    "total": None,
-                    "percentage": None,
-                    "grade": "—",
-                    "grade_point": None,
-                    "remark": "—",
-                }
-            )
-            continue
-
-        ca1 = Decimal(str(sc.ca1_score)) if sc.ca1_score is not None else ZERO
-        ca2 = Decimal(str(sc.ca2_score)) if sc.ca2_score is not None else ZERO
-        exam = Decimal(str(sc.exam_score)) if sc.exam_score is not None else ZERO
-
-        if is_midterm and scheme.midterm_uses_ca1_only:
-            total_val = ca1
-        elif is_midterm:
-            total_val = ca1 + ca2
-        else:
-            total_val = ca1 + ca2 + exam
-
-        pct = _q2((total_val / obtainable) * HUNDRED) if obtainable > ZERO else ZERO
-        letter, gp, auto_remark = grade_from_percentage(pct)
-
-        entry = {
-            "student": st,
-            "not_offered": False,
-            "ca1": sc.ca1_score,
-            "ca2": sc.ca2_score,
-            "exam": sc.exam_score,
-            "total": _q2(total_val),
-            "percentage": pct,
-            "grade": letter,
-            "grade_point": _q2(gp),
-            "remark": sc.teacher_remark if sc.teacher_remark else auto_remark,
-        }
-        rows.append(entry)
-        ranked_pool.append(entry)
-
-    ranked_pool.sort(key=lambda e: e["percentage"], reverse=True)
-    assign_tie_aware_ranks(ranked_pool, score_key="percentage")
-
-    rank_by_student = {e["student"].id: e["position_label"] for e in ranked_pool}
-    for r in rows:
-        r["position_label"] = rank_by_student.get(r["student"].id, "—")
-
-    avg_pct = (
-        _q2(sum((e["percentage"] for e in ranked_pool), ZERO) / Decimal(len(ranked_pool)))
-        if ranked_pool
-        else ZERO
-    )
-
-    return {
-        "class_level": class_level,
-        "subject": subject,
-        "term": term,
-        "mode": "midterm" if is_midterm else "terminal",
-        "scheme": scheme,
-        "obtainable": _q2(obtainable),
-        "rows": rows,
-        "graded_count": len(ranked_pool),
-        "class_average_pct": avg_pct,
-    }
-
-def get_user_academic_scope(user, school, term=None) -> dict:
-    """
-    Returns the exact classes and (class_id, subject_id) pairs a user can manage.
-    """
-    profile = getattr(user, "staff_profile", None) or getattr(user, "staffprofile", None)
-    role = getattr(profile, "role", None)
-
-    is_academic_admin = bool(
-        user.is_superuser
-        or role in {
-            StaffProfile.ROLE_OWNER,
-            StaffProfile.ROLE_HEAD_TEACHER,
-            StaffProfile.ROLE_REGISTRAR,
-        }
-    )
-
-    if is_academic_admin:
-        all_classes = list(ClassLevel.objects.filter(school=school).order_by("name"))
-        all_subjects = list(Subject.objects.filter(school=school, is_active=True).order_by("name"))
-        return {
-            "role": role or "SUPERUSER",
-            "is_academic_admin": True,
-            "is_class_teacher": False,
-            "is_subject_teacher": False,
-            "managed_classes": all_classes,
-            "managed_class_ids": {c.id for c in all_classes},
-            "subject_assignments": [],
-            "allowed_subject_pairs": None,  # None = unrestricted
-            "all_classes": all_classes,
-            "all_subjects": all_subjects,
-        }
-
-    ct_qs = ClassTeacherAssignment.objects.filter(
-        school=school, teacher=user, is_active=True
-    ).select_related("class_level")
-    if term:
-        ct_qs = ct_qs.filter(Q(term=term) | Q(term__isnull=True))
-    managed_classes = [a.class_level for a in ct_qs]
-    managed_class_ids = {c.id for c in managed_classes}
-
-    st_qs = SubjectTeacherAssignment.objects.filter(
-        school=school, teacher=user, is_active=True
-    ).select_related("class_level", "subject")
-    if term:
-        st_qs = st_qs.filter(Q(term=term) | Q(term__isnull=True))
-    subject_assignments = list(st_qs)
-
-    # Allowed (class_id, subject_id) pairs for score entry:
-    # 1. Any subject in a class where user is Class Teacher
-    # 2. Specific (class, subject) pairs where user is Subject Teacher
-    allowed_pairs = {(a.class_level_id, a.subject_id) for a in subject_assignments}
-    if managed_class_ids:
-        all_subj_ids = list(
-            Subject.objects.filter(school=school, is_active=True).values_list("id", flat=True)
-        )
-        for cid in managed_class_ids:
-            for sid in all_subj_ids:
-                allowed_pairs.add((cid, sid))
-
-    accessible_class_ids = managed_class_ids | {a.class_level_id for a in subject_assignments}
-    accessible_subject_ids = {a.subject_id for a in subject_assignments}
-    if managed_class_ids:
-        accessible_subject_ids.update(
-            Subject.objects.filter(school=school, is_active=True).values_list("id", flat=True)
-        )
-
-    return {
-        "role": role,
-        "is_academic_admin": False,
-        "is_class_teacher": bool(managed_classes),
-        "is_subject_teacher": bool(subject_assignments),
-        "managed_classes": managed_classes,
-        "managed_class_ids": managed_class_ids,
-        "subject_assignments": subject_assignments,
-        "allowed_subject_pairs": allowed_pairs,
-        "all_classes": list(ClassLevel.objects.filter(id__in=accessible_class_ids).order_by("name")),
-        "all_subjects": list(Subject.objects.filter(id__in=accessible_subject_ids).order_by("name")),
-    }
-
-def can_view_subject_broadsheet(user, school, subject, class_level, term=None) -> bool:
-    scope = get_user_academic_scope(user, school, term=term)
-    if scope["is_academic_admin"]:
-        return True
-    if class_level.id in scope["managed_class_ids"]:
-        return True
-    return (class_level.id, subject.id) in scope["allowed_subject_pairs"]
-
-
-def can_view_student_report(user, school, student, term=None) -> bool:
-    scope = get_user_academic_scope(user, school, term=term)
-    if scope["is_academic_admin"]:
-        return True
-    return bool(student.class_level_id and student.class_level_id in scope["managed_class_ids"])
-
-
-def can_view_class_broadsheet(user, school, class_level, term=None) -> bool:
-    scope = get_user_academic_scope(user, school, term=term)
-    if scope["is_academic_admin"]:
-        return True
-    return class_level.id in scope["managed_class_ids"]
 
 def build_class_broadsheet(
     class_level: ClassLevel,
@@ -1065,8 +891,9 @@ def build_class_broadsheet(
             .values_list("subject_id", flat=True)
         )
         relevant_ids.update(
-            SubjectScore.objects.filter(student_id__in=student_ids, term=term)
-            .values_list("subject_id", flat=True)
+            SubjectScore.objects.filter(student_id__in=student_ids, term=term).values_list(
+                "subject_id", flat=True
+            )
         )
 
     subjects = [s for s in all_subjects if s.id in relevant_ids]
@@ -1087,9 +914,7 @@ def build_class_broadsheet(
 
     rows = []
     for st in students:
-        reg_ids = set(
-            get_student_registered_subjects(st, term=term).values_list("id", flat=True)
-        )
+        reg_ids = set(get_student_registered_subjects(st, term=term).values_list("id", flat=True))
         ordered_cells = []
         cells_by_id = {}
         total_obt = ZERO
@@ -1146,11 +971,14 @@ def build_class_broadsheet(
             ordered_cells.append(cell_data)
             cells_by_id[subj.id] = cell_data
 
-        overall_pct = _q2((total_obt / total_max) * HUNDRED) if (has_any_score and total_max > ZERO) else None
+        overall_pct = (
+            _q2((total_obt / total_max) * HUNDRED) if (has_any_score and total_max > ZERO) else None
+        )
         gpa = _q2(gp_weighted / weight_sum) if (has_any_score and weight_sum > ZERO) else None
-        overall_grade, _, _ = grade_from_percentage(overall_pct) if overall_pct is not None else ("—", ZERO, "")
+        overall_grade, _, _ = (
+            grade_from_percentage(overall_pct) if overall_pct is not None else ("—", ZERO, "")
+        )
 
-        # Compute cumulative GPA up to selected term
         cgpa_gp_sum = ZERO
         cgpa_w_sum = ZERO
         for t in prior_terms:
