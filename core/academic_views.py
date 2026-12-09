@@ -1,7 +1,7 @@
 import json
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
-
+from django.http import HttpResponse
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
@@ -28,7 +28,10 @@ from .academic_services import (
     get_user_academic_scope,
     grade_from_percentage,
     sync_compulsory_subjects_for_class,
+    build_ss1_stream_placement_sheet,
 )
+from .excel_exports import build_ss1_placement_workbook
+from .pdf_exports import build_ss1_placement_pdf
 from .models import (
     AssessmentScheme,
     ClassLevel,
@@ -1380,3 +1383,91 @@ def role_homepage_view(request):
             "scope": scope,
         },
     )
+
+def _resolve_ss1_placement_context(request):
+    school = School.objects.first()
+    term_id = request.GET.get("term")
+    class_id = request.GET.get("class_id")
+    track_filter = (request.GET.get("track") or "").strip()
+    profile_filter = (request.GET.get("profile") or "").strip()
+    search_query = (request.GET.get("q") or "").strip()
+
+    term_obj = Term.objects.filter(id=term_id).first() if term_id else None
+    class_obj = ClassLevel.objects.filter(id=class_id, school=school).first() if class_id else None
+
+    placement_data = build_ss1_stream_placement_sheet(
+        school=school,
+        term=term_obj,
+        class_level=class_obj,
+        track_filter=track_filter,
+        profile_filter=profile_filter,
+        search_query=search_query,
+    )
+
+    filter_parts = []
+    if class_obj:
+        filter_parts.append(f"Class: {class_obj.name}")
+    if track_filter:
+        filter_parts.append(f"Track: {track_filter}")
+    if profile_filter:
+        filter_parts.append(f"Profile: {profile_filter}")
+    if search_query:
+        filter_parts.append(f"Search: {search_query}")
+
+    return school, placement_data, {
+        "track_filter": track_filter,
+        "profile_filter": profile_filter,
+        "search_query": search_query,
+        "filters_summary": " | ".join(filter_parts) if filter_parts else "All JSS 3 Students",
+    }
+
+
+@login_required
+def ss1_stream_placement(request):
+    if not can_view_broadsheets_and_reports(request.user):
+        messages.error(request, "You do not have permission to view SS 1 stream placement.")
+        return redirect("academics_home")
+
+    school, placement_data, extra = _resolve_ss1_placement_context(request)
+    context = {
+        "school": school,
+        "placement": placement_data,
+        "track_options": sorted(placement_data["track_counts"].keys()),
+        **extra,
+    }
+    return render(request, "core/academics/ss1_stream_placement.html", context)
+
+
+@login_required
+def ss1_stream_placement_export_excel(request):
+    if not can_view_broadsheets_and_reports(request.user):
+        return redirect("academics_home")
+
+    school, placement_data, extra = _resolve_ss1_placement_context(request)
+    xlsx_bytes = build_ss1_placement_workbook(
+        school=school,
+        placement_data=placement_data,
+        filters_summary=extra["filters_summary"],
+    )
+    response = HttpResponse(
+        xlsx_bytes,
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    response["Content-Disposition"] = 'attachment; filename="TAMS_SS1_Stream_Placement.xlsx"'
+    return response
+
+
+@login_required
+def ss1_stream_placement_export_pdf(request):
+    if not can_view_broadsheets_and_reports(request.user):
+        return redirect("academics_home")
+
+    school, placement_data, extra = _resolve_ss1_placement_context(request)
+    pdf_bytes = build_ss1_placement_pdf(
+        school=school,
+        placement_data=placement_data,
+        filters_summary=extra["filters_summary"],
+    )
+    response = HttpResponse(pdf_bytes, content_type="application/pdf")
+    response["Content-Disposition"] = 'attachment; filename="TAMS_SS1_Stream_Placement.pdf"'
+    return response

@@ -15,8 +15,26 @@ class School(models.Model):
     enable_academics_module = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
+    show_cgpa_on_reports = models.BooleanField(
+        default=True,
+        help_text="Display cumulative GPA (CGPA) alongside term GPA on report sheets and broadsheets.",
+    )
+    show_gpa_insights = models.BooleanField(
+        default=True,
+        help_text="Show plain-English percentage vs. GPA diagnostic insight on report sheets.",
+    )
+    show_stream_guidance = models.BooleanField(
+        default=True,
+        help_text="Show cumulative JSS track orientation and SSS departmental readiness.",
+    )
+    enable_auto_remarks = models.BooleanField(
+        default=True,
+        help_text="Pre-fill editable Class Teacher and Principal remarks from student performance.",
+    )
+    
     def __str__(self):
         return self.name
+
 
 
 class StaffProfile(models.Model):

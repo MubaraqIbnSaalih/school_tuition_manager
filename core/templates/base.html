@@ -72,7 +72,7 @@
 
         .workspace-switcher {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+            grid-template-columns: repeat(3, minmax(0, 1fr));
             gap: 5px;
             padding: 5px;
             margin: 12px 12px 4px 12px;
@@ -86,7 +86,7 @@
             color: #94a3b8;
             font-size: 0.74rem;
             font-weight: 600;
-            padding: 7px 5px;
+            padding: 7px 6px;
             border-radius: 8px;
             text-align: center;
             text-decoration: none;
@@ -297,53 +297,56 @@
                     href="{% url 'student_list' %}?desk=registry"
                     class="workspace-tab-btn {% if active_workspace == 'registry' %}active-registry{% endif %}"
                 >
-                    Registry Desk
+                    Registry
                 </a>
                 <a
                     href="{% url 'dashboard' %}?desk=bursary"
                     class="workspace-tab-btn {% if active_workspace == 'bursary' %}active-bursary{% endif %}"
                 >
-                    Bursary Desk
+                    Bursary
                 </a>
                 <a
                     href="{% url 'academics_home' %}?desk=academics"
                     class="workspace-tab-btn {% if active_workspace == 'academics' %}active-academics{% endif %}"
                 >
-                    Academic Desk
+                    Academics
                 </a>
             </div>
             {% endif %}
 
+            {% with url_name=request.resolver_match.url_name %}
             <nav class="sidebar-nav py-2">
                 {% if active_workspace == "academics" %}
                     <div class="sidebar-section-label">Academic Desk</div>
-                    <a href="{% url 'academics_home' %}">Academic Overview</a>
-                    <a href="{% url 'attendance_register' %}">Attendance</a>
-                    <a href="{% url 'score_entry' %}">Score Entry</a>
-                    <a href="{% url 'academic_preview' %}">Records Preview</a>
+                    <a href="{% url 'academics_home' %}" class="{% if url_name == 'academics_home' %}active{% endif %}">Academic Overview</a>
+                    <a href="{% url 'attendance_register' %}" class="{% if url_name == 'attendance_register' %}active{% endif %}">Attendance</a>
+                    <a href="{% url 'score_entry' %}" class="{% if url_name == 'score_entry' %}active{% endif %}">Score Entry</a>
+                    <a href="{% url 'academic_preview' %}" class="{% if url_name == 'academic_preview' %}active{% endif %}">Records Preview</a>
                     {% if staff_role != "TEACHER" %}
-                        <a href="{% url 'broadsheet_view' %}">Broadsheets</a>
-                        <a href="{% url 'report_card_lookup' %}">Report Sheets</a>
-                        <a href="{% url 'transcript_lookup' %}">Transcripts</a>
+                        <a href="{% url 'broadsheet_view' %}" class="{% if url_name == 'broadsheet_view' or url_name == 'subject_broadsheet_view' %}active{% endif %}">Broadsheets</a>
+                        <a href="{% url 'report_card_lookup' %}" class="{% if url_name == 'report_card_lookup' or url_name == 'student_report_card' %}active{% endif %}">Report Sheets</a>
+                        <a href="{% url 'transcript_lookup' %}" class="{% if url_name == 'transcript_lookup' or url_name == 'student_transcript' %}active{% endif %}">Transcripts</a>
+                        <a href="{% url 'ss1_stream_placement' %}" class="{% if url_name == 'ss1_stream_placement' %}active{% endif %}">SS 1 Placement</a>
                     {% endif %}
                 {% elif active_workspace == "registry" %}
                     <div class="sidebar-section-label">Registry Desk</div>
-                    <a href="{% url 'student_list' %}">Student Roster</a>
-                    <a href="{% url 'register_student_start' %}">Admit Student</a>
-                    <a href="{% url 'register_teacher' %}">Add Staff/Teacher</a>
-                    <a href="{% url 'new_term_registration' %}">New Term Sync</a>
-                    <a href="{% url 'registry_settings' %}">Academic Structure</a>
+                    <a href="{% url 'student_list' %}" class="{% if url_name == 'student_list' or url_name == 'student_detail' %}active{% endif %}">Student Roster</a>
+                    <a href="{% url 'register_student_start' %}" class="{% if url_name == 'register_student_start' or url_name == 'register_student' or url_name == 'register_student_class' or url_name == 'register_student_in_class' %}active{% endif %}">Admit Student</a>
+                    <a href="{% url 'register_teacher' %}" class="{% if url_name == 'register_teacher' %}active{% endif %}">Add Staff/Teacher</a>
+                    <a href="{% url 'new_term_registration' %}" class="{% if url_name == 'new_term_registration' %}active{% endif %}">New Term Sync</a>
+                    <a href="{% url 'registry_settings' %}" class="{% if url_name == 'registry_settings' or url_name == 'academic_staff_hub' %}active{% endif %}">Academic Structure</a>
                 {% else %}
                     <div class="sidebar-section-label">Bursary Desk</div>
-                    <a href="{% url 'dashboard' %}">Finance Overview</a>
-                    <a href="{% url 'record_payment_start' %}">Record Payment</a>
-                    <a href="{% url 'payment_list' %}">Payment History</a>
-                    <a href="{% url 'debtors_list' %}">Debtors and Balances</a>
-                    <a href="{% url 'financial_reports' %}">Financial Reports</a>
-                    <a href="{% url 'inventory_list' %}">Store &amp; Inventory</a>
-                    <a href="{% url 'school_settings' %}">Bursary Settings</a>
+                    <a href="{% url 'dashboard' %}" class="{% if url_name == 'dashboard' %}active{% endif %}">Finance Overview</a>
+                    <a href="{% url 'record_payment_start' %}" class="{% if url_name == 'record_payment_start' or url_name == 'record_student_payment' %}active{% endif %}">Record Payment</a>
+                    <a href="{% url 'payment_list' %}" class="{% if url_name == 'payment_list' or url_name == 'payment_detail' %}active{% endif %}">Payment History</a>
+                    <a href="{% url 'debtors_list' %}" class="{% if url_name == 'debtors_list' %}active{% endif %}">Debtors and Balances</a>
+                    <a href="{% url 'financial_reports' %}" class="{% if url_name == 'financial_reports' %}active{% endif %}">Financial Reports</a>
+                    <a href="{% url 'inventory_list' %}" class="{% if url_name == 'inventory_list' %}active{% endif %}">Store &amp; Inventory</a>
+                    <a href="{% url 'school_settings' %}" class="{% if url_name == 'school_settings' or url_name == 'fee_category_list' %}active{% endif %}">Bursary Settings</a>
                 {% endif %}
             </nav>
+            {% endwith %}
 
             <div class="mt-auto p-3 border-top border-secondary border-opacity-25 text-white">
                 <div class="d-flex align-items-center justify-content-between mb-2">

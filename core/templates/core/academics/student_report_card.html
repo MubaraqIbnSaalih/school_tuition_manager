@@ -54,6 +54,12 @@
         .table-sm th, .table-sm td {
             padding: 2px 5px !important;
         }
+        .report-insight-box {
+            padding: 5px 8px !important;
+            margin-bottom: 6px !important;
+            font-size: 8.8px !important;
+            break-inside: avoid;
+        }
         textarea.remark-box {
             border: none !important;
             background: transparent !important;
@@ -178,8 +184,12 @@
                         </div>
                         <div class="col-6">
                             <div class="p-1 rounded bg-light border">
-                                <div class="small text-muted">Term GPA / CGPA</div>
-                                <div class="fw-bold tabular-nums text-primary">{{ report.term_gpa }} / {{ report.cgpa }}</div>
+                                <div class="small text-muted">
+                                    {% if school.show_cgpa_on_reports|default:True %}Term GPA / CGPA{% else %}Term GPA{% endif %}
+                                </div>
+                                <div class="fw-bold tabular-nums text-primary">
+                                    {{ report.term_gpa }}{% if school.show_cgpa_on_reports|default:True %} / {{ report.cgpa }}{% endif %}
+                                </div>
                             </div>
                         </div>
                         <div class="col-6">
@@ -237,6 +247,26 @@
             </div>
         </div>
     </div>
+
+    <!-- Toggleable Result Insight & Cumulative Track / Departmental Guidance -->
+    {% if school.show_gpa_insights|default:True and report.result_insight or school.show_stream_guidance|default:True and report.track_guidance %}
+    <div class="border rounded bg-light px-3 py-2 mb-2 small report-insight-box">
+        {% if school.show_gpa_insights|default:True and report.result_insight %}
+            <div class="mb-0">
+                <strong>Result Insight:</strong> {{ report.result_insight }}
+            </div>
+        {% endif %}
+        {% if school.show_stream_guidance|default:True and report.track_guidance %}
+            <div class="{% if school.show_gpa_insights|default:True and report.result_insight %}border-top mt-1 pt-1{% endif %}">
+                <strong>
+                    {% if report.track_guidance.stage == "JSS" %}JSS Track Guidance:{% else %}Departmental Readiness:{% endif %}
+                </strong>
+                <span class="fw-semibold">{{ report.track_guidance.title }}.</span>
+                <span>{{ report.track_guidance.detail }}</span>
+            </div>
+        {% endif %}
+    </div>
+    {% endif %}
 
     <!-- 3. Subject Scores Table -->
     <div class="table-responsive mb-2">

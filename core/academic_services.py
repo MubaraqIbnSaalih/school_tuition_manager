@@ -812,7 +812,8 @@ def build_student_term_report(
     )
 
     next_term_begins = getattr(term, "next_term_begins", None) or getattr(school, "next_term_begins", None)
-
+    result_insight = build_result_insight(overall_pct, term_gpa, score_rows)
+    track_guidance = build_cumulative_track_guidance(student, term, school=school)
     return {
         "student": student,
         "term": term,
@@ -842,6 +843,8 @@ def build_student_term_report(
         "effective_class_teacher_remark": effective_ct_remark,
         "effective_principal_remark": effective_pr_remark,
         "next_term_begins": next_term_begins,
+        "result_insight": result_insight,
+        "track_guidance": track_guidance,
     }
 
 
@@ -1257,3 +1260,516 @@ def sync_compulsory_subjects_for_class(
         StudentSubject.objects.bulk_create(to_create, ignore_conflicts=True)
 
     return len(to_create)
+
+def _classify_subject_bucket(subject: Subject) -> str:
+    """
+    Case-insensitive classifier mapping Nigerian JSS & SSS subjects (including
+    classic and revised NERDC curriculum titles and common school codes) into:
+    QUANT, SCIENCE, COMMERCIAL, or ARTS_SOCIAL.
+    """
+    explicit = (getattr(subject, "stream_tag", "") or "").strip().upper()
+    if explicit in {"QUANT", "SCIENCE", "COMMERCIAL", "ARTS_SOCIAL"}:
+        return explicit
+
+    text = f"{subject.name or ''} {subject.code or ''}".lower()
+
+    # 1. Quantitative, Mathematics & Computing
+    if any(
+        k in text
+        for k in (
+            "further math",
+            "general math",
+            "math",
+            "mth",
+            "computer",
+            "ict",
+            "information tech",
+            "digital tech",
+            "data processing",
+            "statistics",
+        )
+    ):
+        return "QUANT"
+
+    # 2. Pure, Applied, Technical & Agricultural Sciences
+    if any(
+        k in text
+        for k in (
+            "physics",
+            "chemistry",
+            "biology",
+            "basic science",
+            "intermediate science",
+            "basic tech",
+            "agric",
+            "animal husbandry",
+            "fishery",
+            "health",
+            "phe",
+            "physical & health",
+            "physical and health",
+            "technical drawing",
+            "auto mech",
+            "electrical",
+            "electronics",
+            "building construction",
+            "woodwork",
+            "metalwork",
+            "food and nutrition",
+            "foods and nutrition",
+            "science",
+        )
+    ):
+        return "SCIENCE"
+
+    # 3. Commercial, Financial & Business Studies
+    if any(
+        k in text
+        for k in (
+            "business",
+            "account",
+            "commerce",
+            "econom",
+            "book keeping",
+            "bookkeeping",
+            "marketing",
+            "office practice",
+            "store management",
+            "insurance",
+            "entrepreneur",
+            "home econom",
+        )
+    ):
+        return "COMMERCIAL"
+
+    # 4. Arts, Languages, Humanities & National Values
+    # (English, Literature, Civic Education, Social & Citizenship Studies,
+    #  Security Education, History, CRS, IRS, CCA, Yoruba, Igbo, Hausa, French, Arabic, Government)
+    return "ARTS_SOCIAL"
+
+def _detect_class_stage(class_level: ClassLevel | None) -> str:
+    if not class_level or not class_level.name:
+        return "OTHER"
+    name = class_level.name.upper().strip()
+    if "JSS" in name or "JUNIOR" in name or name.startswith("JS"):
+        return "JSS"
+    if "SSS" in name or "SENIOR" in name or name.startswith("SS"):
+        return "SSS"
+    return "OTHER"
+
+
+def build_result_insight(
+    overall_pct: Decimal,
+    term_gpa: Decimal,
+    score_rows: list[dict],
+) -> str:
+    if not score_rows:
+        return ""
+
+    f9_count = sum(1 for r in score_rows if r.get("grade") == "F9")
+    credit_count = sum(
+        1 for r in score_rows if Decimal(str(r.get("percentage") or 0)) >= Decimal("50.00")
+    )
+    total_subjects = len(score_rows)
+
+    if overall_pct >= Decimal("50.00") and term_gpa < Decimal("2.50"):
+        return (
+            f"Your overall average is {overall_pct}%, which looks steady at a glance, "
+            f"yet your GPA of {term_gpa} shows that strong scores in one or two subjects "
+            f"are masking {f9_count} F9 grade(s) in others. Passing every subject is key to raising your GPA."
+        )
+    if overall_pct < Decimal("50.00") and term_gpa >= Decimal("2.00") and f9_count == 0:
+        return (
+            f"Your average is {overall_pct}%, just under 50%, while your GPA of {term_gpa} shows you are "
+            f"close to credit level across all {total_subjects} subjects with zero F9 grades. "
+            f"Steady improvement across your subjects will lift both marks quickly."
+        )
+    if overall_pct >= Decimal("65.00") and term_gpa >= Decimal("3.50"):
+        return (
+            f"Your {overall_pct}% average and {term_gpa} GPA confirm strong, consistent mastery "
+            f"across {credit_count} of {total_subjects} subjects."
+        )
+    if overall_pct >= Decimal("50.00") and term_gpa >= Decimal("2.50"):
+        return (
+            f"Your {overall_pct}% average and {term_gpa} GPA align well, showing steady credit passes "
+            f"in {credit_count} of {total_subjects} subjects. Turning a few C grades into B grades will lift you into Upper Credit."
+        )
+    return (
+        f"Both your {overall_pct}% average and {term_gpa} GPA show foundational gaps across several subjects. "
+        f"Focused extra support next term will help rebuild your standing."
+    )
+
+
+def build_cumulative_track_guidance(
+    student: Student,
+    term: Term,
+    school: School | None = None,
+) -> dict | None:
+    class_level = student.class_level
+    stage = _detect_class_stage(class_level)
+    if stage not in ("JSS", "SSS"):
+        return None
+
+    ordered_terms = get_ordered_terms(school=school)
+    target_idx = next(
+        (i for i, t in enumerate(ordered_terms) if t.id == term.id), len(ordered_terms) - 1
+    )
+    prior_terms = ordered_terms[: target_idx + 1]
+
+    if stage == "JSS":
+        bucket_gp = {"QUANT": ZERO, "SCIENCE": ZERO, "COMMERCIAL": ZERO, "ARTS_SOCIAL": ZERO}
+        bucket_w = {"QUANT": ZERO, "SCIENCE": ZERO, "COMMERCIAL": ZERO, "ARTS_SOCIAL": ZERO}
+        jss_terms_used = 0
+
+        for t in prior_terms:
+            enr = (
+                TermEnrollment.objects.filter(student=student, term=t)
+                .select_related("class_level")
+                .first()
+            )
+            t_class = enr.class_level if (enr and enr.class_level) else class_level
+            if _detect_class_stage(t_class) != "JSS":
+                continue
+
+            t_reg_ids = list(
+                get_student_registered_subjects(student, term=t).values_list("id", flat=True)
+            )
+            t_scores = list(
+                SubjectScore.objects.filter(
+                    student=student, term=t, subject_id__in=t_reg_ids
+                ).select_related("subject")
+            )
+            if not t_scores:
+                continue
+
+            t_scheme = get_assessment_scheme(school=school, class_level=t_class, term=t)
+            term_had_score = False
+            for sc in t_scores:
+                has_s, s_obt, s_max = _score_for_mode(sc, t_scheme, is_midterm=False)
+                if not has_s or s_max <= ZERO:
+                    continue
+                term_had_score = True
+                w = Decimal(str(sc.subject.credit_weight or ONE))
+                if w <= ZERO:
+                    w = ONE
+                _, gp_item, _ = grade_from_percentage(_q2((s_obt / s_max) * HUNDRED))
+                b = _classify_subject_bucket(sc.subject)
+                bucket_gp[b] += gp_item * w
+                bucket_w[b] += w
+
+            if term_had_score:
+                jss_terms_used += 1
+
+        if jss_terms_used == 0:
+            return None
+
+        avgs = {
+            b: (_q2(bucket_gp[b] / bucket_w[b]) if bucket_w[b] > ZERO else ZERO)
+            for b in ("QUANT", "SCIENCE", "COMMERCIAL", "ARTS_SOCIAL")
+        }
+        q_gpa, s_gpa, c_gpa, a_gpa = (
+            avgs["QUANT"],
+            avgs["SCIENCE"],
+            avgs["COMMERCIAL"],
+            avgs["ARTS_SOCIAL"],
+        )
+        active_vals = [v for b, v in avgs.items() if bucket_w[b] > ZERO]
+        if not active_vals:
+            return None
+
+        sci_blend = (
+            _q2((q_gpa + s_gpa) / TWO)
+            if (bucket_w["QUANT"] > ZERO and bucket_w["SCIENCE"] > ZERO)
+            else max(q_gpa, s_gpa)
+        )
+        comm_blend = (
+            _q2((q_gpa + c_gpa) / TWO)
+            if (bucket_w["QUANT"] > ZERO and bucket_w["COMMERCIAL"] > ZERO)
+            else max(q_gpa, c_gpa)
+        )
+        soc_blend = (
+            _q2((a_gpa + c_gpa) / TWO)
+            if (bucket_w["ARTS_SOCIAL"] > ZERO and bucket_w["COMMERCIAL"] > ZERO)
+            else a_gpa
+        )
+
+        term_note = f"across {jss_terms_used} JSS term{'s' if jss_terms_used > 1 else ''}"
+
+        if min(active_vals) >= Decimal("3.75"):
+            best_bucket = max(avgs, key=lambda k: avgs[k])
+            edge_map = {
+                "SCIENCE": ("All-Round Scholar (Science & Analytical Edge)", "Science or Technical"),
+                "QUANT": (
+                    "All-Round Scholar (Quantitative & Computing Edge)",
+                    "Science, Engineering, or Quantitative Commercial",
+                ),
+                "COMMERCIAL": (
+                    "All-Round Scholar (Commercial & Financial Edge)",
+                    "Commercial or Financial",
+                ),
+                "ARTS_SOCIAL": (
+                    "All-Round Scholar (Arts & Social Science Edge)",
+                    "Arts, Law, or Social Sciences",
+                ),
+            }
+            title, stream_text = edge_map[best_bucket]
+            detail = (
+                f"Sustained strength in all subject groups {term_note}, with peak aptitude in "
+                f"{best_bucket.replace('_', ' ').title()}, pointing toward {stream_text} tracks."
+            )
+        elif max(active_vals) < Decimal("2.50"):
+            title = "Foundation Building Needed"
+            detail = (
+                f"Cumulative JSS record ({term_note}) shows core gaps across clusters; "
+                f"strengthening English and Mathematics first is advised before specialization."
+            )
+        else:
+            candidates = [
+                (
+                    sci_blend,
+                    "Science & Analytical Oriented",
+                    "strong scientific inquiry and quantitative reasoning (Science Track)",
+                ),
+                (
+                    q_gpa,
+                    "Analytical & Computing Oriented",
+                    "strong numerical and logical problem solving (Computing, Technical, or Science)",
+                ),
+                (
+                    comm_blend,
+                    "Commercial & Financial Oriented",
+                    "strong numerical and business concepts (Commercial Track)",
+                ),
+                (
+                    soc_blend,
+                    "Social Science Oriented",
+                    "strong civic, economic, and analytical communication skills (Social Sciences)",
+                ),
+                (
+                    a_gpa,
+                    "Arts & Humanities Oriented",
+                    "strong verbal, literary, and cultural expression (Arts & Humanities Track)",
+                ),
+            ]
+            candidates.sort(key=lambda x: x[0], reverse=True)
+            _, title, phrase = candidates[0]
+            detail = f"Cumulative performance {term_note} indicates {phrase}."
+
+        return {
+            "stage": "JSS",
+            "title": title,
+            "detail": detail,
+            "terms_count": jss_terms_used,
+            "cluster_gpas": avgs,
+        }
+
+    t_reg_ids = list(
+        get_student_registered_subjects(student, term=term).values_list("id", flat=True)
+    )
+    t_scores = list(
+        SubjectScore.objects.filter(
+            student=student, term=term, subject_id__in=t_reg_ids
+        ).select_related("subject")
+    )
+    if not t_scores:
+        return None
+
+    scheme = get_assessment_scheme(school=school, class_level=class_level, term=term)
+    eng_credit = False
+    mth_credit = False
+    total_credits = 0
+    scored_count = 0
+    bucket_counts = {"SCIENCE": 0, "COMMERCIAL": 0, "ARTS_SOCIAL": 0}
+    bucket_gp_sum = {"SCIENCE": ZERO, "COMMERCIAL": ZERO, "ARTS_SOCIAL": ZERO}
+    bucket_w_sum = {"SCIENCE": ZERO, "COMMERCIAL": ZERO, "ARTS_SOCIAL": ZERO}
+
+    for sc in t_scores:
+        has_s, s_obt, s_max = _score_for_mode(sc, scheme, is_midterm=False)
+        if not has_s or s_max <= ZERO:
+            continue
+        scored_count += 1
+        pct = _q2((s_obt / s_max) * HUNDRED)
+        _, gp_item, _ = grade_from_percentage(pct)
+        sname = (sc.subject.name or "").lower()
+        is_credit = pct >= Decimal("50.00")
+        if is_credit:
+            total_credits += 1
+        if "english" in sname and is_credit:
+            eng_credit = True
+        if "math" in sname and "further" not in sname and is_credit:
+            mth_credit = True
+
+        b = _classify_subject_bucket(sc.subject)
+        if b in bucket_counts and "english" not in sname and "civic" not in sname:
+            w = Decimal(str(sc.subject.credit_weight or ONE)) or ONE
+            bucket_counts[b] += 1
+            bucket_gp_sum[b] += gp_item * w
+            bucket_w_sum[b] += w
+
+    dept = max(bucket_counts, key=lambda k: bucket_counts[k])
+    dept_label = {
+        "SCIENCE": "Science",
+        "COMMERCIAL": "Commercial",
+        "ARTS_SOCIAL": "Arts & Social Sciences",
+    }[dept]
+    dept_gpa = _q2(bucket_gp_sum[dept] / bucket_w_sum[dept]) if bucket_w_sum[dept] > ZERO else ZERO
+
+    if eng_credit and mth_credit and total_credits >= 5 and dept_gpa >= Decimal("2.50"):
+        title = f"{dept_label} Track — On Pace for WAEC/NECO"
+        detail = (
+            f"Holds {total_credits} credits including English and Mathematics, "
+            f"with a {dept_gpa} GPA in core {dept_label} subjects."
+        )
+    else:
+        missing = []
+        if not eng_credit:
+            missing.append("English Language")
+        if not mth_credit:
+            missing.append("Mathematics")
+        gap_note = f"Needs credit pass in {' and '.join(missing)}. " if missing else ""
+        title = f"{dept_label} Track — Readiness Watch"
+        detail = (
+            f"{gap_note}Currently holds {total_credits} credit(s) of {scored_count} subjects "
+            f"with {dept_gpa} GPA in core {dept_label} subjects."
+        )
+
+    return {
+        "stage": "SSS",
+        "title": title,
+        "detail": detail,
+        "dept_gpa": dept_gpa,
+        "total_credits": total_credits,
+    }
+
+
+def build_ss1_stream_placement_sheet(
+    school: School,
+    term: Term | None = None,
+    class_level: ClassLevel | None = None,
+    track_filter: str = "",
+    profile_filter: str = "",
+    search_query: str = "",
+) -> dict:
+    ordered_terms = list(get_ordered_terms(school=school))
+    selected_term = term
+    if selected_term is None:
+        third_terms = [
+            t for t in ordered_terms if "3" in (t.name or "") or "third" in (t.name or "").lower()
+        ]
+        selected_term = third_terms[-1] if third_terms else (ordered_terms[-1] if ordered_terms else None)
+
+    jss3_classes = [
+        c
+        for c in ClassLevel.objects.filter(school=school).order_by("name")
+        if _detect_class_stage(c) == "JSS" and ("3" in (c.name or "") or "THREE" in (c.name or "").upper())
+    ]
+    target_classes = [class_level] if class_level else jss3_classes
+
+    placement_rows = []
+    track_counts: dict[str, int] = {}
+    mismatch_count = 0
+
+    for cls in target_classes:
+        enrollments = list(
+            TermEnrollment.objects.filter(
+                term=selected_term,
+                class_level=cls,
+                status=Student.STATUS_ACTIVE,
+            )
+            .select_related("student")
+            .order_by("student__first_name", "student__last_name")
+        ) if selected_term else []
+        students = (
+            [e.student for e in enrollments]
+            if enrollments
+            else list(
+                Student.objects.filter(class_level=cls, status=Student.STATUS_ACTIVE).order_by(
+                    "first_name", "last_name"
+                )
+            )
+        )
+
+        for st in students:
+            if not selected_term:
+                continue
+            rep = build_student_term_report(st, selected_term, mode="terminal")
+            guidance = build_cumulative_track_guidance(st, selected_term, school=school)
+            pct = rep["overall_percentage"]
+            gpa = rep["term_gpa"]
+            cgpa = rep["cgpa"]
+            comp_gpa = cgpa if getattr(school, "show_cgpa_on_reports", True) else gpa
+
+            is_mismatch = pct >= Decimal("50.00") and comp_gpa < Decimal("2.50")
+            if is_mismatch:
+                mismatch_count += 1
+
+            if is_mismatch:
+                statement = (
+                    f"{pct}% average with {comp_gpa} GPA: strong marks in one subject are "
+                    f"masking lower grades in others."
+                )
+            elif pct < Decimal("50.00") and comp_gpa >= Decimal("2.00"):
+                statement = (
+                    f"{pct}% average with {comp_gpa} GPA: close to credit across subjects with "
+                    f"room to lift marks."
+                )
+            elif comp_gpa >= Decimal("3.50"):
+                statement = (
+                    f"{pct}% average with {comp_gpa} GPA: consistent strong performance across subjects."
+                )
+            elif comp_gpa >= Decimal("2.50"):
+                statement = (
+                    f"{pct}% average with {comp_gpa} GPA: steady credit standing across subjects."
+                )
+            else:
+                statement = (
+                    f"{pct}% average with {comp_gpa} GPA: needs foundational support across core subjects."
+                )
+
+            track_title = guidance["title"] if guidance else "General / Unclassified"
+            track_detail = guidance["detail"] if guidance else ""
+            track_counts[track_title] = track_counts.get(track_title, 0) + 1
+
+            placement_rows.append(
+                {
+                    "student": st,
+                    "class_level": cls,
+                    "percentage": pct,
+                    "term_gpa": gpa,
+                    "cgpa": cgpa,
+                    "statement": statement,
+                    "recommended_track": track_title,
+                    "track_detail": track_detail,
+                    "is_mismatch": is_mismatch,
+                    "terms_count": guidance["terms_count"] if guidance else 0,
+                }
+            )
+
+    q_norm = (search_query or "").strip().lower()
+    filtered_rows = []
+    for r in placement_rows:
+        if track_filter and r["recommended_track"] != track_filter:
+            continue
+        if profile_filter == "mismatch" and not r["is_mismatch"]:
+            continue
+        if profile_filter == "credit_plus" and r["cgpa"] < Decimal("2.50"):
+            continue
+        if profile_filter == "support" and r["cgpa"] >= Decimal("2.50"):
+            continue
+        if q_norm:
+            hay = f"{r['student'].first_name} {r['student'].last_name} {r['student'].admission_number}".lower()
+            if q_norm not in hay:
+                continue
+        filtered_rows.append(r)
+
+    return {
+        "term": selected_term,
+        "terms": ordered_terms,
+        "jss3_classes": jss3_classes,
+        "selected_class": class_level,
+        "rows": filtered_rows,
+        "total_count": len(placement_rows),
+        "filtered_count": len(filtered_rows),
+        "mismatch_count": mismatch_count,
+        "track_counts": track_counts,
+    }

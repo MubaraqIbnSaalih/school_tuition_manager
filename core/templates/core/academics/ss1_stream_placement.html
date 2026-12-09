@@ -1,0 +1,202 @@
+{% extends "base.html" %}
+
+{% block title %}SS 1 Stream Placement | TAMS{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+            <h4 class="fw-bold mb-0">JSS 3 &rarr; SS 1 Stream Placement Advisory</h4>
+            <div class="text-muted small">
+                Cumulative junior-secondary aptitude, 3rd-term percentage vs. GPA standing, and exportable placement list
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a
+                href="{% url 'ss1_stream_placement_export_excel' %}?{{ request.GET.urlencode }}"
+                class="btn btn-success btn-sm"
+            >
+                Export Excel (.xlsx)
+            </a>
+            <a
+                href="{% url 'ss1_stream_placement_export_pdf' %}?{{ request.GET.urlencode }}"
+                class="btn btn-outline-dark btn-sm"
+            >
+                Export PDF
+            </a>
+        </div>
+    </div>
+
+    <!-- Summary Strip -->
+    <div class="row g-2 mb-3">
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body py-2 px-3">
+                    <div class="text-muted small">Students Shown</div>
+                    <div class="fs-5 fw-bold tabular-nums">{{ placement.filtered_count }} / {{ placement.total_count }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body py-2 px-3">
+                    <div class="text-muted small">Reference Term</div>
+                    <div class="fs-6 fw-bold text-truncate">
+                        {% if placement.term %}{{ placement.term }}{% else %}Not Set{% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body py-2 px-3">
+                    <div class="text-muted small">% vs. GPA Mismatches</div>
+                    <div class="fs-5 fw-bold tabular-nums text-danger">{{ placement.mismatch_count }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body py-2 px-3">
+                    <div class="text-muted small">Track Breakdown</div>
+                    <div class="small fw-semibold">
+                        {% for track_name, cnt in placement.track_counts.items %}
+                            <span class="badge bg-light text-dark border me-1 mb-1">{{ track_name }}: {{ cnt }}</span>
+                        {% empty %}
+                            <span class="text-muted">—</span>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Filters -->
+    <form method="get" class="card border-0 shadow-sm mb-3">
+        <div class="card-body py-2 px-3">
+            <div class="row g-2 align-items-end">
+                <div class="col-12 col-md-2">
+                    <label for="id_term" class="form-label small fw-semibold mb-1">Term</label>
+                    <select name="term" id="id_term" class="form-select form-select-sm">
+                        {% for t in placement.terms %}
+                            <option value="{{ t.id }}" {% if placement.term and t.id == placement.term.id %}selected{% endif %}>
+                                {{ t }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="col-12 col-md-2">
+                    <label for="id_class" class="form-label small fw-semibold mb-1">JSS 3 Class</label>
+                    <select name="class_id" id="id_class" class="form-select form-select-sm">
+                        <option value="">All JSS 3 Classes</option>
+                        {% for c in placement.jss3_classes %}
+                            <option value="{{ c.id }}" {% if selected_class and c.id == selected_class.id %}selected{% endif %}>
+                                {{ c.name }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="col-12 col-md-3">
+                    <label for="id_track" class="form-label small fw-semibold mb-1">Recommended Track</label>
+                    <select name="track" id="id_track" class="form-select form-select-sm">
+                        <option value="">All Tracks</option>
+                        {% for tr in track_options %}
+                            <option value="{{ tr }}" {% if track_filter == tr %}selected{% endif %}>{{ tr }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="col-12 col-md-2">
+                    <label for="id_profile" class="form-label small fw-semibold mb-1">Standing Filter</label>
+                    <select name="profile" id="id_profile" class="form-select form-select-sm">
+                        <option value="">All Profiles</option>
+                        <option value="mismatch" {% if profile_filter == "mismatch" %}selected{% endif %}>50%+ Avg, &lt;2.50 GPA</option>
+                        <option value="credit_plus" {% if profile_filter == "credit_plus" %}selected{% endif %}>GPA &ge; 2.50</option>
+                        <option value="support" {% if profile_filter == "support" %}selected{% endif %}>GPA &lt; 2.50</option>
+                    </select>
+                </div>
+
+                <div class="col-12 col-md-3">
+                    <label for="id_q" class="form-label small fw-semibold mb-1">Search Student</label>
+                    <div class="input-group input-group-sm">
+                        <input
+                            type="text"
+                            name="q"
+                            id="id_q"
+                            value="{{ search_query }}"
+                            class="form-control"
+                            placeholder="Name or admission no."
+                        >
+                        <button type="submit" class="btn btn-primary">Filter</button>
+                        <a href="{% url 'ss1_stream_placement' %}" class="btn btn-outline-secondary">Reset</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+
+    <!-- Placement Table -->
+    <div class="card border-0 shadow-sm">
+        <div class="table-responsive">
+            <table class="table table-hover table-sm align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Adm. No.</th>
+                        <th>Student</th>
+                        <th>Class</th>
+                        <th class="text-center">Avg (%)</th>
+                        <th class="text-center">
+                            {% if school.show_cgpa_on_reports|default:True %}GPA / CGPA{% else %}GPA{% endif %}
+                        </th>
+                        <th>GPA vs. Percentage Summary</th>
+                        <th>Recommended SS 1 Track</th>
+                        <th class="text-end">Sheet</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in placement.rows %}
+                    <tr class="{% if row.is_mismatch %}table-warning{% endif %}">
+                        <td class="small tabular-nums">{{ row.student.admission_number }}</td>
+                        <td class="fw-semibold">
+                            {{ row.student.first_name }} {{ row.student.middle_name }} {{ row.student.last_name }}
+                        </td>
+                        <td class="small">{{ row.class_level.name }}</td>
+                        <td class="text-center tabular-nums fw-semibold">{{ row.percentage }}%</td>
+                        <td class="text-center tabular-nums">
+                            {{ row.term_gpa }}{% if school.show_cgpa_on_reports|default:True %} / <strong>{{ row.cgpa }}</strong>{% endif %}
+                        </td>
+                        <td class="small">{{ row.statement }}</td>
+                        <td>
+                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle">
+                                {{ row.recommended_track }}
+                            </span>
+                            {% if row.terms_count %}
+                                <div class="text-muted" style="font-size: 0.72rem;">{{ row.terms_count }} JSS term(s)</div>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            {% if placement.term %}
+                                <a
+                                    href="{% url 'student_report_card' row.student.id %}?term={{ placement.term.id }}"
+                                    class="btn btn-outline-primary btn-sm py-0 px-2"
+                                >
+                                    Open
+                                </a>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="8" class="text-center text-muted py-4">
+                            No JSS 3 placement records match the selected filters.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

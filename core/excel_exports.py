@@ -655,3 +655,102 @@ def build_payments_workbook(school, payment_rows: list[dict], filters_summary: s
 
     _finalize_sheet(ws)
     return _workbook_to_bytes(wb)
+
+def build_ss1_placement_workbook(
+    school,
+    placement_data: dict,
+    filters_summary: str = "",
+) -> bytes:
+    wb = Workbook()
+    ws = wb.active
+    ws.title = _safe_sheet_title("SS1 Stream Placement", set())
+
+    school_name = school.name if school else "TAMS School"
+    term_obj = placement_data.get("term")
+    term_label = str(term_obj) if term_obj else "JSS 3 Third Term"
+    show_cgpa = getattr(school, "show_cgpa_on_reports", True) if school else True
+
+    _apply_banner(
+        ws,
+        max_col=7,
+        title="JSS 3 to SS 1 Stream Placement Advisory",
+        school_name=school_name,
+        subtitle=f"Term: {term_label}   |   Filters: {filters_summary or 'All JSS 3 Students'}",
+        school=school,
+    )
+
+    _add_kpi_strip(
+        ws,
+        [
+            ("Students Listed", placement_data.get("filtered_count", 0), INT_FMT),
+            ("Total JSS 3 Cohort", placement_data.get("total_count", 0), INT_FMT),
+            ("% vs GPA Mismatches", placement_data.get("mismatch_count", 0), INT_FMT),
+            ("Reference Term", term_label, None),
+            ("Scale", "5.00 GPA", None),
+            ("Tracks", "Science / Commercial / Arts", None),
+            ("Status", "Placement Ready", None),
+        ],
+    )
+
+    headers = [
+        "Adm. No.",
+        "Student Name",
+        "JSS 3 Class",
+        "3rd Term Avg (%)",
+        "Term GPA" if not show_cgpa else "3rd Term GPA / CGPA",
+        "GPA vs. Percentage Summary",
+        "Recommended SS 1 Track",
+    ]
+    header_row = 7
+    ws.row_dimensions[header_row].height = 24
+    for col_idx, h_text in enumerate(headers, start=1):
+        cell = ws.cell(row=header_row, column=col_idx, value=h_text)
+        cell.font = WHITE_BOLD
+        cell.fill = SUBHEADER_FILL
+        cell.border = HEADER_BORDER
+        cell.alignment = Alignment(
+            horizontal="center" if col_idx in (4, 5) else "left",
+            vertical="center",
+            wrap_text=True,
+        )
+
+    curr = header_row + 1
+    for idx, row in enumerate(placement_data.get("rows", [])):
+        st = row["student"]
+        full_name = " ".join(part for part in [st.first_name, st.middle_name, st.last_name] if part)
+        is_mismatch = bool(row.get("is_mismatch"))
+        fill = ROLLOVER_FILL if is_mismatch else (ZEBRA_FILL if idx % 2 == 1 else None)
+        gpa_display = (
+            f"{row['term_gpa']} / {row['cgpa']}" if show_cgpa else f"{row['term_gpa']}"
+        )
+
+        vals = [
+            st.admission_number,
+            full_name,
+            row["class_level"].name if row.get("class_level") else "—",
+            f"{row['percentage']}%",
+            gpa_display,
+            row["statement"],
+            row["recommended_track"],
+        ]
+        ws.row_dimensions[curr].height = 28
+        for col_idx, val in enumerate(vals, start=1):
+            c = ws.cell(row=curr, column=col_idx, value=val)
+            c.border = CELL_BORDER
+            if fill:
+                c.fill = fill
+            c.alignment = Alignment(
+                horizontal="center" if col_idx in (4, 5) else "left",
+                vertical="center",
+                wrap_text=True,
+            )
+            if col_idx in (2, 7):
+                c.font = BOLD_FONT
+            elif col_idx == 5 and is_mismatch:
+                c.font = DANGER_BOLD
+            else:
+                c.font = BODY_FONT
+        curr += 1
+
+    _finalize_sheet(ws, min_width=14, max_width=52)
+    return _workbook_to_bytes(wb)
