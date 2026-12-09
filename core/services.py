@@ -506,22 +506,29 @@ def get_debtors_grouped_by_class(
                 "total_paid": ZERO,
                 "balance": ZERO,
                 "rolled_over_balance": ZERO,
+                "rolled_over_amount": ZERO,
                 "has_rolled_over_debt": False,
                 "unpaid_items": [],
             },
         )
         paid = get_student_fee_paid_total(fee)
+        is_roll = bool(getattr(fee, "is_rolled_over", False))
         entry["total_billed"] += fee.net_amount
         entry["total_paid"] += paid
         entry["balance"] += bal
-        if fee.is_rolled_over:
+        if is_roll:
             entry["has_rolled_over_debt"] = True
             entry["rolled_over_balance"] += bal
+            entry["rolled_over_amount"] += bal
 
-        label = f"{fee.category.name} ({fee.term.session.name} {fee.term.name}): ₦{bal:,.2f}"
-        if fee.is_rolled_over:
-            label += " [Rolled Over]"
-        entry["unpaid_items"].append(label)
+        entry["unpaid_items"].append(
+            {
+                "fee": fee,
+                "balance": bal,
+                "is_rollover": is_roll,
+                "label": f"{fee.category.name} ({fee.term.session.name} {fee.term.name}): ₦{bal:,.2f}",
+            }
+        )
 
     flat_debtors = sorted(
         by_student.values(),
@@ -530,9 +537,11 @@ def get_debtors_grouped_by_class(
 
     by_class = {}
     for d in flat_debtors:
+        cls_obj = d["student"].class_level
         grp = by_class.setdefault(
             d["class_name"],
             {
+                "class_level": cls_obj,
                 "class_name": d["class_name"],
                 "class_id": d["class_id"],
                 "debtors": [],

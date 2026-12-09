@@ -246,7 +246,9 @@
                    class="btn btn-sm btn-outline-dark fw-semibold">
                     PDF Roster ({{ sec.class_level.name }})
                 </a>
-                <a href="{% url 'student_detail' enr.student.id %}?desk=registry" class="text-decoration-none text-dark">
+                <a href="{% url 'class_detail' sec.class_level.id %}" class="btn btn-sm btn-outline-primary fw-semibold">
+                    Class Ledger
+                </a>
             </div>
             {% endif %}
         </div>
@@ -289,7 +291,9 @@
                             <td class="text-muted">{{ forloop.counter }}</td>
                             <td><code>{{ enr.student.admission_number }}</code></td>
                             <td class="fw-semibold">
-                                <a href="{% url 'student_detail' enr.student.id %}?desk=registry" class="btn btn-sm btn-outline-primary">
+                                <a href="{% url 'student_detail' enr.student.id %}?desk=registry" class="text-decoration-none text-dark">
+                                    {{ enr.student.first_name }} {{ enr.student.middle_name }} {{ enr.student.last_name }}
+                                </a>
                             </td>
                             <td>
                                 {% if can_manage_student_status %}
@@ -329,7 +333,7 @@
                                 {% endif %}
                             </td>
                             <td class="text-end">
-                                <a href="{% url 'student_detail' enr.student.id %}" class="btn btn-sm btn-outline-primary">
+                                <a href="{% url 'student_detail' enr.student.id %}?desk=registry" class="btn btn-sm btn-outline-primary">
                                     Open
                                 </a>
                             </td>

@@ -12,6 +12,8 @@ from .services import (
     user_can_manage_student_status,
 )
 
+VALID_WORKSPACES = ("registry", "bursary", "academics")
+
 
 def _resolve_active_workspace(path: str, role: str) -> str:
     p = (path or "").lower()
@@ -24,15 +26,10 @@ def _resolve_active_workspace(path: str, role: str) -> str:
 
     registry_prefixes = (
         "/registry",
-        "/students",
-        "/student",
-        "/guardians",
-        "/guardian",
-        "/classes",
-        "/sessions",
-        "/terms",
         "/registration",
         "/admissions",
+        "/sessions",
+        "/terms",
     )
     if any(p.startswith(prefix) for prefix in registry_prefixes):
         return "registry"
@@ -113,7 +110,17 @@ def workspace_context(request):
     if can_academics:
         allowed_workspaces.append("academics")
 
-    active_workspace = _resolve_active_workspace(getattr(request, "path", ""), effective_role)
+    session = getattr(request, "session", None)
+    desk_param = (request.GET.get("desk") or "").strip().lower()
+    if desk_param in VALID_WORKSPACES and session is not None:
+        session["active_workspace"] = desk_param
+
+    session_ws = session.get("active_workspace") if session is not None else None
+    if session_ws in VALID_WORKSPACES:
+        active_workspace = session_ws
+    else:
+        active_workspace = _resolve_active_workspace(getattr(request, "path", ""), effective_role)
+
     if allowed_workspaces and active_workspace not in allowed_workspaces:
         active_workspace = allowed_workspaces[0]
 
