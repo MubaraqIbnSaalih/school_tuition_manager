@@ -1027,3 +1027,45 @@ def build_class_broadsheet(
         r.pop("_sort_pct", None)
 
     return subjects, rows
+
+def build_student_cumulative_transcript(student: Student) -> dict:
+    school = student.class_level.school if student.class_level else School.objects.first()
+    ordered_terms = list(get_ordered_terms(school=school))
+
+    term_reports = []
+    cum_gp_sum = ZERO
+    cum_weight_sum = ZERO
+
+    for term in ordered_terms:
+        has_any_data = (
+            SubjectScore.objects.filter(student=student, term=term).exists()
+            or DailyAttendance.objects.filter(student=student, term=term).exists()
+            or TermEnrollment.objects.filter(student=student, term=term).exists()
+        )
+        if not has_any_data:
+            continue
+
+        rep = build_student_term_report(student, term, mode="terminal")
+        if not rep["score_rows"] and rep["attendance"]["records_count"] == 0:
+            continue
+
+        term_reports.append(rep)
+        if rep["score_rows"]:
+            for row in rep["score_rows"]:
+                w = Decimal(str(row["subject"].credit_weight or ONE))
+                if w <= ZERO:
+                    w = ONE
+                cum_gp_sum += Decimal(str(row["grade_point"])) * w
+                cum_weight_sum += w
+
+    overall_cgpa = _q2(cum_gp_sum / cum_weight_sum) if cum_weight_sum > ZERO else ZERO
+    standing_label, standing_tone = get_gpa_standing(overall_cgpa)
+
+    return {
+        "student": student,
+        "school": school,
+        "term_reports": term_reports,
+        "cgpa": overall_cgpa,
+        "standing_label": standing_label,
+        "standing_tone": standing_tone,
+    }
