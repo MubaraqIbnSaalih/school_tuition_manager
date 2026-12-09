@@ -620,7 +620,7 @@
         var remEl = document.getElementById("summaryRemarkCell");
         if (gpEl && remEl) {
             var gpaVal = parseFloat(gpEl.getAttribute("data-gpa") || "0");
-            var remText = "Needs Improvement";
+            var remText = "Fail";
             if (gpaVal >= 4.5) {
                 remText = "Excellent";
             } else if (gpaVal >= 3.5) {
