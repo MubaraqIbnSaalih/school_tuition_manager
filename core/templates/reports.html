@@ -1,0 +1,326 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Financial &amp; Fee Reports{% endblock %}
+
+{% block content %}
+<div class="card border-0 mb-4" style="background: linear-gradient(125deg, #0f172a 0%, #1e3a8a 65%, #065f46 100%); color: #ffffff;">
+    <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <span class="badge rounded-pill bg-white bg-opacity-15 text-white mb-2 px-3 py-1">
+                Scope: {{ scope_label }}
+            </span>
+            <h2 class="mb-1 fw-bold text-white">Financial &amp; Fee Breakdown Reports</h2>
+            <p class="mb-0 small text-white text-opacity-75">
+                Analyze collections by single term, full session, multi-term range, or all-time history alongside bank &amp; Paystack inflows
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'debtors_list' %}" class="btn btn-light text-dark fw-semibold">
+                Debtors List
+            </a>
+            <a href="{% url 'dashboard' %}" class="btn btn-outline-light">
+                Dashboard
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- 4-Mode Reporting Scope Selector -->
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white py-3">
+        <h5 class="mb-0 fw-bold">Reporting Scope</h5>
+    </div>
+    <div class="card-body">
+        <form method="get" id="scopeFilterForm" class="row g-3 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold text-muted">Scope Mode</label>
+                <select name="scope" id="scopeModeSelect" class="form-select form-select-sm">
+                    <option value="term" {% if scope_mode == "term" %}selected{% endif %}>Single Term</option>
+                    <option value="session" {% if scope_mode == "session" %}selected{% endif %}>Academic Session</option>
+                    <option value="range" {% if scope_mode == "range" %}selected{% endif %}>Cumulative Term Range</option>
+                    <option value="all" {% if scope_mode == "all" %}selected{% endif %}>All Time (From Beginning)</option>
+                </select>
+            </div>
+
+            <!-- Single Term -->
+            <div class="col-md-4 scope-panel" data-scope="term">
+                <label class="form-label small fw-semibold text-muted">Select Term</label>
+                <select name="term" class="form-select form-select-sm">
+                    {% for t in terms %}
+                        <option value="{{ t.id }}" {% if selected_term_id == t.id|stringformat:"s" %}selected{% endif %}>
+                            {{ t }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <!-- Academic Session -->
+            <div class="col-md-4 scope-panel d-none" data-scope="session">
+                <label class="form-label small fw-semibold text-muted">Select Academic Session</label>
+                <select name="session" class="form-select form-select-sm">
+                    {% for s in sessions %}
+                        <option value="{{ s.id }}" {% if selected_session_id == s.id|stringformat:"s" %}selected{% endif %}>
+                            {{ s.name }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <!-- Cumulative Term Range -->
+            <div class="col-md-6 scope-panel d-none" data-scope="range">
+                <div class="row g-2">
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold text-muted">From Term</label>
+                        <select name="start_term" class="form-select form-select-sm">
+                            {% for t in terms %}
+                                <option value="{{ t.id }}" {% if start_term_id == t.id|stringformat:"s" %}selected{% endif %}>
+                                    {{ t }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold text-muted">To Term</label>
+                        <select name="end_term" class="form-select form-select-sm">
+                            {% for t in terms %}
+                                <option value="{{ t.id }}" {% if end_term_id == t.id|stringformat:"s" %}selected{% endif %}>
+                                    {{ t }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-sm btn-primary fw-semibold flex-grow-1">Apply Scope</button>
+                <a href="{% url 'financial_reports' %}" class="btn btn-sm btn-outline-secondary">Reset</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Scoped KPI Summary -->
+<div class="row g-3 mb-4 tabular-nums">
+    <div class="col-sm-6 col-xl-3">
+        <div class="card border-0 shadow-sm h-100" style="border-left: 4px solid #2563eb !important;">
+            <div class="card-body">
+                <div class="text-muted small fw-semibold text-uppercase">Expected (Net)</div>
+                <div class="fs-4 fw-bold text-dark mt-1">₦{{ scope_expected|intcomma }}</div>
+                <div class="small text-muted mt-1">{{ scope_label }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="card border-0 shadow-sm h-100" style="border-left: 4px solid #059669 !important;">
+            <div class="card-body">
+                <div class="text-muted small fw-semibold text-uppercase">Collected</div>
+                <div class="fs-4 fw-bold text-success mt-1">₦{{ scope_collected|intcomma }}</div>
+                <div class="small text-muted mt-1">Active allocations in scope</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="card border-0 shadow-sm h-100" style="border-left: 4px solid #dc2626 !important;">
+            <div class="card-body">
+                <div class="text-muted small fw-semibold text-uppercase">Outstanding</div>
+                <div class="fs-4 fw-bold text-danger mt-1">₦{{ scope_outstanding|intcomma }}</div>
+                <div class="small text-muted mt-1">Unpaid net fees in scope</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="card border-0 shadow-sm h-100" style="border-left: 4px solid #ea580c !important;">
+            <div class="card-body">
+                <div class="text-muted small fw-semibold text-uppercase">Collection Rate</div>
+                <div class="fs-4 fw-bold mt-1" style="color: #ea580c;">{{ scope_rate }}%</div>
+                <div class="small text-muted mt-1">Collected / Net Expected</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Fee Breakdown by Category -->
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white py-3">
+        <h5 class="mb-0 fw-bold">Fee Breakdown by Category — {{ scope_label }}</h5>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive tabular-nums">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Fee Category</th>
+                        <th class="text-end">Expected (Net)</th>
+                        <th class="text-end">Collected</th>
+                        <th class="text-end">Outstanding</th>
+                        <th class="text-end">Rate</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in category_rows %}
+                    <tr>
+                        <td class="fw-semibold">{{ row.category.name }}</td>
+                        <td class="text-end">₦{{ row.expected|intcomma }}</td>
+                        <td class="text-end text-success fw-semibold">₦{{ row.collected|intcomma }}</td>
+                        <td class="text-end text-danger fw-semibold">₦{{ row.outstanding|intcomma }}</td>
+                        <td class="text-end">
+                            <span class="badge bg-primary bg-opacity-10 text-primary">{{ row.rate }}%</span>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="5" class="text-center text-muted py-4">No fee records found for this scope.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Term-by-Term Breakdown Within Scope -->
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white py-3">
+        <h5 class="mb-0 fw-bold">Term-by-Term Breakdown</h5>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive tabular-nums">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Term</th>
+                        <th class="text-end">Expected (Net)</th>
+                        <th class="text-end">Collected</th>
+                        <th class="text-end">Outstanding</th>
+                        <th class="text-end">Rate</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for trow in term_rows %}
+                    <tr>
+                        <td class="fw-semibold">{{ trow.term }}</td>
+                        <td class="text-end">₦{{ trow.expected|intcomma }}</td>
+                        <td class="text-end text-success fw-semibold">₦{{ trow.collected|intcomma }}</td>
+                        <td class="text-end text-danger fw-semibold">₦{{ trow.outstanding|intcomma }}</td>
+                        <td class="text-end">
+                            <span class="badge bg-success bg-opacity-10 text-success">{{ trow.rate }}%</span>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="5" class="text-center text-muted py-4">No terms in selected scope.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Bank & Paystack Inflows -->
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white py-3">
+        <h5 class="mb-0 fw-bold">Active Bank &amp; Paystack Inflows</h5>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive tabular-nums">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Channel / Account</th>
+                        <th>Account Details</th>
+                        <th class="text-end">Total Active Inflow</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for b_item in bank_inflows %}
+                    <tr>
+                        <td class="fw-semibold">{{ b_item.bank.bank_name }}</td>
+                        <td class="text-muted">{{ b_item.bank.account_name }} &bull; {{ b_item.bank.account_number }}</td>
+                        <td class="text-end text-success fw-bold">₦{{ b_item.inflow|intcomma }}</td>
+                    </tr>
+                    {% endfor %}
+                    <tr>
+                        <td class="fw-semibold">Paystack Gateway</td>
+                        <td class="text-muted">Online Card / Transfer Settlements</td>
+                        <td class="text-end text-success fw-bold">₦{{ paystack_total|intcomma }}</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Class & Student Details in Scope -->
+{% for sec in term_class_details %}
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center tabular-nums">
+        <h6 class="mb-0 fw-bold">{{ sec.class_level.name }}</h6>
+        <span class="small text-muted">
+            Expected: <strong>₦{{ sec.expected|intcomma }}</strong> &bull;
+            Collected: <strong class="text-success">₦{{ sec.collected|intcomma }}</strong> &bull;
+            Balance: <strong class="text-danger">₦{{ sec.outstanding|intcomma }}</strong>
+        </span>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive tabular-nums">
+            <table class="table table-sm table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Adm. No.</th>
+                        <th>Student</th>
+                        <th class="text-end">Expected</th>
+                        <th class="text-end">Collected</th>
+                        <th class="text-end">Balance</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for srow in sec.students %}
+                    <tr>
+                        <td><code>{{ srow.student.admission_number }}</code></td>
+                        <td>
+                            <a href="{% url 'student_detail' srow.student.id %}" class="text-decoration-none text-dark fw-medium">
+                                {{ srow.student.first_name }} {{ srow.student.last_name }}
+                            </a>
+                        </td>
+                        <td class="text-end">₦{{ srow.expected|intcomma }}</td>
+                        <td class="text-end text-success">₦{{ srow.collected|intcomma }}</td>
+                        <td class="text-end {% if srow.balance > 0 %}text-danger fw-semibold{% else %}text-muted{% endif %}">
+                            ₦{{ srow.balance|intcomma }}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endfor %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+    const modeSelect = document.getElementById("scopeModeSelect");
+    const panels = Array.from(document.querySelectorAll(".scope-panel"));
+
+    function syncPanels() {
+        const mode = modeSelect ? modeSelect.value : "term";
+        panels.forEach((panel) => {
+            if (panel.dataset.scope === mode) {
+                panel.classList.remove("d-none");
+            } else {
+                panel.classList.add("d-none");
+            }
+        });
+    }
+
+    if (modeSelect) {
+        modeSelect.addEventListener("change", syncPanels);
+        syncPanels();
+    }
+})();
+</script>
+{% endblock %}

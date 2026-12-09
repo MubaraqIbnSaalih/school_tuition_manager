@@ -1,0 +1,1357 @@
+import json
+from datetime import datetime
+from decimal import Decimal, InvalidOperation
+
+from django.contrib import messages
+from django.contrib.auth import get_user_model
+from django.contrib.auth.decorators import login_required
+from django.db import transaction
+from django.db.models import Q
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+
+from .academic_services import (
+    assign_tie_aware_ranks,
+    build_class_broadsheet,
+    build_student_cumulative_transcript,
+    build_student_term_report,
+    build_subject_broadsheet,
+    build_weekly_attendance_register,
+    can_edit_subject_scores,
+    can_manage_attendance,
+    can_override_academics,
+    can_view_broadsheets_and_reports,
+    can_view_subject_broadsheet,
+    get_academic_role,
+    get_assessment_scheme,
+    get_student_registered_subjects,
+    get_user_academic_scope,
+    grade_from_percentage,
+    sync_compulsory_subjects_for_class,
+)
+from .models import (
+    AssessmentScheme,
+    ClassLevel,
+    ClassSubject,
+    ClassTeacherAssignment,
+    DailyAttendance,
+    School,
+    StaffProfile,
+    Student,
+    StudentSubject,
+    Subject,
+    SubjectScore,
+    SubjectTeacherAssignment,
+    Term,
+    TermEnrollment,
+    TermReportRemark,
+)
+from .services import ZERO, get_ordered_terms
+from .workspace_guards import require_academics_access
+
+User = get_user_model()
+
+
+def _get_school(request) -> School | None:
+    profile = getattr(request.user, "staff_profile", None) or getattr(request.user, "staffprofile", None)
+    if profile and profile.school:
+        return profile.school
+    return School.objects.first()
+
+
+def _get_selected_term(request, school: School | None) -> Term | None:
+    ordered_terms = get_ordered_terms(school=school)
+    term_id = request.GET.get("term") or request.POST.get("term_id")
+    if term_id:
+        match = next((t for t in ordered_terms if str(t.id) == str(term_id)), None)
+        if match:
+            return match
+    return ordered_terms[-1] if ordered_terms else None
+
+
+def _get_students_for_class_term(class_level: ClassLevel, term: Term) -> list[Student]:
+    enrollments = list(
+        TermEnrollment.objects.filter(
+            term=term,
+            class_level=class_level,
+            status=Student.STATUS_ACTIVE,
+        )
+        .select_related("student")
+        .order_by("student__first_name", "student__last_name")
+    )
+    if enrollments:
+        return [e.student for e in enrollments]
+    return list(
+        Student.objects.filter(class_level=class_level, status=Student.STATUS_ACTIVE).order_by(
+            "first_name", "last_name"
+        )
+    )
+
+
+def _get_accessible_class_levels(user, school: School | None, term: Term | None):
+    qs = ClassLevel.objects.filter(school=school) if school else ClassLevel.objects.all()
+    if can_override_academics(user) or can_view_broadsheets_and_reports(user):
+        return qs.order_by("name")
+
+    ct_ids = set(
+        ClassTeacherAssignment.objects.filter(teacher=user, is_active=True)
+        .filter(term__in=[term, None] if term else [None])
+        .values_list("class_level_id", flat=True)
+    )
+    st_ids = set(
+        SubjectTeacherAssignment.objects.filter(teacher=user, is_active=True)
+        .filter(term__in=[term, None] if term else [None])
+        .values_list("class_level_id", flat=True)
+    )
+    allowed_ids = ct_ids | st_ids
+    return qs.filter(id__in=allowed_ids).order_by("name")
+
+
+def _get_class_relevant_subjects(
+    students: list[Student],
+    term: Term | None,
+    school: School | None,
+    class_level: ClassLevel | None = None,
+) -> list[Subject]:
+    all_subjects = (
+        list(Subject.objects.filter(school=school, is_active=True).order_by("name"))
+        if school
+        else []
+    )
+    if not all_subjects:
+        return []
+
+    student_ids = [s.id for s in students]
+    relevant_ids = set()
+
+    class_ids = {s.class_level_id for s in students if s.class_level_id}
+    if class_level:
+        class_ids.add(class_level.id)
+
+    if class_ids:
+        comp_qs = ClassSubject.objects.filter(class_level_id__in=class_ids, is_compulsory=True)
+        if term is not None:
+            comp_qs = comp_qs.filter(Q(term=term) | Q(term__isnull=True))
+        relevant_ids.update(comp_qs.values_list("subject_id", flat=True))
+
+    if student_ids:
+        reg_qs = StudentSubject.objects.filter(student_id__in=student_ids, is_active=True)
+        if term is not None:
+            reg_qs = reg_qs.filter(term__in=[term, None])
+        relevant_ids.update(reg_qs.values_list("subject_id", flat=True))
+
+        if term is not None:
+            scored_ids = SubjectScore.objects.filter(
+                student_id__in=student_ids, term=term
+            ).values_list("subject_id", flat=True)
+            relevant_ids.update(scored_ids)
+
+    return [s for s in all_subjects if s.id in relevant_ids]
+
+
+@login_required
+@require_academics_access
+def academics_home(request):
+    school = _get_school(request)
+    ordered_terms = get_ordered_terms(school=school)
+    selected_term = _get_selected_term(request, school)
+    role = get_academic_role(request.user)
+    scope = get_user_academic_scope(request.user, school, term=selected_term)
+
+    my_class_assignments = ClassTeacherAssignment.objects.filter(
+        teacher=request.user, is_active=True
+    ).select_related("class_level", "term")
+    my_subject_assignments = SubjectTeacherAssignment.objects.filter(
+        teacher=request.user, is_active=True
+    ).select_related("subject", "class_level", "term")
+
+    accessible_classes = _get_accessible_class_levels(request.user, school, selected_term)
+    subject_count = Subject.objects.filter(school=school, is_active=True).count() if school else 0
+
+    return render(
+        request,
+        "core/academics/academics_home.html",
+        {
+            "school": school,
+            "ordered_terms": ordered_terms,
+            "selected_term": selected_term,
+            "role": role,
+            "scope": scope,
+            "can_override": can_override_academics(request.user),
+            "can_reports": can_view_broadsheets_and_reports(request.user),
+            "my_class_assignments": my_class_assignments,
+            "my_subject_assignments": my_subject_assignments,
+            "accessible_classes": accessible_classes,
+            "subject_count": subject_count,
+        },
+    )
+
+
+@login_required
+def academic_staff_hub(request):
+    role = get_academic_role(request.user)
+    if role not in (StaffProfile.ROLE_OWNER, StaffProfile.ROLE_REGISTRAR):
+        messages.error(
+            request,
+            "Only Registrars or Proprietors/Owners can access Academic Setup.",
+        )
+        return redirect("academics_home")
+
+    school = _get_school(request)
+    ordered_terms = get_ordered_terms(school=school)
+    selected_term = _get_selected_term(request, school)
+
+    def _redirect_with_tab(tab_name: str, class_id=None):
+        query_parts = [f"tab={tab_name}"]
+        if selected_term:
+            query_parts.append(f"term={selected_term.id}")
+        if class_id:
+            query_parts.append(f"class_id={class_id}")
+        return redirect(f"{request.path}?{'&'.join(query_parts)}")
+
+    if request.method == "POST":
+        action = request.POST.get("action", "")
+
+        if action == "set_staff_role":
+            target_user_id = request.POST.get("target_user_id")
+            new_role = request.POST.get("new_role")
+            phone_number = (request.POST.get("phone_number") or "").strip()
+            is_active_raw = request.POST.get("is_active")
+            valid_roles = {choice[0] for choice in StaffProfile.ROLE_CHOICES}
+
+            if new_role == StaffProfile.ROLE_OWNER and role != StaffProfile.ROLE_OWNER:
+                messages.error(request, "Only a Proprietor / Owner can assign the Owner role.")
+                return _redirect_with_tab("roles")
+
+            target_user = User.objects.filter(id=target_user_id).first()
+            if target_user and new_role in valid_roles and school:
+                profile, _ = StaffProfile.objects.get_or_create(user=target_user)
+                profile.school = school
+                profile.role = new_role
+                if "phone_number" in request.POST:
+                    profile.phone_number = phone_number
+                profile.save()
+
+                if is_active_raw in ("0", "1"):
+                    desired_active = is_active_raw == "1"
+                    if not desired_active and target_user.id == request.user.id:
+                        messages.warning(
+                            request,
+                            f"Updated {target_user.username}'s role, but you cannot deactivate your own active account.",
+                        )
+                        return _redirect_with_tab("roles")
+                    if target_user.is_active != desired_active:
+                        target_user.is_active = desired_active
+                        target_user.save(update_fields=["is_active"])
+
+                messages.success(
+                    request,
+                    f"Updated {target_user.username}'s profile ({profile.get_role_display()}).",
+                )
+            else:
+                messages.error(request, "Could not update staff role.")
+            return _redirect_with_tab("roles")
+
+        elif action == "add_subject":
+            name = (request.POST.get("name") or "").strip()
+            code = (request.POST.get("code") or "").strip().upper()
+            weight_raw = (request.POST.get("credit_weight") or "1.0").strip()
+            try:
+                weight = Decimal(weight_raw)
+                if weight <= ZERO:
+                    weight = Decimal("1.0")
+            except InvalidOperation:
+                weight = Decimal("1.0")
+
+            if name and school:
+                Subject.objects.update_or_create(
+                    school=school,
+                    name=name,
+                    defaults={"code": code, "credit_weight": weight, "is_active": True},
+                )
+                messages.success(request, f"Subject '{name}' saved.")
+            else:
+                messages.error(request, "Subject name is required.")
+            return _redirect_with_tab("subjects")
+
+        elif action == "save_student_subjects":
+            student_id = (request.POST.get("student_id") or "").strip()
+            class_id = (request.POST.get("student_class_id") or "").strip()
+            selected_subj_ids = {
+                int(sid) for sid in request.POST.getlist("student_subject_ids") if sid.isdigit()
+            }
+
+            student_obj = (
+                Student.objects.filter(id=int(student_id), class_level__school=school).first()
+                if (student_id.isdigit() and school)
+                else None
+            )
+            if not student_obj:
+                messages.error(request, "Please select a valid student.")
+                return _redirect_with_tab("subjects", class_id=class_id or None)
+
+            with transaction.atomic():
+                existing_qs = StudentSubject.objects.filter(
+                    student=student_obj,
+                    term=selected_term,
+                )
+                existing_by_subj = {ss.subject_id: ss for ss in existing_qs}
+
+                for subj_id, ss_obj in existing_by_subj.items():
+                    if subj_id not in selected_subj_ids:
+                        ss_obj.delete()
+
+                saved_count = 0
+                for subj in Subject.objects.filter(id__in=selected_subj_ids, school=school):
+                    if subj.id in existing_by_subj:
+                        ss_obj = existing_by_subj[subj.id]
+                        if not ss_obj.is_active:
+                            ss_obj.is_active = True
+                            ss_obj.assigned_by = request.user
+                            ss_obj.save(update_fields=["is_active", "assigned_by"])
+                    else:
+                        StudentSubject.objects.create(
+                            student=student_obj,
+                            subject=subj,
+                            term=selected_term,
+                            is_active=True,
+                            assigned_by=request.user,
+                        )
+                    saved_count += 1
+
+            term_label = str(selected_term) if selected_term else "All Terms"
+            messages.success(
+                request,
+                f"Updated {student_obj.first_name} {student_obj.last_name}'s subjects ({saved_count} active for {term_label}).",
+            )
+            query_parts = ["tab=subjects"]
+            if selected_term:
+                query_parts.append(f"term={selected_term.id}")
+            if class_id:
+                query_parts.append(f"class_id={class_id}")
+            query_parts.append(f"student_id={student_obj.id}")
+            return redirect(f"{request.path}?{'&'.join(query_parts)}")
+
+        elif action == "save_class_curriculum":
+            class_id = request.POST.get("class_level_id")
+            term_scope = request.POST.get("term_scope", "all")
+            target_term = selected_term if term_scope == "term_only" else None
+            sync_students = request.POST.get("sync_students") == "1"
+
+            selected_ids = {
+                int(sid) for sid in request.POST.getlist("selected_subject_ids") if sid.isdigit()
+            }
+            compulsory_ids = {
+                int(sid) for sid in request.POST.getlist("compulsory_subject_ids") if sid.isdigit()
+            }
+
+            class_obj = ClassLevel.objects.filter(id=class_id, school=school).first() if school else None
+            if not class_obj:
+                messages.error(request, "Please select a valid Class / Arm.")
+                return _redirect_with_tab("subjects")
+
+            with transaction.atomic():
+                for key, val in request.POST.items():
+                    if key.startswith("rename_subject_"):
+                        sid_raw = key.replace("rename_subject_", "", 1)
+                        new_name = (val or "").strip()
+                        if sid_raw.isdigit() and new_name:
+                            subj_obj = Subject.objects.filter(id=int(sid_raw), school=school).first()
+                            if subj_obj and subj_obj.name != new_name:
+                                subj_obj.name = new_name
+                                subj_obj.save(update_fields=["name"])
+
+                existing_qs = ClassSubject.objects.filter(
+                    school=school, class_level=class_obj, term=target_term
+                )
+                existing_by_subj = {cs.subject_id: cs for cs in existing_qs}
+
+                for subj_id, cs_obj in existing_by_subj.items():
+                    if subj_id not in selected_ids:
+                        cs_obj.delete()
+
+                # Include matching school subjects even if is_active was False in seed data,
+                # and ensure they are active once assigned to a class curriculum.
+                saved_count = 0
+                for subj in Subject.objects.filter(id__in=selected_ids, school=school):
+                    if not subj.is_active:
+                        subj.is_active = True
+                        subj.save(update_fields=["is_active"])
+                    is_comp = subj.id in compulsory_ids
+                    if subj.id in existing_by_subj:
+                        cs_obj = existing_by_subj[subj.id]
+                        if cs_obj.is_compulsory != is_comp:
+                            cs_obj.is_compulsory = is_comp
+                            cs_obj.save(update_fields=["is_compulsory"])
+                    else:
+                        ClassSubject.objects.create(
+                            school=school,
+                            class_level=class_obj,
+                            subject=subj,
+                            term=target_term,
+                            is_compulsory=is_comp,
+                        )
+                    saved_count += 1
+
+                synced_count = 0
+                if sync_students:
+                    synced_count = sync_compulsory_subjects_for_class(
+                        class_obj, term=target_term, user=request.user
+                    )
+
+            scope_label = str(target_term) if target_term else "All Terms"
+            msg = f"Saved {saved_count} subject(s) for {class_obj.name} ({scope_label})."
+            if sync_students:
+                msg += f" Synced {synced_count} compulsory registration(s) to existing students."
+            messages.success(request, msg)
+            return _redirect_with_tab("subjects", class_id=class_obj.id)
+
+        elif action == "save_scheme":
+            class_id = request.POST.get("scheme_class_id") or None
+            ca1 = Decimal(request.POST.get("max_ca1") or "15")
+            ca2 = Decimal(request.POST.get("max_ca2") or "15")
+            exam = Decimal(request.POST.get("max_exam") or "70")
+            mid_ca1_only = request.POST.get("midterm_uses_ca1_only") == "1"
+            class_obj = ClassLevel.objects.filter(id=class_id, school=school).first() if class_id else None
+
+            if school:
+                AssessmentScheme.objects.update_or_create(
+                    school=school,
+                    class_level=class_obj,
+                    term=selected_term,
+                    defaults={
+                        "max_ca1": ca1,
+                        "max_ca2": ca2,
+                        "max_exam": exam,
+                        "midterm_uses_ca1_only": mid_ca1_only,
+                    },
+                )
+                messages.success(request, "Assessment scheme updated.")
+            return _redirect_with_tab("roles")
+
+        elif action == "assign_class_teacher":
+            teacher_id = request.POST.get("teacher_id")
+            class_id = request.POST.get("class_level_id")
+            note = (request.POST.get("handover_note") or "").strip()
+            teacher = User.objects.filter(id=teacher_id).first()
+            class_obj = ClassLevel.objects.filter(id=class_id, school=school).first()
+            if teacher and class_obj and school:
+                ClassTeacherAssignment.objects.create(
+                    school=school,
+                    class_level=class_obj,
+                    term=selected_term,
+                    teacher=teacher,
+                    is_active=True,
+                    start_date=timezone.localdate(),
+                    handover_note=note,
+                )
+                messages.success(
+                    request,
+                    f"{teacher.username} assigned as Class Teacher for {class_obj.name}.",
+                )
+            return _redirect_with_tab("teachers")
+
+        elif action == "relieve_class_teacher":
+            assign_id = request.POST.get("assignment_id")
+            replacement_id = (request.POST.get("replacement_teacher_id") or "").strip()
+            custom_note = (request.POST.get("handover_note") or "").strip()
+            assignment = get_object_or_404(ClassTeacherAssignment, id=assign_id, school=school)
+            replacement = (
+                User.objects.filter(id=replacement_id).first()
+                if replacement_id.isdigit()
+                else None
+            )
+
+            with transaction.atomic():
+                assignment.is_active = False
+                assignment.end_date = timezone.localdate()
+                if replacement:
+                    rep_name = replacement.get_full_name() or replacement.username
+                    prev_name = assignment.teacher.get_full_name() or assignment.teacher.username
+                    assignment.handover_note = custom_note or f"Handed over mid-term to {rep_name}"
+                    assignment.save()
+
+                    ClassTeacherAssignment.objects.create(
+                        school=school,
+                        class_level=assignment.class_level,
+                        term=selected_term or assignment.term,
+                        teacher=replacement,
+                        is_active=True,
+                        start_date=timezone.localdate(),
+                        handover_note=custom_note or f"Took over from {prev_name}",
+                    )
+                    messages.success(
+                        request,
+                        f"Handed over {assignment.class_level.name} from {assignment.teacher.username} to {replacement.username}.",
+                    )
+                else:
+                    assignment.handover_note = custom_note or "Relieved from duty"
+                    assignment.save()
+                    messages.info(
+                        request,
+                        f"Relieved {assignment.teacher.username} from {assignment.class_level.name}.",
+                    )
+            return _redirect_with_tab("teachers")
+
+        elif action == "assign_subject_teacher":
+            teacher_id = request.POST.get("teacher_id")
+            subject_id = request.POST.get("subject_id")
+            class_ids = request.POST.getlist("class_level_ids")
+            note = (request.POST.get("handover_note") or "").strip()
+            teacher = User.objects.filter(id=teacher_id).first()
+            subject = Subject.objects.filter(id=subject_id, school=school).first()
+            if teacher and subject and class_ids and school:
+                count = 0
+                for cid in class_ids:
+                    class_obj = ClassLevel.objects.filter(id=cid, school=school).first()
+                    if class_obj:
+                        SubjectTeacherAssignment.objects.create(
+                            school=school,
+                            teacher=teacher,
+                            subject=subject,
+                            class_level=class_obj,
+                            term=selected_term,
+                            is_active=True,
+                            start_date=timezone.localdate(),
+                            handover_note=note,
+                        )
+                        count += 1
+                messages.success(
+                    request,
+                    f"Assigned {teacher.username} to {subject.name} across {count} class arm(s).",
+                )
+            else:
+                messages.error(request, "Select a teacher, a subject, and at least one class arm.")
+            return _redirect_with_tab("teachers")
+
+        elif action == "relieve_subject_teacher":
+            assign_id = request.POST.get("assignment_id")
+            replacement_id = (request.POST.get("replacement_teacher_id") or "").strip()
+            custom_note = (request.POST.get("handover_note") or "").strip()
+            assignment = get_object_or_404(SubjectTeacherAssignment, id=assign_id, school=school)
+            replacement = (
+                User.objects.filter(id=replacement_id).first()
+                if replacement_id.isdigit()
+                else None
+            )
+
+            with transaction.atomic():
+                assignment.is_active = False
+                assignment.end_date = timezone.localdate()
+                if replacement:
+                    rep_name = replacement.get_full_name() or replacement.username
+                    prev_name = assignment.teacher.get_full_name() or assignment.teacher.username
+                    assignment.handover_note = custom_note or f"Handed over mid-term to {rep_name}"
+                    assignment.save()
+
+                    SubjectTeacherAssignment.objects.create(
+                        school=school,
+                        teacher=replacement,
+                        subject=assignment.subject,
+                        class_level=assignment.class_level,
+                        term=selected_term or assignment.term,
+                        is_active=True,
+                        start_date=timezone.localdate(),
+                        handover_note=custom_note or f"Took over from {prev_name}",
+                    )
+                    messages.success(
+                        request,
+                        f"Handed over {assignment.subject.name} ({assignment.class_level.name}) to {replacement.username}.",
+                    )
+                else:
+                    assignment.handover_note = custom_note or "Relieved from duty"
+                    assignment.save()
+                    messages.info(
+                        request,
+                        f"Relieved {assignment.teacher.username} from {assignment.subject.name} ({assignment.class_level.name}).",
+                    )
+            return _redirect_with_tab("teachers")
+
+    all_school_staff = (
+        StaffProfile.objects.filter(school=school)
+        .select_related("user")
+        .order_by("role", "user__username")
+        if school
+        else StaffProfile.objects.select_related("user").order_by("role", "user__username")
+    )
+    staff_users = User.objects.filter(
+        staff_profile__school=school,
+        staff_profile__role__in=[
+            StaffProfile.ROLE_OWNER,
+            StaffProfile.ROLE_HEAD_TEACHER,
+            StaffProfile.ROLE_TEACHER,
+            StaffProfile.ROLE_REGISTRAR,
+        ],
+    ).select_related("staff_profile").order_by("username")
+
+    subjects = Subject.objects.filter(school=school).order_by("name") if school else Subject.objects.none()
+    class_levels = ClassLevel.objects.filter(school=school).order_by("name") if school else ClassLevel.objects.none()
+    raw_class_id = (request.GET.get("class_id") or "").strip()
+    selected_class_id = (
+        int(raw_class_id)
+        if raw_class_id.isdigit() and class_levels.filter(id=int(raw_class_id)).exists()
+        else (class_levels.first().id if class_levels.exists() else None)
+    )
+
+    class_subjects = (
+        ClassSubject.objects.filter(school=school)
+        .select_related("class_level", "subject", "term")
+        .order_by("class_level__name", "subject__name")
+        if school
+        else []
+    )
+
+    class_curriculum_map = {str(c.id): {"all": {}, "term_only": {}} for c in class_levels}
+    for cs in class_subjects:
+        bucket = "term_only" if cs.term_id else "all"
+        c_key = str(cs.class_level_id)
+        if c_key in class_curriculum_map:
+            class_curriculum_map[c_key][bucket][str(cs.subject_id)] = {
+                "is_compulsory": bool(cs.is_compulsory),
+                "term_label": str(cs.term) if cs.term else "All Terms",
+            }
+
+    class_assignments = ClassTeacherAssignment.objects.filter(school=school).select_related(
+        "class_level", "teacher", "term"
+    )
+    subject_assignments = SubjectTeacherAssignment.objects.filter(school=school).select_related(
+        "class_level", "subject", "teacher", "term"
+    )
+    current_scheme = get_assessment_scheme(school=school, term=selected_term)
+    raw_student_id = (request.GET.get("student_id") or "").strip()
+    selected_student_id = int(raw_student_id) if raw_student_id.isdigit() else None
+
+    students_by_class = {str(c.id): [] for c in class_levels}
+    enrolled_student_ids = set()
+
+    if selected_term and school:
+        enrollments = (
+            TermEnrollment.objects.filter(
+                term=selected_term,
+                class_level__school=school,
+                status=Student.STATUS_ACTIVE,
+            )
+            .select_related("student", "class_level")
+            .order_by("student__first_name", "student__last_name")
+        )
+        for enr in enrollments:
+            c_key = str(enr.class_level_id)
+            if c_key in students_by_class:
+                st = enr.student
+                full_name = " ".join(p for p in [st.first_name, st.middle_name, st.last_name] if p)
+                students_by_class[c_key].append(
+                    {
+                        "id": st.id,
+                        "name": full_name,
+                        "admission_number": st.admission_number,
+                    }
+                )
+                enrolled_student_ids.add(st.id)
+
+    if school:
+        fallback_students = (
+            Student.objects.filter(class_level__school=school, status=Student.STATUS_ACTIVE)
+            .exclude(id__in=enrolled_student_ids)
+            .order_by("first_name", "last_name")
+        )
+        for st in fallback_students:
+            c_key = str(st.class_level_id)
+            if c_key in students_by_class:
+                full_name = " ".join(p for p in [st.first_name, st.middle_name, st.last_name] if p)
+                students_by_class[c_key].append(
+                    {
+                        "id": st.id,
+                        "name": full_name,
+                        "admission_number": st.admission_number,
+                    }
+                )
+
+    student_subjects_map = {}
+    if school:
+        ss_qs = StudentSubject.objects.filter(
+            student__class_level__school=school,
+            is_active=True,
+        )
+        if selected_term:
+            ss_qs = ss_qs.filter(Q(term=selected_term) | Q(term__isnull=True))
+        else:
+            ss_qs = ss_qs.filter(term__isnull=True)
+
+        for ss in ss_qs:
+            student_subjects_map.setdefault(str(ss.student_id), []).append(ss.subject_id)
+    return render(
+        request,
+        "core/academics/academic_staff_hub.html",
+        {
+            "school": school,
+            "ordered_terms": ordered_terms,
+            "selected_term": selected_term,
+            "selected_class_id": selected_class_id,
+            "all_school_staff": all_school_staff,
+            "role_choices": StaffProfile.ROLE_CHOICES,
+            "staff_users": staff_users,
+            "subjects": subjects,
+            "class_levels": class_levels,
+            "class_curriculum_json": json.dumps(class_curriculum_map),
+            "class_assignments": class_assignments,
+            "subject_assignments": subject_assignments,
+            "current_scheme": current_scheme,
+            "selected_student_id": selected_student_id,
+            "students_by_class_json": json.dumps(students_by_class),
+            "student_subjects_json": json.dumps(student_subjects_map),
+        },
+    )
+
+@login_required
+@require_academics_access
+def attendance_register(request):
+    school = _get_school(request)
+    ordered_terms = get_ordered_terms(school=school)
+    selected_term = _get_selected_term(request, school)
+    scope = get_user_academic_scope(request.user, school, term=selected_term)
+
+    if scope["is_academic_admin"]:
+        accessible_classes = list(ClassLevel.objects.filter(school=school).order_by("name"))
+    else:
+        accessible_classes = sorted(scope["managed_classes"], key=lambda c: c.name)
+
+    class_id = request.GET.get("class_level") or request.POST.get("class_level_id")
+    selected_class = (
+        next((c for c in accessible_classes if str(c.id) == str(class_id)), None)
+        or (accessible_classes[0] if accessible_classes else None)
+    )
+
+    date_str = request.GET.get("date") or request.POST.get("attendance_date")
+    try:
+        selected_date = datetime.strptime(date_str, "%Y-%m-%d").date() if date_str else timezone.localdate()
+    except ValueError:
+        selected_date = timezone.localdate()
+
+    can_mark = bool(selected_class and can_manage_attendance(request.user, selected_class, term=selected_term))
+
+    if request.method == "POST" and selected_class and selected_term:
+        if not can_mark:
+            messages.error(request, "You do not have permission to mark attendance for this class.")
+            return redirect("attendance_register")
+
+        students = _get_students_for_class_term(selected_class, selected_term)
+        with transaction.atomic():
+            for st in students:
+                raw_status = request.POST.get(f"status_{st.id}", DailyAttendance.STATUS_PRESENT)
+                is_present = raw_status != DailyAttendance.STATUS_ABSENT
+                status_val = DailyAttendance.STATUS_PRESENT if is_present else DailyAttendance.STATUS_ABSENT
+                units = Decimal("2.0") if is_present else Decimal("0.0")
+                note_val = (request.POST.get(f"note_{st.id}") or "").strip()
+
+                DailyAttendance.objects.update_or_create(
+                    student=st,
+                    term=selected_term,
+                    date=selected_date,
+                    defaults={
+                        "class_level": selected_class,
+                        "status": status_val,
+                        "units_present": units,
+                        "max_daily_units": Decimal("2.0"),
+                        "note": note_val,
+                        "recorded_by": request.user,
+                    },
+                )
+        messages.success(
+            request,
+            f"Attendance saved for {selected_class.name} on {selected_date.strftime('%d %b %Y')} (Present = 2.0, Absent = 0.0).",
+        )
+        return redirect(
+            f"{request.path}?term={selected_term.id}&class_level={selected_class.id}&date={selected_date.isoformat()}"
+        )
+
+    roster_rows = []
+    weekly_register = None
+    day_present_count = 0
+    day_absent_count = 0
+    day_attendance_pct = Decimal("0.0")
+
+    if selected_class and selected_term:
+        students = _get_students_for_class_term(selected_class, selected_term)
+        existing_map = {
+            r.student_id: r
+            for r in DailyAttendance.objects.filter(
+                student__in=students,
+                term=selected_term,
+                date=selected_date,
+            )
+        }
+        for st in students:
+            rec = existing_map.get(st.id)
+            is_abs = bool(rec and (rec.status == DailyAttendance.STATUS_ABSENT or Decimal(str(rec.units_present or ZERO)) <= ZERO))
+            status_val = DailyAttendance.STATUS_ABSENT if is_abs else DailyAttendance.STATUS_PRESENT
+            units_val = Decimal("0.0") if is_abs else Decimal("2.0")
+
+            if status_val == DailyAttendance.STATUS_PRESENT:
+                day_present_count += 1
+            else:
+                day_absent_count += 1
+
+            roster_rows.append(
+                {
+                    "student": st,
+                    "status": status_val,
+                    "units": units_val,
+                    "note": rec.note if rec else "",
+                    "recorded_by": rec.recorded_by.username if rec and rec.recorded_by else "",
+                }
+            )
+
+        total_roster = len(roster_rows)
+        if total_roster > 0:
+            day_attendance_pct = (
+                (Decimal(day_present_count) / Decimal(total_roster)) * Decimal("100.0")
+            ).quantize(Decimal("0.1"))
+
+        weekly_register = build_weekly_attendance_register(
+            selected_class, selected_term, week_start_date=selected_date
+        )
+
+    return render(
+        request,
+        "core/academics/attendance_register.html",
+        {
+            "ordered_terms": ordered_terms,
+            "selected_term": selected_term,
+            "accessible_classes": accessible_classes,
+            "selected_class": selected_class,
+            "selected_date": selected_date,
+            "can_mark": can_mark,
+            "roster_rows": roster_rows,
+            "day_present_count": day_present_count,
+            "day_absent_count": day_absent_count,
+            "day_attendance_pct": day_attendance_pct,
+            "weekly_register": weekly_register,
+        },
+    )
+
+
+@login_required
+@require_academics_access
+def score_entry(request):
+    school = _get_school(request)
+    ordered_terms = get_ordered_terms(school=school)
+    selected_term = _get_selected_term(request, school)
+    scope = get_user_academic_scope(request.user, school, term=selected_term)
+
+    if scope["is_academic_admin"]:
+        accessible_classes = list(ClassLevel.objects.filter(school=school).order_by("name")) if school else []
+        all_active_subjects = list(Subject.objects.filter(school=school, is_active=True).order_by("name")) if school else []
+        allowed_pairs = None
+    else:
+        allowed_pairs = scope["allowed_subject_pairs"] or set()
+        allowed_class_ids = {cid for cid, _ in allowed_pairs}
+        allowed_subject_ids = {sid for _, sid in allowed_pairs}
+        accessible_classes = list(
+            ClassLevel.objects.filter(id__in=allowed_class_ids).order_by("name")
+        )
+        all_active_subjects = list(
+            Subject.objects.filter(id__in=allowed_subject_ids, is_active=True).order_by("name")
+        )
+
+    class_id = request.GET.get("class_level") or request.POST.get("class_level_id")
+    selected_class = (
+        next((c for c in accessible_classes if str(c.id) == str(class_id)), None)
+        or (accessible_classes[0] if accessible_classes else None)
+    )
+
+    if scope["is_academic_admin"]:
+        all_subjects = all_active_subjects
+    elif selected_class:
+        class_allowed_sids = {sid for cid, sid in allowed_pairs if cid == selected_class.id}
+        all_subjects = [s for s in all_active_subjects if s.id in class_allowed_sids]
+    else:
+        all_subjects = all_active_subjects
+
+    subject_id = request.GET.get("subject") or request.POST.get("subject_id")
+    selected_subject = (
+        next((s for s in all_subjects if str(s.id) == str(subject_id)), None)
+        or (all_subjects[0] if all_subjects else None)
+    )
+
+    scheme = get_assessment_scheme(school=school, class_level=selected_class, term=selected_term)
+    can_edit = bool(
+        selected_class
+        and selected_subject
+        and can_edit_subject_scores(
+            request.user, selected_subject, selected_class, term=selected_term, school=school
+        )
+    )
+
+    def _parse_score(raw: str, max_allowed: Decimal):
+        val_str = (raw or "").strip()
+        if val_str == "":
+            return None
+        val = Decimal(val_str).quantize(Decimal("0.01"))
+        if val < ZERO:
+            return ZERO
+        if max_allowed is not None and val > max_allowed:
+            return Decimal(str(max_allowed)).quantize(Decimal("0.01"))
+        return val
+
+    def _eligible_students_for_subject(class_obj: ClassLevel, subj_obj: Subject, term_obj: Term) -> list[Student]:
+        class_students = _get_students_for_class_term(class_obj, term_obj)
+        eligible = []
+        for st in class_students:
+            reg_subjects = get_student_registered_subjects(st, term=term_obj)
+            if reg_subjects.filter(id=subj_obj.id).exists():
+                eligible.append(st)
+        return eligible
+
+    if request.method == "POST":
+        if not (selected_class and selected_subject and selected_term):
+            messages.error(request, "Please select a valid term, class arm, and subject.")
+            return redirect("score_entry")
+
+        if not can_edit:
+            messages.error(request, "You are not assigned to edit scores for this subject and class.")
+            return redirect(
+                f"{request.path}?term={selected_term.id}&class_level={selected_class.id}&subject={selected_subject.id}"
+            )
+
+        students = _eligible_students_for_subject(selected_class, selected_subject, selected_term)
+        with transaction.atomic():
+            for st in students:
+                try:
+                    ca1 = _parse_score(request.POST.get(f"ca1_{st.id}", ""), scheme.max_ca1)
+                    ca2 = _parse_score(request.POST.get(f"ca2_{st.id}", ""), scheme.max_ca2)
+                    exam = _parse_score(request.POST.get(f"exam_{st.id}", ""), scheme.max_exam)
+                except InvalidOperation:
+                    continue
+
+                remark = (request.POST.get(f"remark_{st.id}") or "").strip()
+                existing = SubjectScore.objects.filter(
+                    student=st,
+                    subject=selected_subject,
+                    term=selected_term,
+                ).first()
+
+                # Skip completely untouched empty rows on a new score record
+                if not existing and ca1 is None and ca2 is None and exam is None and not remark:
+                    continue
+
+                score_obj, _ = SubjectScore.objects.get_or_create(
+                    student=st,
+                    subject=selected_subject,
+                    term=selected_term,
+                    defaults={"entered_by": request.user},
+                )
+
+                # Support partial/mid-term saves: if an input is left blank and a score
+                # already existed, preserve existing value; if new, keep None.
+                if ca1 is not None:
+                    score_obj.ca1_score = ca1
+                elif not existing:
+                    score_obj.ca1_score = None
+
+                if ca2 is not None:
+                    score_obj.ca2_score = ca2
+                elif not existing:
+                    score_obj.ca2_score = None
+
+                if exam is not None:
+                    score_obj.exam_score = exam
+                elif not existing:
+                    score_obj.exam_score = None
+
+                if remark:
+                    score_obj.teacher_remark = remark
+                if not score_obj.entered_by:
+                    score_obj.entered_by = request.user
+                score_obj.updated_by = request.user
+                score_obj.save()
+
+        messages.success(
+            request,
+            f"Scores saved for {selected_subject.name} — {selected_class.name} ({selected_term.name}).",
+        )
+        return redirect(
+            f"{request.path}?term={selected_term.id}&class_level={selected_class.id}&subject={selected_subject.id}"
+        )
+
+    score_rows = []
+    if selected_class and selected_subject and selected_term:
+        students = _eligible_students_for_subject(selected_class, selected_subject, selected_term)
+        existing_scores = {
+            sc.student_id: sc
+            for sc in SubjectScore.objects.filter(
+                student__in=students,
+                subject=selected_subject,
+                term=selected_term,
+            )
+        }
+        total_max = scheme.total_obtainable or Decimal("100.00")
+        for st in students:
+            sc = existing_scores.get(st.id)
+            has_any = bool(
+                sc and (sc.ca1_score is not None or sc.ca2_score is not None or sc.exam_score is not None)
+            )
+            tot = (
+                (sc.ca1_score or ZERO) + (sc.ca2_score or ZERO) + (sc.exam_score or ZERO)
+                if has_any
+                else ZERO
+            )
+            pct = ((tot / total_max) * Decimal("100.00")).quantize(Decimal("0.01")) if has_any else ZERO
+            grade, gp, auto_rem = grade_from_percentage(pct) if has_any else ("—", ZERO, "")
+            score_rows.append(
+                {
+                    "student": st,
+                    "ca1": sc.ca1_score if sc and sc.ca1_score is not None else "",
+                    "ca2": sc.ca2_score if sc and sc.ca2_score is not None else "",
+                    "exam": sc.exam_score if sc and sc.exam_score is not None else "",
+                    "total": tot if has_any else None,
+                    "grade": grade,
+                    "gp": gp if has_any else None,
+                    "remark": sc.teacher_remark if sc else "",
+                    "auto_remark": auto_rem,
+                    "updated_by": sc.updated_by.username if sc and sc.updated_by else "",
+                }
+            )
+
+    return render(
+        request,
+        "core/academics/score_entry.html",
+        {
+            "ordered_terms": ordered_terms,
+            "selected_term": selected_term,
+            "accessible_classes": accessible_classes,
+            "selected_class": selected_class,
+            "all_subjects": all_subjects,
+            "selected_subject": selected_subject,
+            "scheme": scheme,
+            "can_edit": can_edit,
+            "score_rows": score_rows,
+            "scope": scope,
+        },
+    )
+
+
+@login_required
+@require_academics_access
+def academic_preview(request):
+    school = _get_school(request)
+    ordered_terms = get_ordered_terms(school=school)
+    selected_term = _get_selected_term(request, school)
+    accessible_classes = list(_get_accessible_class_levels(request.user, school, selected_term))
+
+    class_id = request.GET.get("class_level")
+    selected_class = (
+        next((c for c in accessible_classes if str(c.id) == str(class_id)), None)
+        or (accessible_classes[0] if accessible_classes else None)
+    )
+
+    week_str = request.GET.get("week_date")
+    try:
+        week_date = datetime.strptime(week_str, "%Y-%m-%d").date() if week_str else timezone.localdate()
+    except ValueError:
+        week_date = timezone.localdate()
+
+    weekly_register = None
+    subject_summary_rows = []
+
+    if selected_class and selected_term:
+        weekly_register = build_weekly_attendance_register(
+            selected_class, selected_term, week_start_date=week_date
+        )
+        students = _get_students_for_class_term(selected_class, selected_term)
+        class_subjects = _get_class_relevant_subjects(students, selected_term, school)
+        for subj in class_subjects:
+            eligible_students = [
+                st
+                for st in students
+                if get_student_registered_subjects(st, term=selected_term).filter(id=subj.id).exists()
+            ]
+            scores = list(
+                SubjectScore.objects.filter(
+                    student__in=eligible_students, subject=subj, term=selected_term
+                )
+            )
+            subject_summary_rows.append(
+                {
+                    "subject": subj,
+                    "graded_count": len(scores),
+                    "total_students": len(eligible_students),
+                }
+            )
+
+    return render(
+        request,
+        "core/academics/academic_preview.html",
+        {
+            "ordered_terms": ordered_terms,
+            "selected_term": selected_term,
+            "accessible_classes": accessible_classes,
+            "selected_class": selected_class,
+            "week_date": week_date,
+            "weekly_register": weekly_register,
+            "subject_summary_rows": subject_summary_rows,
+        },
+    )
+
+
+@login_required
+@require_academics_access
+def broadsheet_view(request):
+    school = _get_school(request)
+    ordered_terms = get_ordered_terms(school=school)
+    selected_term = _get_selected_term(request, school)
+    scope = get_user_academic_scope(request.user, school, term=selected_term)
+
+    if not (scope["is_academic_admin"] or scope["is_class_teacher"]):
+        messages.error(
+            request,
+            "Full class broadsheets are restricted to class teachers, the head teacher, and school leadership.",
+        )
+        return redirect("subject_broadsheet_view")
+
+    class_levels = (
+        list(ClassLevel.objects.filter(school=school).order_by("name"))
+        if scope["is_academic_admin"]
+        else sorted(scope["managed_classes"], key=lambda c: c.name)
+    )
+
+    class_id = request.GET.get("class_level")
+    selected_class = (
+        next((c for c in class_levels if str(c.id) == str(class_id)), None)
+        or (class_levels[0] if class_levels else None)
+    )
+
+    mode = "midterm" if request.GET.get("mode") == "midterm" else "terminal"
+
+    broadsheet_rows = []
+    subjects = []
+    if selected_class and selected_term:
+        subjects, broadsheet_rows = build_class_broadsheet(
+            selected_class, selected_term, mode=mode
+        )
+
+    return render(
+        request,
+        "core/academics/broadsheet.html",
+        {
+            "school": school,
+            "ordered_terms": ordered_terms,
+            "selected_term": selected_term,
+            "class_levels": class_levels,
+            "selected_class": selected_class,
+            "mode": mode,
+            "subjects": subjects,
+            "broadsheet_rows": broadsheet_rows,
+            "scope": scope,
+        },
+    )
+
+
+@login_required
+@require_academics_access
+def subject_broadsheet_view(request):
+    school = _get_school(request)
+    ordered_terms = get_ordered_terms(school=school)
+    selected_term = _get_selected_term(request, school)
+    scope = get_user_academic_scope(request.user, school, term=selected_term)
+
+    all_classes = scope["all_classes"]
+    all_subjects = scope["all_subjects"]
+
+    class_id = request.GET.get("class_level")
+    selected_class = (
+        next((c for c in all_classes if str(c.id) == str(class_id)), None)
+        or (all_classes[0] if all_classes else None)
+    )
+
+    subject_id = request.GET.get("subject")
+    selected_subject = (
+        next((s for s in all_subjects if str(s.id) == str(subject_id)), None)
+        or (all_subjects[0] if all_subjects else None)
+    )
+
+    mode = "midterm" if request.GET.get("mode") == "midterm" else "terminal"
+
+    if selected_class and selected_subject and not can_view_subject_broadsheet(
+        request.user, school, selected_subject, selected_class, term=selected_term
+    ):
+        messages.error(
+            request,
+            "You do not have permission to view this subject broadsheet for this class.",
+        )
+        return redirect("academics_home")
+
+    broadsheet = (
+        build_subject_broadsheet(selected_class, selected_subject, selected_term, mode=mode)
+        if (selected_class and selected_subject and selected_term)
+        else None
+    )
+
+    return render(
+        request,
+        "core/academics/subject_broadsheet.html",
+        {
+            "school": school,
+            "ordered_terms": ordered_terms,
+            "selected_term": selected_term,
+            "all_classes": all_classes,
+            "all_subjects": all_subjects,
+            "selected_class": selected_class,
+            "selected_subject": selected_subject,
+            "mode": mode,
+            "broadsheet": broadsheet,
+            "scope": scope,
+        },
+    )
+
+
+@login_required
+@require_academics_access
+def report_card_lookup(request):
+    if not can_view_broadsheets_and_reports(request.user):
+        messages.error(request, "You do not have permission to view report cards.")
+        return redirect("academics_home")
+
+    school = _get_school(request)
+    ordered_terms = get_ordered_terms(school=school)
+    selected_term = _get_selected_term(request, school)
+    scope = get_user_academic_scope(request.user, school, term=selected_term)
+    class_levels = (
+        list(ClassLevel.objects.filter(school=school).order_by("name"))
+        if scope["is_academic_admin"]
+        else sorted(scope["managed_classes"], key=lambda c: c.name)
+    )
+
+    class_id = request.GET.get("class_level")
+    selected_class = (
+        next((c for c in class_levels if str(c.id) == str(class_id)), None)
+        or (class_levels[0] if class_levels else None)
+    )
+    students = _get_students_for_class_term(selected_class, selected_term) if (selected_class and selected_term) else []
+
+    return render(
+        request,
+        "core/academics/report_card_lookup.html",
+        {
+            "ordered_terms": ordered_terms,
+            "selected_term": selected_term,
+            "class_levels": class_levels,
+            "selected_class": selected_class,
+            "students": students,
+        },
+    )
+
+
+@login_required
+@require_academics_access
+def student_report_card(request, student_id):
+    if not can_view_broadsheets_and_reports(request.user):
+        messages.error(request, "You do not have permission to view report cards.")
+        return redirect("academics_home")
+
+    student = get_object_or_404(Student, id=student_id)
+    school = _get_school(request)
+    ordered_terms = get_ordered_terms(school=school)
+    selected_term = _get_selected_term(request, school)
+    mode = "midterm" if request.GET.get("mode") == "midterm" else "terminal"
+
+    if request.method == "POST" and selected_term:
+        ct_remark = (request.POST.get("class_teacher_remark") or "").strip()
+        pr_remark = (request.POST.get("principal_remark") or "").strip()
+        TermReportRemark.objects.update_or_create(
+            student=student,
+            term=selected_term,
+            defaults={
+                "class_teacher_remark": ct_remark,
+                "principal_remark": pr_remark,
+                "updated_by": request.user,
+            },
+        )
+        messages.success(request, "Report card remarks saved.")
+        return redirect(f"{request.path}?term={selected_term.id}&mode={mode}")
+
+    report = build_student_term_report(student, selected_term, mode=mode) if selected_term else None
+
+    return render(
+        request,
+        "core/academics/student_report_card.html",
+        {
+            "school": school,
+            "student": student,
+            "ordered_terms": ordered_terms,
+            "selected_term": selected_term,
+            "mode": mode,
+            "report": report,
+        },
+    )
+
+
+@login_required
+@require_academics_access
+def transcript_lookup(request):
+    if not can_view_broadsheets_and_reports(request.user):
+        messages.error(request, "You do not have permission to view transcripts.")
+        return redirect("academics_home")
+
+    school = _get_school(request)
+    query = (request.GET.get("q") or "").strip()
+    students = Student.objects.filter(class_level__school=school) if school else Student.objects.all()
+    if query:
+        students = students.filter(
+            Q(first_name__icontains=query)
+            | Q(last_name__icontains=query)
+            | Q(admission_number__icontains=query)
+        )
+    students = students.select_related("class_level").order_by("first_name", "last_name")[:60]
+
+    return render(
+        request,
+        "core/academics/transcript_lookup.html",
+        {
+            "school": school,
+            "query": query,
+            "students": students,
+        },
+    )
+
+
+@login_required
+@require_academics_access
+def student_transcript(request, student_id):
+    if not can_view_broadsheets_and_reports(request.user):
+        messages.error(request, "You do not have permission to view transcripts.")
+        return redirect("academics_home")
+
+    student = get_object_or_404(Student, id=student_id)
+    transcript = build_student_cumulative_transcript(student)
+
+    return render(
+        request,
+        "core/academics/student_transcript.html",
+        {
+            "student": student,
+            "transcript": transcript,
+        },
+    )
+
+
+@login_required
+def role_homepage_view(request):
+    school = _get_school(request)
+    ordered_terms = get_ordered_terms(school=school)
+    selected_term = _get_selected_term(request, school)
+    scope = get_user_academic_scope(request.user, school, term=selected_term)
+
+    profile = getattr(request.user, "staff_profile", None) or getattr(request.user, "staffprofile", None)
+    role = getattr(profile, "role", None)
+
+    return render(
+        request,
+        "core/role_homepage.html",
+        {
+            "school": school,
+            "ordered_terms": ordered_terms,
+            "selected_term": selected_term,
+            "role": role,
+            "scope": scope,
+        },
+    )

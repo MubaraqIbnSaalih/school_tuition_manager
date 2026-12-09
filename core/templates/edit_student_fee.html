@@ -1,46 +1,49 @@
 {% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Edit Fee — {{ fee.category.name }}{% endblock %}
 
 {% block content %}
-<div class="row justify-content-center mt-4">
-    <div class="col-md-6">
-        <div class="card shadow-sm border-warning">
-            <div class="card-body p-4">
-                <h3 class="mb-4">Edit Fee Amount</h3>
-                <div class="alert alert-warning">
-                    <strong>Warning:</strong> Changing this amount will immediately update the student's outstanding balance.
+<div class="row justify-content-center">
+    <div class="col-lg-6">
+        <div class="card border-0 mb-4" style="background: linear-gradient(125deg, #0f172a 0%, #1d4ed8 65%, #047857 100%); color: #ffffff;">
+            <div class="card-body p-4 d-flex justify-content-between align-items-center gap-2">
+                <div>
+                    <span class="badge rounded-pill bg-white bg-opacity-15 text-white mb-2 px-3 py-1">
+                        {{ fee.invoice_number }}
+                    </span>
+                    <h3 class="mb-1 fw-bold text-white">Edit {{ fee.category.name }}</h3>
+                    <p class="mb-0 small text-white text-opacity-75">
+                        Student: <strong>{{ fee.student.first_name }} {{ fee.student.last_name }}</strong> &bull; Term: <strong>{{ fee.term.name }}</strong>
+                    </p>
                 </div>
-                
-                <p><strong>Student:</strong> {{ fee.student.first_name }} {{ fee.student.last_name }}</p>
-                <p><strong>Category:</strong> {{ fee.category.name }} ({{ fee.term.name }})</p>
-                
-                <form method="POST" onsubmit="return confirm('Are you absolutely sure you want to change this fee amount? This action will alter the financial records.');">
+                <a href="{% url 'student_detail' fee.student.id %}" class="btn btn-outline-light btn-sm">Back</a>
+            </div>
+        </div>
+
+        <div class="card border-0">
+            <div class="card-body p-4">
+                <form method="POST">
                     {% csrf_token %}
                     <div class="mb-3">
-                        <label class="fw-bold">Amount (₦)</label>
-                        <input type="text" name="amount" class="form-control money-input" value="{{ fee.amount }}" required>
+                        <label class="form-label small fw-semibold text-muted">Billed Amount (₦)</label>
+                        <input type="text" name="amount" value="{{ fee.amount }}" class="form-control" required>
                     </div>
-                    <button type="submit" class="btn btn-success w-100">Save Changes</button>
-                    <a href="{% url 'student_detail' fee.student.id %}" class="btn btn-outline-secondary w-100 mt-2">Cancel</a>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold text-muted">Scholarship / Discount (₦)</label>
+                        <input type="text" name="discount_amount" value="{{ fee.discount_amount }}" class="form-control">
+                    </div>
+                    <div class="mb-4">
+                        <label class="form-label small fw-semibold text-muted">Discount Reason</label>
+                        <input type="text" name="discount_reason" value="{{ fee.discount_reason }}" class="form-control" placeholder="e.g. Sibling discount, Staff ward">
+                    </div>
+                    <div class="d-flex justify-content-end gap-2">
+                        <a href="{% url 'student_detail' fee.student.id %}" class="btn btn-outline-secondary">Cancel</a>
+                        <button type="submit" class="btn btn-primary fw-semibold">Save Changes</button>
+                    </div>
                 </form>
             </div>
         </div>
     </div>
 </div>
-
-<script>
-    // Format money input with commas
-    document.addEventListener('input', function (e) {
-        if (e.target.classList.contains('money-input')) {
-            let value = e.target.value.replace(/[^0-9.]/g, '');
-            let parts = value.split('.');
-            parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-            if (parts.length > 1) {
-                parts[1] = parts[1].slice(0, 2);
-                e.target.value = parts[0] + '.' + parts[1];
-            } else {
-                e.target.value = parts[0];
-            }
-        }
-    });
-</script>
 {% endblock %}

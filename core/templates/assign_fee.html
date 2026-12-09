@@ -1,52 +1,63 @@
 {% extends "base.html" %}
 
+{% block title %}Assign Fee — {{ student.first_name }} {{ student.last_name }}{% endblock %}
+
 {% block content %}
-<div class="row justify-content-center mt-4">
-    <div class="col-md-6">
-        <div class="card shadow-sm">
+<div class="row justify-content-center">
+    <div class="col-lg-7">
+        <div class="card border-0 mb-4" style="background: linear-gradient(125deg, #0f172a 0%, #1d4ed8 65%, #047857 100%); color: #ffffff;">
+            <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                    <span class="badge rounded-pill bg-white bg-opacity-15 text-white mb-2 px-3 py-1">
+                        {{ student.admission_number }}
+                    </span>
+                    <h3 class="mb-1 fw-bold text-white">Assign Fee to {{ student.first_name }} {{ student.last_name }}</h3>
+                    <p class="mb-0 small text-white text-opacity-75">
+                        Class: <strong>{{ student.class_level.name }}</strong> &bull; Guardian: <strong>{{ student.guardian.name }}</strong>
+                    </p>
+                </div>
+                <a href="{% url 'student_detail' student.id %}" class="btn btn-outline-light btn-sm">Back to Ledger</a>
+            </div>
+        </div>
+
+        <div class="card border-0">
             <div class="card-body p-4">
-                <h3 class="mb-4">Assign Fee to {{ student.first_name }}</h3>
-                {% if messages %}
-                    {% for message in messages %}
-                        <div class="alert alert-{{ message.tags }}">{{ message }}</div>
-                    {% endfor %}
-                {% endif %}
                 <form method="POST">
                     {% csrf_token %}
-                    <div class="mb-3">
-                        <label>Fee Category</label>
-                        {{ form.category }}
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold text-muted">Term</label>
+                            {{ form.term }}
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold text-muted">Fee Category</label>
+                            {{ form.category }}
+                        </div>
                     </div>
-                    <div class="mb-3">
-                        <label>Term</label>
-                        {{ form.term }}
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold text-muted">Billed Amount (₦)</label>
+                            {{ form.amount }}
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold text-muted">Scholarship / Discount (₦)</label>
+                            {{ form.discount_amount }}
+                        </div>
                     </div>
-                    <div class="mb-3">
-                        <label>Amount (₦)</label>
-                        <!-- Add class="money-input" and change to type="text" -->
-                        <input type="text" name="amount" class="form-control money-input" required placeholder="e.g. 50,000">
+
+                    <div class="mb-4">
+                        <label class="form-label small fw-semibold text-muted">Discount Reason (Optional)</label>
+                        {{ form.discount_reason }}
                     </div>
-                    <button type="submit" class="btn btn-success w-100 mt-3">Add Fee Invoice</button>
-                    <a href="{% url 'student_detail' student.id %}" class="btn btn-outline-secondary w-100 mt-2">Cancel</a>
+
+                    <div class="d-flex justify-content-end gap-2">
+                        <a href="{% url 'student_detail' student.id %}" class="btn btn-outline-secondary">Cancel</a>
+                        <button type="submit" class="btn btn-success fw-semibold px-4">Save &amp; Assign Fee</button>
+                    </div>
                 </form>
             </div>
         </div>
     </div>
 </div>
-
-<script>
-    document.querySelectorAll('.money-input').forEach(input => {
-        input.addEventListener('input', function(e) {
-            let value = this.value.replace(/[^0-9.]/g, '');
-            let parts = value.split('.');
-            parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-            if (parts.length > 1) {
-                parts[1] = parts[1].slice(0, 2);
-                this.value = parts[0] + '.' + parts[1];
-            } else {
-                this.value = parts[0];
-            }
-        });
-    });
-</script>
 {% endblock %}

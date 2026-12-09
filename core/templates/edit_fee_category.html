@@ -1,31 +1,42 @@
 {% extends "base.html" %}
 
+{% block title %}Edit Fee Category — {{ category.name }}{% endblock %}
+
 {% block content %}
-<div class="row justify-content-center mt-4">
-    <div class="col-md-6">
-        <div class="card shadow-sm">
+<div class="row justify-content-center">
+    <div class="col-lg-6">
+        <div class="card border-0 mb-4" style="background: linear-gradient(125deg, #0f172a 0%, #1d4ed8 70%, #047857 100%); color: #ffffff;">
+            <div class="card-body p-4 d-flex justify-content-between align-items-center gap-2">
+                <div>
+                    <span class="badge rounded-pill bg-white bg-opacity-15 text-white mb-2 px-3 py-1">Fees Setup</span>
+                    <h3 class="mb-0 fw-bold text-white">Edit Category: {{ category.name }}</h3>
+                </div>
+                <a href="{% url 'fee_category_list' %}" class="btn btn-outline-light btn-sm">Back</a>
+            </div>
+        </div>
+
+        <div class="card border-0">
             <div class="card-body p-4">
-                <h3 class="mb-4">Edit Category: {{ category.name }}</h3>
                 <form method="POST">
                     {% csrf_token %}
-                    
                     <div class="mb-3">
-                        <label class="fw-bold">Category Name</label>
+                        <label class="form-label small fw-semibold text-muted">Category Name</label>
                         {{ form.name }}
                     </div>
-                    
                     <div class="mb-3">
-                        <label class="fw-bold">Parent Category (Optional)</label>
+                        <label class="form-label small fw-semibold text-muted">Parent Category (Optional)</label>
                         {{ form.parent_category }}
                     </div>
-                    
-                    <div class="mb-4 form-check">
+                    <div class="form-check mb-4">
                         {{ form.is_optional }}
-                        <label class="form-check-label ms-2">Is this an optional fee?</label>
+                        <label class="form-check-label small" for="{{ form.is_optional.id_for_label }}">
+                            Optional fee (e.g. Transport, Uniform, Excursion)
+                        </label>
                     </div>
-                    
-                    <button type="submit" class="btn btn-primary w-100">Update Category</button>
-                    <a href="{% url 'fee_category_list' %}" class="btn btn-outline-secondary w-100 mt-2">Cancel</a>
+                    <div class="d-flex justify-content-end gap-2">
+                        <a href="{% url 'fee_category_list' %}" class="btn btn-outline-secondary">Cancel</a>
+                        <button type="submit" class="btn btn-primary fw-semibold">Update Category</button>
+                    </div>
                 </form>
             </div>
         </div>

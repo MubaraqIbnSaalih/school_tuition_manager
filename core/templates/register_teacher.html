@@ -1,0 +1,205 @@
+{% extends "base.html" %}
+{% block title %}Register Teacher — RegistryDesk{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h2 class="fw-bold mb-1">Register Teacher / Staff</h2>
+        <p class="text-muted mb-0">
+            Create a staff login, set their role, and assign class teacher or subject teaching responsibilities in one step.
+        </p>
+    </div>
+    <a href="{% url 'academic_staff_hub' %}" class="btn btn-outline-secondary">
+        Back to Subjects, Teachers &amp; Roles
+    </a>
+</div>
+
+<div class="card">
+    <div class="card-body p-4">
+        <form method="POST" class="row g-3">
+            {% csrf_token %}
+
+            <!-- 1. Account & Role Details -->
+            <div class="col-12">
+                <h6 class="fw-bold text-uppercase small text-muted mb-0">1. Profile &amp; Role</h6>
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label fw-semibold">First Name <span class="text-danger">*</span></label>
+                <input type="text" name="first_name" value="{{ form_data.first_name|default:'' }}" class="form-control" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-semibold">Last Name <span class="text-danger">*</span></label>
+                <input type="text" name="last_name" value="{{ form_data.last_name|default:'' }}" class="form-control" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-semibold">Email Address</label>
+                <input type="email" name="email" value="{{ form_data.email|default:'' }}" class="form-control" placeholder="teacher@school.edu.ng">
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-semibold">Phone Number</label>
+                <input type="text" name="phone" value="{{ form_data.phone|default:'' }}" class="form-control" placeholder="080...">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label fw-semibold">Username (Optional)</label>
+                <input type="text" name="username" value="{{ form_data.username|default:'' }}" class="form-control" placeholder="Auto-generated if blank">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label fw-semibold">Staff Role</label>
+                <select name="role" class="form-select">
+                    {% for code, label in available_roles %}
+                        <option
+                            value="{{ code }}"
+                            {% if form_data.role == code %}
+                                selected
+                            {% elif not form_data.role and code == 'TEACHER' %}
+                                selected
+                            {% endif %}
+                        >
+                            {{ label }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label fw-semibold">Initial Password</label>
+                <input type="text" name="initial_password" value="{{ form_data.initial_password|default:'TeacherPass123!' }}" class="form-control">
+            </div>
+
+            <!-- 2. Initial Teaching Assignments (Optional) -->
+            <div class="col-12 mt-4 pt-3 border-top">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                    <div>
+                        <h6 class="fw-bold text-uppercase small text-muted mb-0">2. Initial Teaching Assignments (Optional)</h6>
+                        <small class="text-muted">Assign class arms and subjects immediately, or leave blank for non-teaching staff.</small>
+                    </div>
+                    {% if ordered_terms %}
+                    <div style="min-width: 210px;">
+                        <select name="term_id" class="form-select form-select-sm" aria-label="Assignment Term">
+                            {% for t in ordered_terms %}
+                                <option value="{{ t.id }}" {% if current_term and t.id == current_term.id %}selected{% endif %}>
+                                    {{ t }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Class Teacher Arms -->
+            <div class="col-12">
+                <label class="form-label small fw-semibold">Class Teacher For (Optional)</label>
+                <div class="border rounded-3 bg-light p-3">
+                    <div class="row g-2">
+                        {% for c in class_levels %}
+                        <div class="col-6 col-sm-4 col-md-3">
+                            <label class="d-flex align-items-center gap-2 p-2 border rounded-2 bg-white w-100 mb-0" style="cursor: pointer;">
+                                <input
+                                    class="form-check-input mt-0"
+                                    type="checkbox"
+                                    name="class_teacher_ids"
+                                    value="{{ c.id }}"
+                                    {% if c.id in selected_class_teacher_ids %}checked{% endif %}
+                                >
+                                <span class="small fw-semibold">{{ c.name }}</span>
+                            </label>
+                        </div>
+                        {% empty %}
+                        <div class="col-12 text-muted small">
+                            No class arms configured yet. Add them in <a href="{% url 'registry_settings' %}">Classes, Sessions &amp; Terms</a>.
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Subject Teacher Pairings -->
+            <div class="col-12">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <label class="form-label small fw-semibold mb-0">Subject Teacher Assignments (Optional)</label>
+                    <button type="button" class="btn btn-sm btn-outline-primary" id="addSubjectAssignmentRowBtn">
+                        + Add Subject &amp; Class
+                    </button>
+                </div>
+
+                <div id="subjectAssignmentRows" class="d-flex flex-column gap-2">
+                    <div class="row g-2 align-items-center subject-assign-row">
+                        <div class="col-md-5">
+                            <select name="assign_subject_id" class="form-select form-select-sm">
+                                <option value="">— Select Subject —</option>
+                                {% for s in subjects %}
+                                    <option value="{{ s.id }}">{{ s.name }}{% if s.code %} ({{ s.code }}){% endif %}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-5">
+                            <select name="assign_subject_class_id" class="form-select form-select-sm">
+                                <option value="">— Select Class Arm —</option>
+                                {% for c in class_levels %}
+                                    <option value="{{ c.id }}">{{ c.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-2 text-end">
+                            <button type="button" class="btn btn-sm btn-outline-danger remove-subj-row-btn w-100">
+                                Remove
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                {% if not subjects %}
+                <div class="form-text text-warning">
+                    No active subjects found yet. Add subjects in <a href="{% url 'academic_staff_hub' %}">Academic Setup</a> first.
+                </div>
+                {% endif %}
+            </div>
+
+            <div class="col-12 d-flex justify-content-end gap-2 mt-4 pt-3 border-top">
+                <a href="{% url 'academic_staff_hub' %}" class="btn btn-light">Cancel</a>
+                <button type="submit" class="btn btn-primary fw-semibold px-4">Register Teacher</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+    const container = document.getElementById("subjectAssignmentRows");
+    const addBtn = document.getElementById("addSubjectAssignmentRowBtn");
+
+    function bindRemove(btn) {
+        btn.addEventListener("click", function () {
+            const rows = container.querySelectorAll(".subject-assign-row");
+            if (rows.length > 1) {
+                btn.closest(".subject-assign-row").remove();
+            } else {
+                btn.closest(".subject-assign-row").querySelectorAll("select").forEach(function (sel) {
+                    sel.value = "";
+                });
+            }
+        });
+    }
+
+    if (container) {
+        container.querySelectorAll(".remove-subj-row-btn").forEach(bindRemove);
+    }
+
+    if (addBtn && container) {
+        addBtn.addEventListener("click", function () {
+            const firstRow = container.querySelector(".subject-assign-row");
+            if (!firstRow) return;
+            const clone = firstRow.cloneNode(true);
+            clone.querySelectorAll("select").forEach(function (sel) {
+                sel.value = "";
+            });
+            const remBtn = clone.querySelector(".remove-subj-row-btn");
+            if (remBtn) bindRemove(remBtn);
+            container.appendChild(clone);
+        });
+    }
+})();
+</script>
+{% endblock %}

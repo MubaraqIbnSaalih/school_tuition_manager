@@ -1,75 +1,355 @@
 {% extends "base.html" %}
 
+{% block title %}Register Student{% endblock %}
+
 {% block content %}
-<div class="row justify-content-center mt-4">
-    <div class="col-md-8">
-        <div class="card shadow-sm">
+<div class="row justify-content-center">
+    <div class="col-lg-9">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-3">
+                <h4 class="mb-0 fw-bold">Register Student</h4>
+                <small class="text-muted">
+                    Enter student details, confirm compulsory &amp; elective subjects for the class arm, and assign initial fees.
+                </small>
+            </div>
             <div class="card-body p-4">
-                <h3 class="mb-4">Register New Student</h3>
-                <form method="POST">
+                <form method="post" novalidate>
                     {% csrf_token %}
-                    
-                    <div class="row">
-                        <div class="col-md-4 mb-3">
-                            <label class="fw-bold">First Name</label>
-                            {{ form.first_name }}
-                        </div>
-                        <div class="col-md-4 mb-3">
-                            <label class="fw-bold">Middle Name</label>
-                            {{ form.middle_name }}
-                        </div>
-                        <div class="col-md-4 mb-3">
-                            <label class="fw-bold">Last Name</label>
-                            {{ form.last_name }}
-                        </div>
-                    </div>
-                    
-                    <div class="mb-3">
-                        <label class="fw-bold">Admission Number</label>
-                        {{ form.admission_number }}
-                    </div>
-                    
-                    {% if form.class_level.is_hidden %}
-                        {{ form.class_level }}
-                    {% else %}
-                        <div class="mb-3">
-                            <label class="fw-bold">Class Level</label>
-                            {{ form.class_level }}
+
+                    {% if form.non_field_errors %}
+                        <div class="alert alert-danger">
+                            {{ form.non_field_errors }}
                         </div>
                     {% endif %}
-                    
-                    <div class="mb-3">
-                        <label class="fw-bold">Guardian Name</label>
-                        {{ form.guardian_name }}
-                        <div class="form-text text-muted">Leave blank to automatically use "[Student Name] Parent".</div>
-                    </div>
-                    
-                    <hr>
-                    <h5 class="mb-3 text-primary">Assign Fees (Optional)</h5>
-                    <div class="row">
-                        <div class="col-md-6 mb-3">
-                            <label class="fw-bold">Select Term</label>
-                            {{ form.term }}
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label for="{{ form.admission_number.id_for_label }}" class="form-label fw-semibold">
+                                {{ form.admission_number.label }}
+                            </label>
+                            {{ form.admission_number }}
+                            {% for err in form.admission_number.errors %}
+                                <div class="text-danger small mt-1">{{ err }}</div>
+                            {% endfor %}
                         </div>
-                        <div class="col-md-6 mb-3">
-                            <label class="fw-bold">Select Fees</label>
-                            <div class="border p-3 rounded" style="max-height: 150px; overflow-y: auto;">
-                                {% for checkbox in form.selected_fees %}
-                                    <div class="form-check">
-                                        {{ checkbox.tag }}
-                                        <label class="form-check-label">{{ checkbox.choice_label }}</label>
-                                    </div>
+
+                        <div class="col-md-6">
+                            <label for="{{ form.term.id_for_label }}" class="form-label fw-semibold">
+                                {{ form.term.label }}
+                            </label>
+                            {{ form.term }}
+                            {% for err in form.term.errors %}
+                                <div class="text-danger small mt-1">{{ err }}</div>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-4">
+                            <label for="{{ form.first_name.id_for_label }}" class="form-label fw-semibold">
+                                {{ form.first_name.label }}
+                            </label>
+                            {{ form.first_name }}
+                            {% for err in form.first_name.errors %}
+                                <div class="text-danger small mt-1">{{ err }}</div>
+                            {% endfor %}
+                        </div>
+
+                        <div class="col-md-4">
+                            <label for="{{ form.middle_name.id_for_label }}" class="form-label fw-semibold">
+                                {{ form.middle_name.label }}
+                            </label>
+                            {{ form.middle_name }}
+                            {% for err in form.middle_name.errors %}
+                                <div class="text-danger small mt-1">{{ err }}</div>
+                            {% endfor %}
+                        </div>
+
+                        <div class="col-md-4">
+                            <label for="{{ form.last_name.id_for_label }}" class="form-label fw-semibold">
+                                {{ form.last_name.label }}
+                            </label>
+                            {{ form.last_name }}
+                            {% for err in form.last_name.errors %}
+                                <div class="text-danger small mt-1">{{ err }}</div>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-4">
+                            <label for="{{ form.class_level.id_for_label }}" class="form-label fw-semibold">
+                                {{ form.class_level.label }}
+                            </label>
+                            {{ form.class_level }}
+                            {% for err in form.class_level.errors %}
+                                <div class="text-danger small mt-1">{{ err }}</div>
+                            {% endfor %}
+                        </div>
+
+                        <div class="col-md-4">
+                            <label for="id_gender" class="form-label fw-semibold">Gender</label>
+                            <select name="gender" id="id_gender" class="form-select">
+                                <option value="">— Optional —</option>
+                                <option value="M" {% if request.POST.gender == "M" %}selected{% endif %}>Male</option>
+                                <option value="F" {% if request.POST.gender == "F" %}selected{% endif %}>Female</option>
+                            </select>
+                        </div>
+
+                        <div class="col-md-4">
+                            <label for="{{ form.status.id_for_label }}" class="form-label fw-semibold">
+                                {{ form.status.label }}
+                            </label>
+                            {{ form.status }}
+                            {% for err in form.status.errors %}
+                                <div class="text-danger small mt-1">{{ err }}</div>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <!-- SUBJECT REGISTRATION SECTION -->
+                    <div class="border rounded-3 bg-light p-3 mb-4">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                            <div>
+                                <div class="fw-semibold text-dark">Subjects Offered</div>
+                                <small class="text-muted" id="regSubjectSubtitle">
+                                    Compulsory subjects are pre-selected from Academic Setup; tick any electives below.
+                                </small>
+                            </div>
+                            <span class="badge bg-dark" id="regSelectedSubjectBadge">0 selected</span>
+                        </div>
+
+                        <div id="regNoClassNotice" class="text-muted small py-2">
+                            Select a class arm above to load its compulsory and elective subjects.
+                        </div>
+
+                        <div id="regCurriculumWrapper" class="d-none">
+                            <div class="mb-3" id="regCompulsorySection">
+                                <div class="small fw-bold text-primary text-uppercase mb-2">Compulsory Subjects</div>
+                                <div class="row g-2" id="regCompulsoryGrid"></div>
+                            </div>
+
+                            <div id="regElectiveSection">
+                                <div class="small fw-bold text-secondary text-uppercase mb-2">Elective / Partial Subjects</div>
+                                <div class="row g-2" id="regElectiveGrid"></div>
+                            </div>
+                        </div>
+
+                        <!-- Fallback when a class has no curriculum configured yet -->
+                        <div id="regFallbackWrapper" class="d-none mt-2">
+                            <div class="alert alert-warning py-2 px-3 small mb-2">
+                                No subjects configured for this class in <a href="{% url 'academic_staff_hub' %}" class="alert-link">Academic Setup</a> yet. You can pick from all active subjects below:
+                            </div>
+                            <div class="row g-2">
+                                {% for s in all_school_subjects %}
+                                <div class="col-md-6">
+                                    <label class="d-flex align-items-center gap-2 p-2 border rounded-3 bg-white w-100 mb-0" style="cursor: pointer;">
+                                        <input class="form-check-input reg-subj-cb" type="checkbox" name="selected_subject_ids" value="{{ s.id }}">
+                                        <span class="small fw-medium">{{ s.name }}{% if s.code %} ({{ s.code }}){% endif %}</span>
+                                    </label>
+                                </div>
                                 {% endfor %}
                             </div>
-                            <div class="form-text text-muted">You can assign the exact amounts later on the profile.</div>
                         </div>
                     </div>
-                    
-                    <button type="submit" class="btn btn-success w-100 mt-3">Register Student</button>
-                    <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary w-100 mt-2">Cancel</a>
+
+                    <!-- INITIAL FEE CATEGORIES -->
+                    <div class="mb-4">
+                        <label class="form-label fw-semibold">{{ form.selected_fees.label }}</label>
+                        <div class="row g-3">
+                            {% for checkbox in form.selected_fees %}
+                                <div class="col-md-6">
+                                    <label class="d-flex align-items-center gap-3 p-3 border rounded-3 bg-white w-100 h-100 mb-0" style="cursor: pointer;">
+                                        <span class="flex-shrink-0 d-flex align-items-center">
+                                            {{ checkbox.tag }}
+                                        </span>
+                                        <span class="fw-medium text-dark">
+                                            {{ checkbox.choice_label }}
+                                        </span>
+                                    </label>
+                                </div>
+                            {% endfor %}
+                        </div>
+                        {% for err in form.selected_fees.errors %}
+                            <div class="text-danger small mt-1">{{ err }}</div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2 pt-2">
+                        <a href="{% url 'student_list' %}" class="btn btn-outline-secondary px-4">Cancel</a>
+                        <button type="submit" class="btn btn-success fw-semibold px-4">Register Student</button>
+                    </div>
                 </form>
             </div>
         </div>
     </div>
 </div>
+
+{{ curriculum_json|json_script:"regCurriculumJson" }}
+{{ posted_subject_ids_json|json_script:"postedSubjectIdsJson" }}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+    let curriculumMap = {};
+    let postedIds = new Set();
+
+    try {
+        const curEl = document.getElementById("regCurriculumJson");
+        if (curEl && curEl.textContent) {
+            const parsed = JSON.parse(curEl.textContent);
+            curriculumMap = typeof parsed === "string" ? JSON.parse(parsed) : (parsed || {});
+        }
+    } catch (e) {
+        curriculumMap = {};
+    }
+
+    try {
+        const postEl = document.getElementById("postedSubjectIdsJson");
+        if (postEl && postEl.textContent) {
+            const arr = JSON.parse(postEl.textContent);
+            const unwrapped = typeof arr === "string" ? JSON.parse(arr) : arr;
+            if (Array.isArray(unwrapped)) {
+                postedIds = new Set(unwrapped.map(String));
+            }
+        }
+    } catch (e) {
+        postedIds = new Set();
+    }
+
+    const classSelect = document.getElementById("{{ form.class_level.id_for_label }}");
+    const termSelect = document.getElementById("{{ form.term.id_for_label }}");
+    const noClassNotice = document.getElementById("regNoClassNotice");
+    const curriculumWrapper = document.getElementById("regCurriculumWrapper");
+    const fallbackWrapper = document.getElementById("regFallbackWrapper");
+    const compSection = document.getElementById("regCompulsorySection");
+    const compGrid = document.getElementById("regCompulsoryGrid");
+    const elecSection = document.getElementById("regElectiveSection");
+    const elecGrid = document.getElementById("regElectiveGrid");
+    const countBadge = document.getElementById("regSelectedSubjectBadge");
+
+    function updateSelectedCount() {
+        const checked = document.querySelectorAll(".reg-subj-cb:checked").length;
+        if (countBadge) {
+            countBadge.textContent = `${checked} selected`;
+        }
+    }
+
+    function renderSubjectCard(subj, checked) {
+        const col = document.createElement("div");
+        col.className = "col-md-6";
+
+        const label = document.createElement("label");
+        label.className = "d-flex align-items-center justify-content-between gap-2 p-2 border rounded-3 bg-white w-100 mb-0";
+        label.style.cursor = "pointer";
+
+        const left = document.createElement("span");
+        left.className = "d-flex align-items-center gap-2";
+
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.name = "selected_subject_ids";
+        cb.value = String(subj.id);
+        cb.className = "form-check-input reg-subj-cb mt-0";
+        cb.checked = checked;
+        cb.addEventListener("change", updateSelectedCount);
+
+        const title = document.createElement("span");
+        title.className = "small fw-medium text-dark";
+        title.textContent = subj.code ? `${subj.name} (${subj.code})` : subj.name;
+
+        left.appendChild(cb);
+        left.appendChild(title);
+
+        const tag = document.createElement("span");
+        tag.className = subj.is_compulsory
+            ? "badge bg-primary bg-opacity-10 text-primary border border-primary-subtle"
+            : "badge bg-secondary bg-opacity-10 text-secondary border";
+        tag.textContent = subj.is_compulsory ? "Compulsory" : "Elective";
+
+        label.appendChild(left);
+        label.appendChild(tag);
+        col.appendChild(label);
+        return col;
+    }
+
+    function renderClassSubjects() {
+        if (!classSelect) return;
+        const cId = String(classSelect.value || "");
+        const tId = termSelect ? String(termSelect.value || "") : "";
+
+        if (compGrid) compGrid.innerHTML = "";
+        if (elecGrid) elecGrid.innerHTML = "";
+
+        if (!cId) {
+            if (noClassNotice) noClassNotice.classList.remove("d-none");
+            if (curriculumWrapper) curriculumWrapper.classList.add("d-none");
+            if (fallbackWrapper) fallbackWrapper.classList.add("d-none");
+            updateSelectedCount();
+            return;
+        }
+
+        if (noClassNotice) noClassNotice.classList.add("d-none");
+
+        const bucket = curriculumMap[cId] || { all: [], by_term: {} };
+        const termItems = (tId && bucket.by_term && Array.isArray(bucket.by_term[tId]))
+            ? bucket.by_term[tId]
+            : [];
+        const items = termItems.length > 0 ? termItems : (Array.isArray(bucket.all) ? bucket.all : []);
+
+        if (items.length === 0) {
+            if (curriculumWrapper) curriculumWrapper.classList.add("d-none");
+            if (fallbackWrapper) {
+                fallbackWrapper.classList.remove("d-none");
+                fallbackWrapper.querySelectorAll(".reg-subj-cb").forEach(function (cb) {
+                    cb.checked = postedIds.has(String(cb.value));
+                });
+            }
+            updateSelectedCount();
+            return;
+        }
+
+        if (fallbackWrapper) fallbackWrapper.classList.add("d-none");
+        if (curriculumWrapper) curriculumWrapper.classList.remove("d-none");
+
+        const compItems = items.filter((s) => s.is_compulsory);
+        const elecItems = items.filter((s) => !s.is_compulsory);
+
+        if (compSection) compSection.classList.toggle("d-none", compItems.length === 0);
+        if (elecSection) elecSection.classList.toggle("d-none", elecItems.length === 0);
+
+        const usePosted = postedIds.size > 0;
+        compItems.forEach(function (s) {
+            const isChecked = usePosted ? postedIds.has(String(s.id)) : true;
+            compGrid.appendChild(renderSubjectCard(s, isChecked));
+        });
+        elecItems.forEach(function (s) {
+            const isChecked = usePosted ? postedIds.has(String(s.id)) : false;
+            elecGrid.appendChild(renderSubjectCard(s, isChecked));
+        });
+
+        updateSelectedCount();
+    }
+
+    document.querySelectorAll("#regFallbackWrapper .reg-subj-cb").forEach(function (cb) {
+        cb.addEventListener("change", updateSelectedCount);
+    });
+
+    if (classSelect) {
+        classSelect.addEventListener("change", function () {
+            postedIds = new Set();
+            renderClassSubjects();
+        });
+    }
+    if (termSelect) {
+        termSelect.addEventListener("change", function () {
+            postedIds = new Set();
+            renderClassSubjects();
+        });
+    }
+
+    renderClassSubjects();
+})();
+</script>
 {% endblock %}

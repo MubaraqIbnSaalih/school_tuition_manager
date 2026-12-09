@@ -1,0 +1,1304 @@
+{% extends "base.html" %}
+{% block title %}Academic Setup{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h2 class="fw-bold mb-1">Academic Setup</h2>
+        <p class="text-muted mb-0">
+            Configure subjects, class curriculum checklists, teacher assignments, staff roles, and grading weights.
+        </p>
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <a href="{% url 'register_teacher' %}" class="btn btn-sm btn-outline-primary fw-semibold">
+            + Register Teacher
+        </a>
+        {% if ordered_terms %}
+        <form method="GET" class="d-flex align-items-center gap-2">
+            {% if selected_class_id %}
+                <input type="hidden" name="class_id" value="{{ selected_class_id }}">
+            {% endif %}
+            <select name="term" class="form-select form-select-sm" onchange="this.form.submit()">
+                {% for t in ordered_terms %}
+                    <option value="{{ t.id }}" {% if selected_term and t.id == selected_term.id %}selected{% endif %}>
+                        {{ t }}
+                    </option>
+                {% endfor %}
+            </select>
+        </form>
+        {% endif %}
+    </div>
+</div>
+
+<ul class="nav nav-tabs mb-4" id="academicSetupTabs" role="tablist">
+    <li class="nav-item" role="presentation">
+        <button class="nav-link active fw-semibold" id="tab-subjects" data-bs-toggle="tab" data-bs-target="#pane-subjects" type="button" role="tab">
+            Subjects &amp; Class Arms
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link fw-semibold" id="tab-teachers" data-bs-toggle="tab" data-bs-target="#pane-teachers" type="button" role="tab">
+            Teachers &amp; Handovers
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link fw-semibold" id="tab-roles" data-bs-toggle="tab" data-bs-target="#pane-roles" type="button" role="tab">
+            Roles &amp; Grading
+        </button>
+    </li>
+</ul>
+
+<div class="tab-content">
+    <!-- TAB 1: SUBJECTS & CLASS ARMS -->
+    <div class="tab-pane fade show active" id="pane-subjects" role="tabpanel">
+        <!-- 1. Add Subject -->
+        <div class="card mb-4">
+            <div class="card-header bg-white fw-semibold">Add Subject</div>
+            <div class="card-body">
+                <form method="POST" class="row g-3 align-items-end">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="add_subject">
+                    <div class="col-md-5">
+                        <label class="form-label small fw-semibold">Subject Name</label>
+                        <input type="text" name="name" class="form-control" placeholder="e.g. Mathematics" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold">Code</label>
+                        <input type="text" name="code" class="form-control" placeholder="e.g. MTH">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-semibold">Credit Weight</label>
+                        <input type="number" step="0.5" min="0.5" name="credit_weight" value="1.0" class="form-control tabular-nums">
+                    </div>
+                    <div class="col-md-2">
+                        <button type="submit" class="btn btn-primary w-100">Save</button>
+                    </div>
+                </form>
+
+                <div class="mt-3 pt-3 border-top d-flex flex-wrap gap-2">
+                    {% for s in subjects %}
+                        <span class="badge bg-light text-dark border px-2 py-1">
+                            {{ s.name }}{% if s.code %} ({{ s.code }}){% endif %} · {{ s.credit_weight }}u
+                        </span>
+                    {% empty %}
+                        <span class="text-muted small">No subjects yet.</span>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. Class Subjects & Curriculum Checklist -->
+        <div class="card">
+            <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                    <span class="fw-semibold">Class Subjects &amp; Curriculum</span>
+                    <span class="badge bg-light text-dark border ms-2" id="classCurriculumStatusBadge">Select a class</span>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="toggleEditCurriculumBtn">
+                    Edit Names
+                </button>
+            </div>
+
+            <div class="card-body">
+                <div class="mb-3">
+                    <div class="small text-muted mb-2">Tap a class arm to view or edit its subjects (compulsory &amp; elective/partial):</div>
+                    <div class="d-flex flex-wrap gap-2" id="classQuickPills">
+                        {% for c in class_levels %}
+                        <button
+                            type="button"
+                            class="btn btn-sm btn-outline-dark class-pill-btn"
+                            data-class-id="{{ c.id }}"
+                        >
+                            {{ c.name }}
+                        </button>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <form method="POST" id="classCurriculumForm">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="save_class_curriculum">
+                    <input type="hidden" name="term_id" value="{{ selected_term.id|default:'' }}">
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Class / Arm</label>
+                            <select name="class_level_id" id="curriculumClassSelect" class="form-select" required>
+                                {% for c in class_levels %}
+                                    <option value="{{ c.id }}" {% if selected_class_id == c.id %}selected{% endif %}>
+                                        {{ c.name }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Scope</label>
+                            <select name="term_scope" id="curriculumScopeSelect" class="form-select">
+                                <option value="all">All Terms</option>
+                                <option value="term_only">{{ selected_term|default:"Term" }} Only</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div id="freshClassNotice" class="alert alert-info py-2 px-3 small d-none mb-3">
+                        No subjects assigned to this class arm yet — check the subjects below to set up a fresh class curriculum.
+                    </div>
+
+                    <div class="row g-4 mb-3">
+                        <!-- Read-Only Preview -->
+                        <div class="col-lg-4">
+                            <div class="border rounded-3 bg-light p-3 h-100">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <span class="small fw-bold text-uppercase text-muted">Class Preview</span>
+                                    <span class="badge bg-dark" id="previewClassName">—</span>
+                                </div>
+
+                                <div class="mb-3">
+                                    <div class="small fw-semibold text-primary mb-1">Compulsory</div>
+                                    <div id="previewCompulsoryList" class="d-flex flex-wrap gap-1">
+                                        <span class="text-muted small">None selected</span>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <div class="small fw-semibold text-secondary mb-1">Elective / Partial</div>
+                                    <div id="previewElectiveList" class="d-flex flex-wrap gap-1">
+                                        <span class="text-muted small">None selected</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Checklist (Selected Sorted to Top) -->
+                        <div class="col-lg-8">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                <label class="form-label small fw-semibold mb-0">
+                                    Subject Checklist (<span id="selectedSubjectCount">0</span> selected)
+                                </label>
+                                <input
+                                    type="text"
+                                    id="curriculumSubjectFilter"
+                                    class="form-control form-control-sm"
+                                    style="max-width: 240px;"
+                                    placeholder="Filter subjects..."
+                                >
+                            </div>
+
+                            <div class="border rounded-3 p-2" id="curriculumChecklistBox" style="max-height: 380px; overflow-y: auto;">
+                                {% for s in subjects %}
+                                <div
+                                    class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-2 border-bottom curriculum-subject-row"
+                                    data-subj-id="{{ s.id }}"
+                                    data-subj-name="{{ s.name }}"
+                                    data-subj-code="{{ s.code }}"
+                                    data-search="{{ s.name|lower }} {{ s.code|lower }}"
+                                >
+                                    <div class="form-check mb-0 d-flex align-items-center gap-2 flex-grow-1">
+                                        <input
+                                            class="form-check-input curr-include-cb"
+                                            type="checkbox"
+                                            name="selected_subject_ids"
+                                            value="{{ s.id }}"
+                                            id="currSubj{{ s.id }}"
+                                            data-subj-id="{{ s.id }}"
+                                        >
+                                        <label class="form-check-label fw-semibold curr-label-view" for="currSubj{{ s.id }}">
+                                            {{ s.name }}{% if s.code %} <span class="text-muted fw-normal">({{ s.code }})</span>{% endif %}
+                                        </label>
+                                        <input
+                                            type="text"
+                                            class="form-control form-control-sm curr-rename-input d-none"
+                                            style="max-width: 220px;"
+                                            name="rename_subject_{{ s.id }}"
+                                            value="{{ s.name }}"
+                                            aria-label="Rename {{ s.name }}"
+                                        >
+                                    </div>
+
+                                    <div class="form-check form-switch mb-0">
+                                        <input
+                                            class="form-check-input curr-compulsory-cb"
+                                            type="checkbox"
+                                            name="compulsory_subject_ids"
+                                            value="{{ s.id }}"
+                                            id="currComp{{ s.id }}"
+                                            data-subj-id="{{ s.id }}"
+                                        >
+                                        <label class="form-check-label small curr-comp-label" for="currComp{{ s.id }}">
+                                            Elective / Partial
+                                        </label>
+                                    </div>
+                                </div>
+                                {% empty %}
+                                <div class="text-center text-muted py-4 small">
+                                    No subjects added yet. Add subjects above first.
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 pt-2 border-top">
+                        <div class="form-check mb-0">
+                            <input
+                                class="form-check-input"
+                                type="checkbox"
+                                name="sync_students"
+                                value="1"
+                                id="syncCompulsoryCheck"
+                                checked
+                            >
+                            <label class="form-check-label small fw-semibold" for="syncCompulsoryCheck">
+                                Sync compulsory subjects to existing students in this class
+                            </label>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary fw-semibold px-4">
+                            Save Class Subjects
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        <!-- 3. MANAGE INDIVIDUAL STUDENT SUBJECTS -->
+        <div class="card mt-4">
+            <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                    <span class="fw-bold">Manage Student Subjects</span>
+                    <span class="badge bg-light text-dark border ms-2" id="studentSubjectStatusBadge">Select a student</span>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="applyClassCompulsoryBtn" disabled>
+                    Reset to Class Compulsory
+                </button>
+            </div>
+            <div class="card-body">
+                <p class="text-muted small mb-3">
+                    Adjust individual student subjects (add/drop electives, trade subjects, or exemptions) for
+                    <strong>{{ selected_term|default:"the active term" }}</strong> without affecting fee records.
+                </p>
+
+                <form method="POST" id="studentSubjectsForm">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="save_student_subjects">
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Class / Arm</label>
+                            <select name="student_class_id" id="manageStudentClassSelect" class="form-select">
+                                {% for c in class_levels %}
+                                    <option value="{{ c.id }}" {% if selected_class_id == c.id %}selected{% endif %}>
+                                        {{ c.name }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Filter Student</label>
+                            <input type="text" id="manageStudentSearch" class="form-control" placeholder="Name or Admission No...">
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Student</label>
+                            <select name="student_id" id="manageStudentSelect" class="form-select" required>
+                                <option value="">— Select Student —</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div id="manageStudentEmptyNotice" class="alert alert-light border small text-muted mb-3">
+                        Select a class arm and student above to load and edit their registered subjects.
+                    </div>
+
+                    <div id="manageStudentChecklistWrapper" class="d-none">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                            <div class="small fw-semibold">
+                                Registered Subjects (<span id="manageStudentSubjCount">0</span> selected)
+                            </div>
+                            <input type="text" id="manageStudentSubjFilter" class="form-control form-control-sm" style="max-width: 240px;" placeholder="Filter subjects...">
+                        </div>
+
+                        <div class="border rounded-3 p-2 bg-white" style="max-height: 360px; overflow-y: auto;" id="manageStudentChecklistBox">
+                            {% for s in subjects %}
+                            <div
+                                class="d-flex align-items-center justify-content-between gap-2 py-2 px-2 border-bottom manage-student-subj-row"
+                                data-subj-id="{{ s.id }}"
+                                data-subj-name="{{ s.name }}"
+                                data-search="{{ s.name|lower }} {{ s.code|lower }}"
+                            >
+                                <div class="form-check mb-0">
+                                    <input
+                                        class="form-check-input manage-student-subj-cb"
+                                        type="checkbox"
+                                        name="student_subject_ids"
+                                        value="{{ s.id }}"
+                                        id="manageStuSubj{{ s.id }}"
+                                    >
+                                    <label class="form-check-label small" for="manageStuSubj{{ s.id }}">
+                                        <strong>{{ s.name }}</strong>
+                                        {% if s.code %}<span class="text-muted">({{ s.code }})</span>{% endif %}
+                                    </label>
+                                </div>
+                                <span class="badge bg-light text-muted border manage-student-role-tag" data-subj-id="{{ s.id }}">
+                                    School Subject
+                                </span>
+                            </div>
+                            {% endfor %}
+                        </div>
+
+                        <div class="d-flex justify-content-end mt-3">
+                            <button type="submit" class="btn btn-primary fw-semibold px-4">
+                                Save Student Subjects
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- TAB 2: TEACHERS & HANDOVERS -->
+    <div class="tab-pane fade" id="pane-teachers" role="tabpanel">
+        <div class="card mb-4">
+            <div class="card-body py-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div class="d-flex flex-wrap align-items-center gap-3">
+                    <input
+                        type="text"
+                        id="assignmentTableSearch"
+                        class="form-control form-control-sm"
+                        style="width: 280px;"
+                        placeholder="Filter by class, subject, or teacher..."
+                    >
+                    <div class="form-check form-switch mb-0">
+                        <input class="form-check-input" type="checkbox" id="showEndedAssignmentsToggle">
+                        <label class="form-check-label small text-muted" for="showEndedAssignmentsToggle">
+                            Show ended handovers
+                        </label>
+                    </div>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-sm btn-primary fw-semibold" data-bs-toggle="modal" data-bs-target="#assignClassModal">
+                        + Assign Class Teacher
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-primary fw-semibold" data-bs-toggle="modal" data-bs-target="#assignSubjectModal">
+                        + Assign Subject Teacher
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mb-4">
+            <div class="card-header bg-white fw-semibold">Class Teachers</div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 assignment-filter-table">
+                        <thead class="table-light">
+                            <tr>
+                                <th style="width: 140px;">Class Arm</th>
+                                <th>Assigned Teacher</th>
+                                <th>Assignment Note</th>
+                                <th style="width: 110px;">Status</th>
+                                <th class="text-end" style="width: 160px;">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for a in class_assignments %}
+                            <tr class="assignment-row" data-active="{% if a.is_active %}1{% else %}0{% endif %}" {% if not a.is_active %}style="display: none;"{% endif %}>
+                                <td class="fw-semibold text-nowrap">{{ a.class_level.name }}</td>
+                                <td>
+                                    <span class="fw-semibold">{{ a.teacher.get_full_name|default:a.teacher.username }}</span>
+                                    <span class="text-muted small">({{ a.teacher.username }})</span>
+                                </td>
+                                <td class="text-muted small">{{ a.handover_note|default:"—" }}</td>
+                                <td>
+                                    {% if a.is_active %}
+                                        <span class="badge bg-success bg-opacity-10 text-success border border-success-subtle">Active</span>
+                                    {% else %}
+                                        <span class="badge bg-secondary bg-opacity-10 text-secondary border">Ended</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-end text-nowrap">
+                                    {% if a.is_active %}
+                                    <button
+                                        type="button"
+                                        class="btn btn-sm btn-outline-danger open-handover-modal"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#handoverModal"
+                                        data-action="relieve_class_teacher"
+                                        data-assignment-id="{{ a.id }}"
+                                        data-title="Class Teacher — {{ a.class_level.name }}"
+                                        data-current-teacher="{{ a.teacher.get_full_name|default:a.teacher.username }}"
+                                    >
+                                        Relieve / Handover
+                                    </button>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr><td colspan="5" class="text-center text-muted py-4">No class teacher assignments yet.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header bg-white fw-semibold">Subject Teachers</div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 assignment-filter-table">
+                        <thead class="table-light">
+                            <tr>
+                                <th style="width: 140px;">Class Arm</th>
+                                <th>Subject</th>
+                                <th>Assigned Teacher</th>
+                                <th style="width: 110px;">Status</th>
+                                <th class="text-end" style="width: 160px;">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for a in subject_assignments %}
+                            <tr class="assignment-row" data-active="{% if a.is_active %}1{% else %}0{% endif %}" {% if not a.is_active %}style="display: none;"{% endif %}>
+                                <td class="fw-semibold text-nowrap">{{ a.class_level.name }}</td>
+                                <td>{{ a.subject.name }}</td>
+                                <td>
+                                    <span class="fw-semibold">{{ a.teacher.get_full_name|default:a.teacher.username }}</span>
+                                    <span class="text-muted small">({{ a.teacher.username }})</span>
+                                </td>
+                                <td>
+                                    {% if a.is_active %}
+                                        <span class="badge bg-success bg-opacity-10 text-success border border-success-subtle">Active</span>
+                                    {% else %}
+                                        <span class="badge bg-secondary bg-opacity-10 text-secondary border">Ended</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-end text-nowrap">
+                                    {% if a.is_active %}
+                                    <button
+                                        type="button"
+                                        class="btn btn-sm btn-outline-danger open-handover-modal"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#handoverModal"
+                                        data-action="relieve_subject_teacher"
+                                        data-assignment-id="{{ a.id }}"
+                                        data-title="{{ a.subject.name }} — {{ a.class_level.name }}"
+                                        data-current-teacher="{{ a.teacher.get_full_name|default:a.teacher.username }}"
+                                    >
+                                        Relieve / Handover
+                                    </button>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr><td colspan="5" class="text-center text-muted py-4">No subject teacher assignments yet.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- TAB 3: ROLES & GRADING -->
+    <div class="tab-pane fade" id="pane-roles" role="tabpanel">
+        <div class="card mb-4">
+            <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span class="fw-semibold">Staff Roles &amp; Access</span>
+                <div class="d-flex flex-wrap gap-2">
+                    <select id="staffRoleFilterSelect" class="form-select form-select-sm" style="width: auto;" aria-label="Filter by role">
+                        <option value="">All Roles</option>
+                        {% for code, label in role_choices %}
+                            <option value="{{ code }}">{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                    <input
+                        type="text"
+                        id="staffRoleSearchInput"
+                        class="form-control form-control-sm"
+                        style="width: 240px;"
+                        placeholder="Search name, username, or phone..."
+                    >
+                </div>
+            </div>
+            <div class="card-body">
+                <form method="POST" class="row g-3 align-items-end mb-4">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="set_staff_role">
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Staff Account</label>
+                        <select name="target_user_id" id="staffRoleSelect" class="form-select" required>
+                            {% for sp in all_school_staff %}
+                                <option
+                                    value="{{ sp.user.id }}"
+                                    data-role="{{ sp.role }}"
+                                    data-phone="{{ sp.phone_number|default:'' }}"
+                                    data-active="{% if sp.user.is_active %}1{% else %}0{% endif %}"
+                                >
+                                    {{ sp.user.get_full_name|default:sp.user.username }} ({{ sp.user.username }}) — {{ sp.get_role_display }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold">Role</label>
+                        <select name="new_role" id="staffNewRoleSelect" class="form-select" required>
+                            {% for code, label in role_choices %}
+                                <option value="{{ code }}">{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-semibold">Phone</label>
+                        <input type="text" name="phone_number" id="staffPhoneInput" class="form-control" placeholder="080...">
+                    </div>
+                    <div class="col-md-1">
+                        <label class="form-label small fw-semibold">Status</label>
+                        <select name="is_active" id="staffActiveSelect" class="form-select">
+                            <option value="1">Active</option>
+                            <option value="0">Disabled</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <button type="submit" class="btn btn-primary w-100">Update Staff</button>
+                    </div>
+                </form>
+
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle mb-0" id="staffRolesTable">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Name</th>
+                                <th>Username</th>
+                                <th>Phone</th>
+                                <th>Role</th>
+                                <th>Account</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for sp in all_school_staff %}
+                            <tr
+                                class="staff-role-row"
+                                data-role="{{ sp.role }}"
+                                data-search="{{ sp.user.get_full_name|default:sp.user.username|lower }} {{ sp.user.username|lower }} {{ sp.phone_number|lower }} {{ sp.get_role_display|lower }}"
+                            >
+                                <td class="fw-semibold">{{ sp.user.get_full_name|default:sp.user.username }}</td>
+                                <td class="text-muted">{{ sp.user.username }}</td>
+                                <td class="text-muted small">{{ sp.phone_number|default:"—" }}</td>
+                                <td><span class="badge bg-light text-dark border">{{ sp.get_role_display }}</span></td>
+                                <td>
+                                    {% if sp.user.is_active %}
+                                        <span class="badge bg-success bg-opacity-10 text-success border border-success-subtle">Active</span>
+                                    {% else %}
+                                        <span class="badge bg-secondary bg-opacity-10 text-secondary border">Disabled</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                            <tr id="staffRolesEmptyRow" style="display: none;">
+                                <td colspan="5" class="text-center text-muted py-3">No matching staff found.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header bg-white fw-semibold">CA &amp; Exam Weighting (1st CA / 2nd CA / Exam)</div>
+            <div class="card-body">
+                <form method="POST" class="row g-3 align-items-end">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="save_scheme">
+                    <input type="hidden" name="term_id" value="{{ selected_term.id|default:'' }}">
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold">1st CA Max</label>
+                        <input type="number" step="0.5" name="max_ca1" value="{{ current_scheme.max_ca1 }}" class="form-control tabular-nums" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold">2nd CA Max</label>
+                        <input type="number" step="0.5" name="max_ca2" value="{{ current_scheme.max_ca2 }}" class="form-control tabular-nums" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold">Exam Max</label>
+                        <input type="number" step="0.5" name="max_exam" value="{{ current_scheme.max_exam }}" class="form-control tabular-nums" required>
+                    </div>
+                    <div class="col-md-3">
+                        <button type="submit" class="btn btn-success w-100">Save Weights</button>
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input
+                                class="form-check-input"
+                                type="checkbox"
+                                name="midterm_uses_ca1_only"
+                                value="1"
+                                id="midCa1Check"
+                                {% if current_scheme.midterm_uses_ca1_only %}checked{% endif %}
+                            >
+                            <label class="form-check-label small" for="midCa1Check">
+                                Mid-Term uses 1st CA only (uncheck to combine 1st + 2nd CA)
+                            </label>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal 1: Assign Class Teacher -->
+<div class="modal fade" id="assignClassModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form method="POST" class="modal-content">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="assign_class_teacher">
+            <input type="hidden" name="term_id" value="{{ selected_term.id|default:'' }}">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">Assign Class Teacher</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Search &amp; Select Teacher</label>
+                    <input type="text" class="form-control form-control-sm mb-2 modal-teacher-search" data-target="modalClassTeacherSelect" placeholder="Filter teacher...">
+                    <select name="teacher_id" id="modalClassTeacherSelect" class="form-select" required>
+                        {% for u in staff_users %}
+                            <option value="{{ u.id }}">{{ u.get_full_name|default:u.username }} ({{ u.username }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Class Arm</label>
+                    <select name="class_level_id" class="form-select" required>
+                        {% for c in class_levels %}
+                            <option value="{{ c.id }}">{{ c.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="mb-0">
+                    <label class="form-label small fw-semibold">Note (Optional)</label>
+                    <input type="text" name="handover_note" class="form-control" placeholder="e.g. Class teacher for 2026/2027">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary fw-semibold">Assign Class Teacher</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal 2: Assign Subject Teacher -->
+<div class="modal fade" id="assignSubjectModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form method="POST" class="modal-content">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="assign_subject_teacher">
+            <input type="hidden" name="term_id" value="{{ selected_term.id|default:'' }}">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">Assign Subject Teacher</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Search &amp; Select Teacher</label>
+                    <input type="text" class="form-control form-control-sm mb-2 modal-teacher-search" data-target="modalSubjectTeacherSelect" placeholder="Filter teacher...">
+                    <select name="teacher_id" id="modalSubjectTeacherSelect" class="form-select" required>
+                        {% for u in staff_users %}
+                            <option value="{{ u.id }}">{{ u.get_full_name|default:u.username }} ({{ u.username }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Subject</label>
+                    <select name="subject_id" class="form-select" required>
+                        {% for s in subjects %}
+                            <option value="{{ s.id }}">{{ s.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="mb-0">
+                    <label class="form-label small fw-semibold">Class Arms</label>
+                    <div class="border rounded-3 p-2" style="max-height: 180px; overflow-y: auto;">
+                        {% for c in class_levels %}
+                        <div class="form-check py-1">
+                            <input class="form-check-input" type="checkbox" name="class_level_ids" value="{{ c.id }}" id="subjModalClass{{ c.id }}">
+                            <label class="form-check-label small fw-semibold" for="subjModalClass{{ c.id }}">{{ c.name }}</label>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary fw-semibold">Assign Subject Teacher</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal 3: Relieve / Handover -->
+<div class="modal fade" id="handoverModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form method="POST" class="modal-content">
+            {% csrf_token %}
+            <input type="hidden" name="action" id="handoverActionInput" value="">
+            <input type="hidden" name="assignment_id" id="handoverAssignmentIdInput" value="">
+            <input type="hidden" name="term_id" value="{{ selected_term.id|default:'' }}">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">Relieve or Handover Assignment</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-light border small mb-3">
+                    <div><strong>Assignment:</strong> <span id="handoverTargetTitle">—</span></div>
+                    <div><strong>Current Teacher:</strong> <span id="handoverCurrentTeacher">—</span></div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Handover to Replacement Teacher (Optional)</label>
+                    <select name="replacement_teacher_id" class="form-select">
+                        <option value="">— Relieve only (leave unassigned for now) —</option>
+                        {% for u in staff_users %}
+                            <option value="{{ u.id }}">{{ u.get_full_name|default:u.username }} ({{ u.username }})</option>
+                        {% endfor %}
+                    </select>
+                    <div class="form-text">Choose a teacher to hand over immediately, or leave blank to relieve only.</div>
+                </div>
+                <div class="mb-0">
+                    <label class="form-label small fw-semibold">Handover / Relief Note (Optional)</label>
+                    <input type="text" name="handover_note" class="form-control" placeholder="e.g. Handed over mid-term (Week 6)">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-danger fw-semibold">Confirm Relief / Handover</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{{ class_curriculum_json|json_script:"curriculumDataJson" }}
+{{ students_by_class_json|json_script:"studentsByClassJson" }}
+{{ student_subjects_json|json_script:"studentSubjectsJson" }}
+
+<script>
+(function () {
+    // 1. Restore active tab from ?tab=
+    const params = new URLSearchParams(window.location.search);
+    const activeTab = params.get("tab");
+    if (activeTab && window.bootstrap && bootstrap.Tab) {
+        const tabBtn = document.querySelector(`#academicSetupTabs button[data-bs-target="#pane-${activeTab}"]`);
+        if (tabBtn) {
+            new bootstrap.Tab(tabBtn).show();
+        }
+    }
+
+    // 2. Parse curriculum JSON safely
+    let curriculumData = {};
+    try {
+        const curriculumDataEl = document.getElementById("curriculumDataJson");
+        if (curriculumDataEl && curriculumDataEl.textContent) {
+            const parsed = JSON.parse(curriculumDataEl.textContent);
+            const unwrapped = typeof parsed === "string" ? JSON.parse(parsed) : parsed;
+            if (unwrapped && typeof unwrapped === "object") {
+                curriculumData = unwrapped;
+            }
+        }
+    } catch (err) {
+        console.error("Failed to parse curriculumDataJson:", err);
+        curriculumData = {};
+    }
+
+    const classSelect = document.getElementById("curriculumClassSelect");
+    const scopeSelect = document.getElementById("curriculumScopeSelect");
+    const statusBadge = document.getElementById("classCurriculumStatusBadge");
+    const freshNotice = document.getElementById("freshClassNotice");
+    const selectedCountEl = document.getElementById("selectedSubjectCount");
+    const subjFilterInput = document.getElementById("curriculumSubjectFilter");
+    const editBtn = document.getElementById("toggleEditCurriculumBtn");
+    const checklistBox = document.getElementById("curriculumChecklistBox");
+    const previewClassName = document.getElementById("previewClassName");
+    const previewCompList = document.getElementById("previewCompulsoryList");
+    const previewElecList = document.getElementById("previewElectiveList");
+
+    function safeObject(val) {
+        return val && typeof val === "object" && !Array.isArray(val) ? val : {};
+    }
+
+    function updateCompulsoryLabel(cb) {
+        const lbl = cb ? cb.closest(".form-switch")?.querySelector(".curr-comp-label") : null;
+        if (lbl) {
+            lbl.textContent = cb.checked ? "Compulsory" : "Elective / Partial";
+        }
+    }
+
+    function refreshPreviewAndSort(shouldSort = true) {
+        const rows = Array.from(document.querySelectorAll(".curriculum-subject-row"));
+        let selectedCount = 0;
+        const compNames = [];
+        const elecNames = [];
+
+        if (shouldSort) {
+            rows.sort(function (a, b) {
+                const aChecked = a.querySelector(".curr-include-cb")?.checked ? 1 : 0;
+                const bChecked = b.querySelector(".curr-include-cb")?.checked ? 1 : 0;
+                if (aChecked !== bChecked) return bChecked - aChecked;
+                return (a.dataset.subjName || "").localeCompare(b.dataset.subjName || "");
+            });
+
+            if (checklistBox) {
+                rows.forEach(function (row) {
+                    checklistBox.appendChild(row);
+                });
+            }
+        }
+
+        rows.forEach(function (row) {
+            const incCb = row.querySelector(".curr-include-cb");
+            const compCb = row.querySelector(".curr-compulsory-cb");
+            const renameInp = row.querySelector(".curr-rename-input");
+            const displayName = (renameInp && renameInp.value.trim()) || row.dataset.subjName || "";
+
+            if (incCb && incCb.checked) {
+                selectedCount += 1;
+                row.classList.add("bg-light");
+                if (compCb && compCb.checked) {
+                    compNames.push(displayName);
+                } else {
+                    elecNames.push(displayName);
+                }
+            } else {
+                row.classList.remove("bg-light");
+            }
+        });
+
+        if (selectedCountEl) selectedCountEl.textContent = String(selectedCount);
+        if (previewClassName && classSelect) {
+            const opt = classSelect.options[classSelect.selectedIndex];
+            previewClassName.textContent = opt ? opt.text.trim() : "—";
+        }
+        if (previewCompList) {
+            previewCompList.innerHTML = compNames.length
+                ? compNames.map((n) => `<span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle">${n}</span>`).join("")
+                : `<span class="text-muted small">None selected</span>`;
+        }
+        if (previewElecList) {
+            previewElecList.innerHTML = elecNames.length
+                ? elecNames.map((n) => `<span class="badge bg-secondary bg-opacity-10 text-secondary border">${n}</span>`).join("")
+                : `<span class="text-muted small">None selected</span>`;
+        }
+    }
+
+    function loadClassCurriculum() {
+        if (!classSelect) return;
+        const cId = String(classSelect.value || "");
+        const scope = scopeSelect ? scopeSelect.value : "all";
+        const classBucket = safeObject(curriculumData[cId]);
+        const allMap = safeObject(classBucket.all);
+        const termOnlyMap = safeObject(classBucket.term_only);
+        const hasTermOnly = Object.keys(termOnlyMap).length > 0;
+        const activeMap = (scope === "term_only" && hasTermOnly) ? termOnlyMap : allMap;
+
+        document.querySelectorAll(".class-pill-btn").forEach(function (btn) {
+            const active = String(btn.dataset.classId) === cId;
+            btn.classList.toggle("btn-dark", active);
+            btn.classList.toggle("btn-outline-dark", !active);
+        });
+
+        const assignedIds = Object.keys(activeMap);
+        if (freshNotice) {
+            freshNotice.classList.toggle("d-none", assignedIds.length > 0);
+        }
+        if (statusBadge) {
+            statusBadge.textContent = assignedIds.length > 0
+                ? `${assignedIds.length} configured`
+                : "Fresh class (none set)";
+        }
+
+        document.querySelectorAll(".curr-include-cb").forEach(function (incCb) {
+            const sid = String(incCb.dataset.subjId);
+            const compCb = document.getElementById("currComp" + sid);
+            const info = activeMap[sid];
+            if (compCb) delete compCb.dataset.touched;
+
+            if (info && typeof info === "object") {
+                incCb.checked = true;
+                if (compCb) {
+                    compCb.checked = !!info.is_compulsory;
+                    updateCompulsoryLabel(compCb);
+                }
+            } else {
+                incCb.checked = false;
+                if (compCb) {
+                    compCb.checked = false;
+                    updateCompulsoryLabel(compCb);
+                }
+            }
+        });
+
+        refreshPreviewAndSort(true);
+    }
+
+    document.querySelectorAll(".class-pill-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+            if (classSelect) {
+                classSelect.value = this.dataset.classId;
+                loadClassCurriculum();
+            }
+        });
+    });
+
+    if (classSelect) classSelect.addEventListener("change", loadClassCurriculum);
+    if (scopeSelect) scopeSelect.addEventListener("change", loadClassCurriculum);
+
+    document.querySelectorAll(".curr-include-cb").forEach(function (cb) {
+        cb.addEventListener("change", function () {
+            const compCb = document.getElementById("currComp" + this.dataset.subjId);
+            if (this.checked && compCb && !compCb.dataset.touched) {
+                compCb.checked = true;
+                updateCompulsoryLabel(compCb);
+            } else if (!this.checked && compCb) {
+                compCb.checked = false;
+                delete compCb.dataset.touched;
+                updateCompulsoryLabel(compCb);
+            }
+            refreshPreviewAndSort(true);
+        });
+    });
+
+    document.querySelectorAll(".curr-compulsory-cb").forEach(function (cb) {
+        cb.addEventListener("change", function () {
+            this.dataset.touched = "1";
+            const incCb = document.getElementById("currSubj" + this.dataset.subjId);
+            if (this.checked && incCb) {
+                incCb.checked = true;
+            }
+            updateCompulsoryLabel(this);
+            refreshPreviewAndSort(false);
+        });
+    });
+
+    document.querySelectorAll(".curr-rename-input").forEach(function (inp) {
+        inp.addEventListener("input", function () {
+            refreshPreviewAndSort(false);
+        });
+    });
+
+    if (subjFilterInput) {
+        subjFilterInput.addEventListener("input", function () {
+            const q = this.value.trim().toLowerCase();
+            document.querySelectorAll(".curriculum-subject-row").forEach(function (row) {
+                const hay = row.dataset.search || "";
+                row.style.display = (!q || hay.includes(q)) ? "" : "none";
+            });
+        });
+    }
+
+    if (editBtn) {
+        let editing = false;
+        editBtn.addEventListener("click", function () {
+            editing = !editing;
+            document.querySelectorAll(".curr-label-view").forEach(function (el) {
+                el.classList.toggle("d-none", editing);
+            });
+            document.querySelectorAll(".curr-rename-input").forEach(function (inp) {
+                inp.classList.toggle("d-none", !editing);
+            });
+            this.textContent = editing ? "Done Renaming" : "Edit Names";
+        });
+    }
+
+    loadClassCurriculum();
+
+    // 3. Filter assignment tables + Active/Ended switch
+    const tableSearch = document.getElementById("assignmentTableSearch");
+    const endedToggle = document.getElementById("showEndedAssignmentsToggle");
+
+    function filterAssignmentRows() {
+        const q = (tableSearch ? tableSearch.value : "").trim().toLowerCase();
+        const showEnded = endedToggle ? endedToggle.checked : false;
+        document.querySelectorAll("tr.assignment-row").forEach(function (row) {
+            const isActive = row.dataset.active === "1";
+            const matchesStatus = isActive || showEnded;
+            const matchesText = !q || row.textContent.toLowerCase().includes(q);
+            row.style.display = (matchesStatus && matchesText) ? "" : "none";
+        });
+    }
+
+    if (tableSearch) tableSearch.addEventListener("input", filterAssignmentRows);
+    if (endedToggle) endedToggle.addEventListener("change", filterAssignmentRows);
+
+    // 4. Filter teacher selects inside modals
+    document.querySelectorAll(".modal-teacher-search").forEach(function (inp) {
+        inp.addEventListener("input", function () {
+            const sel = document.getElementById(this.dataset.target);
+            if (!sel) return;
+            const q = this.value.trim().toLowerCase();
+            Array.from(sel.options).forEach(function (opt) {
+                opt.hidden = !opt.text.toLowerCase().includes(q);
+            });
+            const firstVisible = Array.from(sel.options).find(function (o) { return !o.hidden; });
+            if (firstVisible && sel.selectedOptions[0] && sel.selectedOptions[0].hidden) {
+                sel.value = firstVisible.value;
+            }
+        });
+    });
+
+    // 5. Populate Relieve / Handover modal
+    document.querySelectorAll(".open-handover-modal").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+            document.getElementById("handoverActionInput").value = this.dataset.action || "";
+            document.getElementById("handoverAssignmentIdInput").value = this.dataset.assignmentId || "";
+            document.getElementById("handoverTargetTitle").textContent = this.dataset.title || "—";
+            document.getElementById("handoverCurrentTeacher").textContent = this.dataset.currentTeacher || "—";
+        });
+    });
+
+    // 6. Filter & manage Staff Roles dropdown & table
+    const roleSearchInput = document.getElementById("staffRoleSearchInput");
+    const roleFilterSelect = document.getElementById("staffRoleFilterSelect");
+    const roleSelect = document.getElementById("staffRoleSelect");
+    const newRoleSelect = document.getElementById("staffNewRoleSelect");
+    const staffPhoneInput = document.getElementById("staffPhoneInput");
+    const staffActiveSelect = document.getElementById("staffActiveSelect");
+
+    function syncStaffFormFromSelected() {
+        if (!roleSelect) return;
+        const opt = roleSelect.options[roleSelect.selectedIndex];
+        if (!opt) return;
+        if (newRoleSelect && opt.dataset.role) newRoleSelect.value = opt.dataset.role;
+        if (staffPhoneInput) staffPhoneInput.value = opt.dataset.phone || "";
+        if (staffActiveSelect) staffActiveSelect.value = opt.dataset.active || "1";
+    }
+
+    function applyStaffRoleFilters() {
+        const q = (roleSearchInput ? roleSearchInput.value : "").trim().toLowerCase();
+        const roleCode = roleFilterSelect ? roleFilterSelect.value : "";
+
+        if (roleSelect) {
+            Array.from(roleSelect.options).forEach(function (opt) {
+                const matchesRole = !roleCode || opt.dataset.role === roleCode;
+                const matchesQuery = !q || opt.text.toLowerCase().includes(q);
+                opt.hidden = !(matchesRole && matchesQuery);
+            });
+            if (roleSelect.selectedOptions[0] && roleSelect.selectedOptions[0].hidden) {
+                const firstVisible = Array.from(roleSelect.options).find(function (o) { return !o.hidden; });
+                if (firstVisible) roleSelect.value = firstVisible.value;
+            }
+            syncStaffFormFromSelected();
+        }
+
+        let visibleCount = 0;
+        document.querySelectorAll("#staffRolesTable tbody tr.staff-role-row").forEach(function (row) {
+            const matchesRole = !roleCode || row.dataset.role === roleCode;
+            const matchesQuery = !q || (row.dataset.search || "").includes(q);
+            const match = matchesRole && matchesQuery;
+            row.style.display = match ? "" : "none";
+            if (match) visibleCount++;
+        });
+        const emptyRow = document.getElementById("staffRolesEmptyRow");
+        if (emptyRow) emptyRow.style.display = visibleCount === 0 ? "" : "none";
+    }
+
+    if (roleSelect) roleSelect.addEventListener("change", syncStaffFormFromSelected);
+    if (roleSearchInput) roleSearchInput.addEventListener("input", applyStaffRoleFilters);
+    if (roleFilterSelect) roleFilterSelect.addEventListener("change", applyStaffRoleFilters);
+    syncStaffFormFromSelected();
+})();
+
+// 7. Manage Individual Student Subjects
+    let studentsByClass = {};
+    let studentSubjectsMap = {};
+    const initialStudentId = "{{ selected_student_id|default:'' }}";
+
+    try {
+        const sbcEl = document.getElementById("studentsByClassJson");
+        if (sbcEl && sbcEl.textContent) {
+            const parsed = JSON.parse(sbcEl.textContent);
+            studentsByClass = typeof parsed === "string" ? JSON.parse(parsed) : safeObject(parsed);
+        }
+    } catch (e) {
+        studentsByClass = {};
+    }
+
+    try {
+        const ssEl = document.getElementById("studentSubjectsJson");
+        if (ssEl && ssEl.textContent) {
+            const parsed = JSON.parse(ssEl.textContent);
+            studentSubjectsMap = typeof parsed === "string" ? JSON.parse(parsed) : safeObject(parsed);
+        }
+    } catch (e) {
+        studentSubjectsMap = {};
+    }
+
+    const stuClassSelect = document.getElementById("manageStudentClassSelect");
+    const stuSearchInput = document.getElementById("manageStudentSearch");
+    const stuSelect = document.getElementById("manageStudentSelect");
+    const stuStatusBadge = document.getElementById("studentSubjectStatusBadge");
+    const stuEmptyNotice = document.getElementById("manageStudentEmptyNotice");
+    const stuChecklistWrapper = document.getElementById("manageStudentChecklistWrapper");
+    const stuChecklistBox = document.getElementById("manageStudentChecklistBox");
+    const stuSubjCountEl = document.getElementById("manageStudentSubjCount");
+    const stuSubjFilterInput = document.getElementById("manageStudentSubjFilter");
+    const resetCompBtn = document.getElementById("applyClassCompulsoryBtn");
+
+    function getClassActiveCurriculum(cId) {
+        const classBucket = safeObject(curriculumData[String(cId || "")]);
+        const termOnlyMap = safeObject(classBucket.term_only);
+        const allMap = safeObject(classBucket.all);
+        return Object.keys(termOnlyMap).length > 0 ? termOnlyMap : allMap;
+    }
+
+    function refreshStudentSubjectPreview(shouldSort = true) {
+        const rows = Array.from(document.querySelectorAll(".manage-student-subj-row"));
+        let count = 0;
+
+        if (shouldSort && stuChecklistBox) {
+            rows.sort(function (a, b) {
+                const aChecked = a.querySelector(".manage-student-subj-cb")?.checked ? 1 : 0;
+                const bChecked = b.querySelector(".manage-student-subj-cb")?.checked ? 1 : 0;
+                if (aChecked !== bChecked) return bChecked - aChecked;
+                return (a.dataset.subjName || "").localeCompare(b.dataset.subjName || "");
+            });
+            rows.forEach(function (r) {
+                stuChecklistBox.appendChild(r);
+            });
+        }
+
+        rows.forEach(function (row) {
+            const cb = row.querySelector(".manage-student-subj-cb");
+            if (cb && cb.checked) {
+                count += 1;
+                row.classList.add("bg-light");
+            } else {
+                row.classList.remove("bg-light");
+            }
+        });
+
+        if (stuSubjCountEl) stuSubjCountEl.textContent = String(count);
+        if (stuStatusBadge) {
+            stuStatusBadge.textContent = stuSelect && stuSelect.value
+                ? `${count} subject(s) assigned`
+                : "Select a student";
+        }
+    }
+
+    function populateStudentDropdown(keepStudentId = "") {
+        if (!stuClassSelect || !stuSelect) return;
+        const cId = String(stuClassSelect.value || "");
+        const q = (stuSearchInput ? stuSearchInput.value : "").trim().toLowerCase();
+        const list = Array.isArray(studentsByClass[cId]) ? studentsByClass[cId] : [];
+        const prevVal = keepStudentId || stuSelect.value;
+
+        stuSelect.innerHTML = '<option value="">— Select Student —</option>';
+        list.forEach(function (st) {
+            const label = `${st.name} (${st.admission_number})`;
+            if (q && !label.toLowerCase().includes(q)) return;
+            const opt = document.createElement("option");
+            opt.value = String(st.id);
+            opt.textContent = label;
+            if (String(st.id) === String(prevVal)) {
+                opt.selected = true;
+            }
+            stuSelect.appendChild(opt);
+        });
+
+        loadSelectedStudentSubjects();
+    }
+
+    function loadSelectedStudentSubjects() {
+        if (!stuSelect || !stuClassSelect) return;
+        const stuId = String(stuSelect.value || "");
+        const cId = String(stuClassSelect.value || "");
+        const classCurr = getClassActiveCurriculum(cId);
+
+        // Update class role tags (Compulsory / Elective / School Subject)
+        document.querySelectorAll(".manage-student-role-tag").forEach(function (tag) {
+            const sid = String(tag.dataset.subjId);
+            const info = classCurr[sid];
+            if (info && typeof info === "object") {
+                if (info.is_compulsory) {
+                    tag.textContent = "Class Compulsory";
+                    tag.className = "badge bg-primary bg-opacity-10 text-primary border border-primary-subtle manage-student-role-tag";
+                } else {
+                    tag.textContent = "Class Elective";
+                    tag.className = "badge bg-secondary bg-opacity-10 text-secondary border manage-student-role-tag";
+                }
+            } else {
+                tag.textContent = "Other Subject";
+                tag.className = "badge bg-light text-muted border manage-student-role-tag";
+            }
+        });
+
+        if (!stuId) {
+            if (stuEmptyNotice) stuEmptyNotice.classList.remove("d-none");
+            if (stuChecklistWrapper) stuChecklistWrapper.classList.add("d-none");
+            if (resetCompBtn) resetCompBtn.disabled = true;
+            refreshStudentSubjectPreview(false);
+            return;
+        }
+
+        if (stuEmptyNotice) stuEmptyNotice.classList.add("d-none");
+        if (stuChecklistWrapper) stuChecklistWrapper.classList.remove("d-none");
+        if (resetCompBtn) resetCompBtn.disabled = false;
+
+        const savedIds = new Set(
+            (Array.isArray(studentSubjectsMap[stuId]) ? studentSubjectsMap[stuId] : []).map(String)
+        );
+
+        document.querySelectorAll(".manage-student-subj-cb").forEach(function (cb) {
+            cb.checked = savedIds.has(String(cb.value));
+        });
+
+        refreshStudentSubjectPreview(true);
+    }
+
+    if (stuClassSelect) {
+        stuClassSelect.addEventListener("change", function () {
+            if (stuSearchInput) stuSearchInput.value = "";
+            populateStudentDropdown("");
+        });
+    }
+
+    if (stuSearchInput) {
+        stuSearchInput.addEventListener("input", function () {
+            populateStudentDropdown("");
+        });
+    }
+
+    if (stuSelect) {
+        stuSelect.addEventListener("change", loadSelectedStudentSubjects);
+    }
+
+    document.querySelectorAll(".manage-student-subj-cb").forEach(function (cb) {
+        cb.addEventListener("change", function () {
+            refreshStudentSubjectPreview(false);
+        });
+    });
+
+    if (resetCompBtn) {
+        resetCompBtn.addEventListener("click", function () {
+            if (!stuClassSelect) return;
+            const classCurr = getClassActiveCurriculum(stuClassSelect.value);
+            document.querySelectorAll(".manage-student-subj-cb").forEach(function (cb) {
+                const info = classCurr[String(cb.value)];
+                cb.checked = !!(info && info.is_compulsory);
+            });
+            refreshStudentSubjectPreview(true);
+        });
+    }
+
+    if (stuSubjFilterInput) {
+        stuSubjFilterInput.addEventListener("input", function () {
+            const q = this.value.trim().toLowerCase();
+            document.querySelectorAll(".manage-student-subj-row").forEach(function (row) {
+                const hay = row.dataset.search || "";
+                row.style.display = (!q || hay.includes(q)) ? "" : "none";
+            });
+        });
+    }
+
+    populateStudentDropdown(initialStudentId);
+</script>
+{% endblock %}

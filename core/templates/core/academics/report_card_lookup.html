@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Report Cards — ResultDesk{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <h2 class="fw-bold mb-1">Student Report Cards</h2>
+    <p class="text-muted mb-0">Select a class arm and term to open Mid-Term or Terminal report cards.</p>
+</div>
+
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="GET" class="row g-3 align-items-end">
+            <div class="col-md-6">
+                <label class="form-label small fw-semibold">Term</label>
+                <select name="term" class="form-select" onchange="this.form.submit()">
+                    {% for t in ordered_terms %}
+                        <option value="{{ t.id }}" {% if selected_term and t.id == selected_term.id %}selected{% endif %}>
+                            {{ t }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label small fw-semibold">Class Arm</label>
+                <select name="class_level" class="form-select" onchange="this.form.submit()">
+                    {% for c in class_levels %}
+                        <option value="{{ c.id }}" {% if selected_class and c.id == selected_class.id %}selected{% endif %}>
+                            {{ c.name }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header bg-white">
+        {{ selected_class.name|default:"Class" }} — {{ selected_term|default:"Term" }}
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Admission No.</th>
+                        <th>Student Name</th>
+                        <th class="text-end">Report Cards</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for st in students %}
+                    <tr>
+                        <td class="tabular-nums">{{ forloop.counter }}</td>
+                        <td class="tabular-nums text-muted">{{ st.admission_number }}</td>
+                        <td class="fw-semibold">{{ st.first_name }} {{ st.last_name }}</td>
+                        <td class="text-end">
+                            {% if selected_term %}
+                            <a
+                                href="{% url 'student_report_card' st.id %}?term={{ selected_term.id }}&mode=midterm"
+                                class="btn btn-sm btn-outline-secondary me-1"
+                            >
+                                Mid-Term
+                            </a>
+                            <a
+                                href="{% url 'student_report_card' st.id %}?term={{ selected_term.id }}&mode=terminal"
+                                class="btn btn-sm btn-primary"
+                            >
+                                Terminal Report
+                            </a>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="4" class="text-center text-muted py-4">No active students found in this class.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

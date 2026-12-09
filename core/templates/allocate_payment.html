@@ -1,76 +1,217 @@
 {% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Allocate Payment — {{ payment.reference_number }}{% endblock %}
 
 {% block content %}
-<div class="row justify-content-center mt-4">
-    <div class="col-md-10">
-        
-        <!-- Payment Summary Card -->
-        <div class="card shadow-sm mb-4 border-primary">
-            <div class="card-header bg-primary text-white">
-                <h4 class="mb-0">Allocating Payment for {{ payment.guardian.name }}</h4>
-            </div>
-            <div class="card-body">
-                <div class="row">
-                    <div class="col-md-4">
-                        <strong>Total Amount Paid:</strong> <br>
-                        <span class="fs-4 text-success">₦{{ payment.amount }}</span>
-                    </div>
-                    <div class="col-md-4">
-                        <strong>Payment Method:</strong> <br>
-                        {{ payment.payment_method }}
-                    </div>
-                    <div class="col-md-4">
-                        <strong>Unallocated Balance:</strong> <br>
-                        <span class="fs-4 text-danger">₦{{ unallocated_balance }}</span>
+<div class="card border-0 mb-4" style="background: linear-gradient(125deg, #0f172a 0%, #1e3a8a 65%, #065f46 100%); color: #ffffff;">
+    <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <span class="badge rounded-pill bg-white text-dark fw-semibold mb-2 px-3 py-1">
+                Ref: {{ payment.reference_number }} &bull; {{ payment.get_payment_method_display }}
+            </span>
+            <h2 class="mb-1 fw-bold text-white">Allocate Payment to Student Fees</h2>
+            <p class="mb-0 small text-white text-opacity-75">
+                Payer: <strong>{{ payment.payer_name|default:payment.guardian.name|default:"—" }}</strong>
+                &bull; Total Paid: <strong>&#8358;{{ payment.amount|floatformat:2|intcomma }}</strong>
+            </p>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{% url 'payment_detail' payment.id %}" class="btn btn-outline-light">
+                &larr; Back to Payment
+            </a>
+        </div>
+    </div>
+</div>
+
+<form method="post" id="allocatePaymentForm">
+    {% csrf_token %}
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm h-100" style="border-left: 4px solid #065f46 !important;">
+                <div class="card-body">
+                    <div class="small text-muted fw-semibold text-uppercase">Available Unallocated</div>
+                    <div class="fs-4 fw-bold text-success mt-1">
+                        &#8358;<span id="maxUnallocated" data-max="{{ unallocated_balance }}">{{ unallocated_balance|floatformat:2|intcomma }}</span>
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- Allocation Table -->
-        <div class="card shadow-sm">
-            <div class="card-body">
-                <h5 class="mb-3">Students & Their Outstanding Fees</h5>
-                <form method="POST">
-                    {% csrf_token %}
-                    <table class="table table-bordered">
-                        <thead class="table-light">
-                            <tr>
-                                <th>Student</th>
-                                <th>Fee Category</th>
-                                <th>Term</th>
-                                <th>Total Fee</th>
-                                <th>Amount to Allocate (₦)</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for fee in student_fees %}
-                            <tr>
-                                <td>{{ fee.student.first_name }} {{ fee.student.last_name }}</td>
-                                <td>{{ fee.category.name }}</td>
-                                <td>{{ fee.term.name }}</td>
-                                <td>₦{{ fee.amount }}</td>
-                                <td>
-                                    <!-- We use the fee ID as the name of the input -->
-                                    <input type="number" name="fee_{{ fee.id }}" class="form-control" placeholder="0.00" step="0.01" min="0">
-                                </td>
-                            </tr>
-                            {% empty %}
-                            <tr>
-                                <td colspan="5" class="text-center">No fees have been assigned to this guardian's students yet. Go to the Admin panel to create a StudentFee.</td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                    
-                    {% if student_fees %}
-                        <button type="submit" class="btn btn-success w-100 mt-3">Save Allocations</button>
-                    {% endif %}
-                    <a href="{% url 'payment_list' %}" class="btn btn-outline-secondary w-100 mt-2">Back to Payments</a>
-                </form>
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm h-100" style="border-left: 4px solid #1e3a8a !important;">
+                <div class="card-body">
+                    <div class="small text-muted fw-semibold text-uppercase">Allocating Now</div>
+                    <div class="fs-4 fw-bold text-primary mt-1">
+                        &#8358;<span id="allocatingNowDisplay">0.00</span>
+                    </div>
+                </div>
             </div>
         </div>
 
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm h-100" style="border-left: 4px solid #d97706 !important;">
+                <div class="card-body">
+                    <div class="small text-muted fw-semibold text-uppercase">Left Over After Save</div>
+                    <div class="fs-4 fw-bold text-dark mt-1">
+                        &#8358;<span id="leftoverDisplay">{{ unallocated_balance|floatformat:2|intcomma }}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
-</div>
+
+    {% if associated_students %}
+    <div class="alert alert-info border-0 shadow-sm mb-4">
+        <strong>Suggested / Linked Student(s):</strong>
+        {% for st in associated_students %}
+            <span class="badge bg-white text-dark border ms-1">{{ st.first_name }} {{ st.last_name }} ({{ st.admission_number }})</span>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <h5 class="mb-0 fw-bold">Open Student Invoices</h5>
+            <input type="text" id="feeSearchInput" class="form-control form-control-sm w-auto" placeholder="Filter by student, adm no., or fee...">
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0" id="allocationTable">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Student</th>
+                            <th>Fee Category &amp; Term</th>
+                            <th>Invoice</th>
+                            <th class="text-end">Net Fee</th>
+                            <th class="text-end">Remaining Due</th>
+                            <th style="width: 220px;">Allocate Amount (&#8358;)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for fee in student_fees %}
+                            {% if fee.remaining_balance > 0 %}
+                            <tr class="alloc-row" data-search="{{ fee.student.first_name|lower }} {{ fee.student.last_name|lower }} {{ fee.student.admission_number|lower }} {{ fee.category.name|lower }} {{ fee.term|lower }}">
+                                <td class="fw-semibold">
+                                    {{ fee.student.first_name }} {{ fee.student.last_name }}
+                                    <div class="small text-muted fw-normal"><code>{{ fee.student.admission_number }}</code></div>
+                                </td>
+                                <td>
+                                    <div class="fw-medium">{{ fee.category.name }}</div>
+                                    <div class="small text-muted">{{ fee.term }}</div>
+                                </td>
+                                <td><code>{{ fee.invoice_number }}</code></td>
+                                <td class="text-end">&#8358;{{ fee.net_amount|floatformat:2|intcomma }}</td>
+                                <td class="text-end fw-semibold text-danger">&#8358;{{ fee.remaining_balance|floatformat:2|intcomma }}</td>
+                                <td>
+                                    <div class="input-group input-group-sm">
+                                        <input
+                                            type="number"
+                                            step="0.01"
+                                            min="0"
+                                            max="{{ fee.remaining_balance }}"
+                                            name="fee_{{ fee.id }}"
+                                            data-remaining="{{ fee.remaining_balance }}"
+                                            class="form-control alloc-input"
+                                            placeholder="0.00"
+                                        >
+                                        <button
+                                            type="button"
+                                            class="btn btn-outline-secondary fill-rem-btn"
+                                            title="Fill remaining balance"
+                                        >
+                                            Max
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endif %}
+                        {% empty %}
+                        <tr>
+                            <td colspan="6" class="text-center py-4 text-muted">No open student balances available to allocate.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="d-flex justify-content-end gap-2 mb-5">
+        <a href="{% url 'payment_detail' payment.id %}" class="btn btn-outline-secondary px-4">Cancel</a>
+        <button type="submit" class="btn btn-success fw-bold px-4 shadow-sm">Save Allocations</button>
+    </div>
+</form>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+    const maxEl = document.getElementById("maxUnallocated");
+    const maxAmt = parseFloat(maxEl ? maxEl.dataset.max : "0") || 0;
+    const nowEl = document.getElementById("allocatingNowDisplay");
+    const leftEl = document.getElementById("leftoverDisplay");
+    const inputs = Array.from(document.querySelectorAll(".alloc-input"));
+    const fillBtns = Array.from(document.querySelectorAll(".fill-rem-btn"));
+    const searchInput = document.getElementById("feeSearchInput");
+    const rows = Array.from(document.querySelectorAll(".alloc-row"));
+
+    function fmt(num) {
+        return Number(num || 0).toLocaleString("en-NG", {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+        });
+    }
+
+    function recalc() {
+        let sum = 0;
+        inputs.forEach((inp) => {
+            const v = parseFloat(inp.value);
+            if (!isNaN(v) && v > 0) {
+                sum += v;
+            }
+        });
+        const rem = maxAmt - sum;
+        if (nowEl) nowEl.textContent = fmt(sum);
+        if (leftEl) {
+            leftEl.textContent = fmt(rem);
+            leftEl.classList.toggle("text-danger", rem < -0.005);
+        }
+    }
+
+    inputs.forEach((inp) => inp.addEventListener("input", recalc));
+
+    fillBtns.forEach((btn, idx) => {
+        btn.addEventListener("click", function () {
+            const inp = inputs[idx];
+            if (!inp) return;
+            const feeRem = parseFloat(inp.dataset.remaining) || 0;
+            let otherSum = 0;
+            inputs.forEach((other, oIdx) => {
+                if (oIdx !== idx) {
+                    const v = parseFloat(other.value);
+                    if (!isNaN(v) && v > 0) otherSum += v;
+                }
+            });
+            const avail = Math.max(0, maxAmt - otherSum);
+            const target = Math.min(feeRem, avail);
+            inp.value = target > 0 ? target.toFixed(2) : "";
+            recalc();
+        });
+    });
+
+    if (searchInput) {
+        searchInput.addEventListener("input", function () {
+            const q = searchInput.value.trim().toLowerCase();
+            rows.forEach((row) => {
+                const hay = row.dataset.search || "";
+                row.style.display = !q || hay.includes(q) ? "" : "none";
+            });
+        });
+    }
+
+    recalc();
+})();
+</script>
 {% endblock %}

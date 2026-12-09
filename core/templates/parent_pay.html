@@ -1,0 +1,348 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Parent Fee Payment Portal{% endblock %}
+
+{% block content %}
+<div class="card border-0 mb-4" style="background: linear-gradient(125deg, #0f172a 0%, #1e3a8a 65%, #065f46 100%); color: #ffffff;">
+    <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <span class="badge rounded-pill bg-white bg-opacity-15 text-white mb-2 px-3 py-1">
+                Parent Self-Service Checkout
+            </span>
+            <h2 class="mb-1 fw-bold text-white">Pay School Fees Online</h2>
+            <p class="mb-0 small text-white text-opacity-75">
+                Look up your child's invoices, adjust optional fees, pay at least the 50% minimum deposit, and get instant receipting
+            </p>
+        </div>
+        {% if active_term %}
+        <div class="text-md-end">
+            <div class="small text-white text-opacity-75">Current Billing Term</div>
+            <div class="fw-bold">{{ active_term }}</div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Step 1: Student Lookup -->
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white py-3">
+        <h5 class="mb-0 fw-bold">1. Find Student Record</h5>
+    </div>
+    <div class="card-body p-4">
+        <form method="post" action="{% url 'parent_payment_portal' %}" class="row g-3 align-items-end">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="lookup">
+            <div class="col-md-5">
+                <label class="form-label small fw-semibold">Student Admission Number</label>
+                <input
+                    type="text"
+                    name="admission_number"
+                    value="{{ admission_number }}"
+                    class="form-control"
+                    placeholder="e.g. BCA/2025/001"
+                    required
+                >
+            </div>
+            <div class="col-md-5">
+                <label class="form-label small fw-semibold">Student Surname or Guardian Phone</label>
+                <input
+                    type="text"
+                    name="verify_value"
+                    value="{{ verify_value }}"
+                    class="form-control"
+                    placeholder="e.g. Adebayo or 080..."
+                    required
+                >
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-primary fw-semibold w-100">Find Invoice</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% if student and portal_data %}
+<!-- Step 2: Student Summary & Fee Selection -->
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h5 class="mb-0 fw-bold">
+                {{ student.first_name }} {{ student.middle_name }} {{ student.last_name }}
+                <span class="badge bg-light text-dark border ms-2">{{ student.admission_number }}</span>
+            </h5>
+            <small class="text-muted">Class: {{ student.class_level.name }} &bull; Guardian: {{ student.guardian.name|default:"—" }}</small>
+        </div>
+        <div class="text-end tabular-nums">
+            <div class="small text-muted">Total Open Balance</div>
+            {% if portal_data.total_open_balance > 0 %}
+                <div class="fs-5 fw-bold text-danger">₦{{ portal_data.total_open_balance|floatformat:2|intcomma }}</div>
+            {% else %}
+                <div class="fs-5 fw-bold text-success">₦0.00</div>
+                {% if has_term_invoices %}
+                    <span class="badge bg-success bg-opacity-15 text-success">All Assigned Fees Cleared</span>
+                {% else %}
+                    <span class="badge bg-secondary bg-opacity-15 text-secondary">No Open Invoices Billed</span>
+                {% endif %}
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="card-body p-4">
+        <form method="post" action="{% url 'parent_payment_portal' %}" id="parentCheckoutForm">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="checkout">
+            <input type="hidden" name="admission_number" value="{{ admission_number }}">
+            <input type="hidden" name="verify_value" value="{{ verify_value }}">
+
+            <h6 class="fw-bold mb-3">2. Review Assigned Fees (Uncheck Optional Fees You Are Not Paying Now)</h6>
+            <div class="table-responsive tabular-nums mb-4">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="width: 50px;">Pay</th>
+                            <th>Invoice</th>
+                            <th>Fee Item</th>
+                            <th>Type</th>
+                            <th class="text-end">Balance Due</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in portal_data.existing_items %}
+                        <tr>
+                            <td>
+                                <input
+                                    type="checkbox"
+                                    class="form-check-input parent-existing-cb"
+                                    name="selected_fee_ids"
+                                    value="{{ row.fee.id }}"
+                                    data-balance="{{ row.balance }}"
+                                    data-compulsory="{% if not row.is_optional %}1{% else %}0{% endif %}"
+                                    {% if not row.is_optional %}checked disabled{% else %}checked{% endif %}
+                                >
+                                {% if not row.is_optional %}
+                                    <input type="hidden" name="selected_fee_ids" value="{{ row.fee.id }}">
+                                {% endif %}
+                            </td>
+                            <td><code>{{ row.fee.invoice_number }}</code></td>
+                            <td class="fw-semibold">{{ row.fee.category.name }}</td>
+                            <td>
+                                {% if row.is_optional %}
+                                    <span class="badge bg-info bg-opacity-10 text-info">Optional</span>
+                                {% else %}
+                                    <span class="badge bg-primary bg-opacity-10 text-primary">Compulsory</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-end fw-bold">₦{{ row.balance|floatformat:2|intcomma }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="5" class="text-center py-4">
+                                {% if has_term_invoices %}
+                                    <div class="text-success fw-semibold">All assigned fees for this term have been paid in full (₦0.00 balance).</div>
+                                    <div class="small text-muted mt-1">If you still want to add an optional fee below, you can select it in Step 3.</div>
+                                {% else %}
+                                    <div class="text-muted fw-semibold">No open billed fees for this term yet.</div>
+                                    <div class="small text-muted mt-1">You can still select optional fees below if needed.</div>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% if portal_data.available_optional %}
+            <h6 class="fw-bold mb-3">3. Add Optional Fees (Syncs to School Ledger Upon Payment)</h6>
+            <div class="table-responsive tabular-nums mb-4">
+                <table class="table table-bordered align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="width: 50px;">Add</th>
+                            <th>Optional Fee Category</th>
+                            <th style="width: 240px;" class="text-end">Amount (₦)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for opt in portal_data.available_optional %}
+                        <tr>
+                            <td>
+                                <input
+                                    type="checkbox"
+                                    class="form-check-input parent-opt-cb"
+                                    name="add_opt_{{ opt.category.id }}"
+                                    id="addOpt{{ opt.category.id }}"
+                                    data-amt-input="optAmt{{ opt.category.id }}"
+                                >
+                            </td>
+                            <td class="fw-semibold">{{ opt.category.name }}</td>
+                            <td>
+                                <input
+                                    type="number"
+                                    step="0.01"
+                                    min="1"
+                                    id="optAmt{{ opt.category.id }}"
+                                    name="opt_amount_{{ opt.category.id }}"
+                                    value="{{ opt.suggested_amount|floatformat:2 }}"
+                                    class="form-control text-end parent-opt-amt"
+                                >
+                                <div class="small text-muted text-end mt-1" id="optAmtFormatted{{ opt.category.id }}">
+                                    ₦{{ opt.suggested_amount|floatformat:2|intcomma }}
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+
+            <!-- Checkout Amount & Minimum Deposit Guidance -->
+            <div class="row g-3 p-3 mb-4 rounded-3 bg-light border tabular-nums">
+                <div class="col-md-4">
+                    <div class="small text-muted">Selected Total</div>
+                    <div class="fs-5 fw-bold text-dark" id="selectedTotalDisplay">₦0.00</div>
+                </div>
+                <div class="col-md-4">
+                    <div class="small text-muted">Minimum Required Deposit (50%)</div>
+                    <div class="fs-5 fw-bold text-primary" id="minDepositDisplay">₦0.00</div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold text-muted">Amount to Pay Now (₦)</label>
+                    <input
+                        type="number"
+                        step="0.01"
+                        min="1"
+                        name="amount"
+                        id="checkoutAmountInput"
+                        class="form-control fw-bold"
+                        required
+                    >
+                    <div class="small fw-semibold text-success mt-1" id="checkoutAmountFormatted">₦0.00</div>
+                </div>
+            </div>
+
+            <div class="row g-3 mb-4">
+                <div class="col-md-6">
+                    <label class="form-label small fw-semibold">Payer Name</label>
+                    <input
+                        type="text"
+                        name="payer_name"
+                        value="{{ student.guardian.name|default:'' }}"
+                        class="form-control"
+                        placeholder="Parent / Guardian Full Name"
+                    >
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small fw-semibold">Receipt Email (For Paystack)</label>
+                    <input
+                        type="email"
+                        name="email"
+                        value="{{ student.guardian.email|default:'' }}"
+                        class="form-control"
+                        placeholder="parent@example.com"
+                        required
+                    >
+                </div>
+            </div>
+
+            <div class="d-flex justify-content-end">
+                <button type="submit" class="btn btn-success btn-lg fw-semibold px-5">
+                    Proceed to Paystack Checkout
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+    const existingCbs = Array.from(document.querySelectorAll(".parent-existing-cb"));
+    const optCbs = Array.from(document.querySelectorAll(".parent-opt-cb"));
+    const totalDisp = document.getElementById("selectedTotalDisplay");
+    const minDisp = document.getElementById("minDepositDisplay");
+    const amtInput = document.getElementById("checkoutAmountInput");
+    const amtFormatted = document.getElementById("checkoutAmountFormatted");
+
+    if (!totalDisp || !minDisp || !amtInput) return;
+
+    function fmt(n) {
+        return "₦" + n.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function updateFormattedAmount() {
+        if (!amtFormatted) return;
+        const val = parseFloat(amtInput.value || "0") || 0;
+        amtFormatted.textContent = fmt(val);
+    }
+
+    function recalc() {
+        let selectedTotal = 0;
+        let compulsoryTotal = 0;
+
+        existingCbs.forEach((cb) => {
+            if (cb.checked) {
+                const bal = parseFloat(cb.dataset.balance || "0") || 0;
+                selectedTotal += bal;
+                if (cb.dataset.compulsory === "1") {
+                    compulsoryTotal += bal;
+                }
+            }
+        });
+
+        optCbs.forEach((cb) => {
+            if (cb.checked) {
+                const inp = document.getElementById(cb.dataset.amtInput);
+                const val = inp ? (parseFloat(inp.value || "0") || 0) : 0;
+                selectedTotal += val;
+            }
+        });
+
+        const base = compulsoryTotal > 0 ? compulsoryTotal : selectedTotal;
+        const minDeposit = Math.min(Number((base * 0.5).toFixed(2)), selectedTotal);
+
+        totalDisp.textContent = fmt(selectedTotal);
+        minDisp.textContent = fmt(minDeposit);
+        if (!amtInput.dataset.userEdited) {
+            amtInput.value = selectedTotal > 0 ? selectedTotal.toFixed(2) : "";
+        }
+        updateFormattedAmount();
+    }
+
+    amtInput.addEventListener("input", function () {
+        amtInput.dataset.userEdited = "1";
+        updateFormattedAmount();
+    });
+
+    existingCbs.forEach((cb) => cb.addEventListener("change", function () {
+        delete amtInput.dataset.userEdited;
+        recalc();
+    }));
+
+    optCbs.forEach((cb) => {
+        cb.addEventListener("change", function () {
+            delete amtInput.dataset.userEdited;
+            recalc();
+        });
+        const inp = document.getElementById(cb.dataset.amtInput);
+        if (inp) {
+            const catId = cb.id.replace("addOpt", "");
+            const optFmt = document.getElementById("optAmtFormatted" + catId);
+            inp.addEventListener("input", function () {
+                if (optFmt) {
+                    const v = parseFloat(inp.value || "0") || 0;
+                    optFmt.textContent = fmt(v);
+                }
+                delete amtInput.dataset.userEdited;
+                recalc();
+            });
+        }
+    });
+
+    recalc();
+})();
+</script>
+{% endblock %}

@@ -1,29 +1,49 @@
 {% extends "base.html" %}
 
-{% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <div>
-        <h2>{{ school.name }}</h2>
-        <p class="text-muted mb-0">{{ school.school_type }} Level</p>
-    </div>
-    <a href="{% url 'school_list' %}" class="btn btn-outline-secondary">Back to Schools</a>
-</div>
+{% block title %}{{ school.name }} — School Overview{% endblock %}
 
-<div class="row mt-4">
-    {% for class in classes %}
-    <div class="col-md-3">
-        <div class="card shadow-sm mb-3">
-            <div class="card-body text-center">
-                <h5>{{ class.name }}</h5>
-                <!-- We will link this to the class detail page soon -->
-                <a href="{% url 'class_detail' class.id %}" class="btn btn-outline-primary btn-sm w-100 mt-2">View Students</a>
-            </div>
+{% block content %}
+<div class="card border-0 mb-4" style="background: linear-gradient(125deg, #0f172a 0%, #1e3a8a 65%, #065f46 100%); color: #ffffff;">
+    <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <span class="badge rounded-pill bg-white bg-opacity-15 text-white mb-2 px-3 py-1">School Profile</span>
+            <h2 class="mb-1 fw-bold text-white">{{ school.name }}</h2>
+            <p class="mb-0 small text-white text-opacity-75">{{ school.address|default:"No address configured" }}</p>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{% url 'school_settings' %}" class="btn btn-light text-dark fw-semibold">School Settings</a>
+            <a href="{% url 'dashboard' %}" class="btn btn-outline-light">Dashboard</a>
         </div>
     </div>
-    {% empty %}
-    <div class="col-12">
-        <div class="alert alert-info">No classes added to this school yet. Go to the Admin panel to add Class Levels.</div>
+</div>
+
+<div class="card border-0">
+    <div class="card-header bg-white fw-bold">Classes in {{ school.name }}</div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Class Name</th>
+                        <th class="text-end">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for cls in classes %}
+                    <tr>
+                        <td class="fw-semibold">{{ cls.name }}</td>
+                        <td class="text-end">
+                            <a href="{% url 'class_detail' cls.id %}" class="btn btn-sm btn-outline-primary">View Class</a>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="2" class="text-center text-muted py-4">No classes configured for this school yet.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
     </div>
-    {% endfor %}
 </div>
 {% endblock %}

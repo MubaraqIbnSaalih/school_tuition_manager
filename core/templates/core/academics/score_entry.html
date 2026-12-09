@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+{% block title %}Score Entry — ResultDesk{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h2 class="fw-bold mb-1">1st CA / 2nd CA / Exam Score Entry</h2>
+        <p class="text-muted mb-0">
+            Scheme Max — 1st CA: <strong>{{ scheme.max_ca1 }}</strong> |
+            2nd CA: <strong>{{ scheme.max_ca2 }}</strong> |
+            Exam: <strong>{{ scheme.max_exam }}</strong> (Total: <strong>{{ scheme.total_obtainable }}</strong>)
+        </p>
+    </div>
+    <a
+        href="{% url 'academic_preview' %}{% if selected_term and selected_class %}?term={{ selected_term.id }}&class_level={{ selected_class.id }}{% endif %}"
+        class="btn btn-outline-dark btn-sm"
+    >
+        Preview Class Completion
+    </a>
+</div>
+
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="GET" class="row g-3 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">Term</label>
+                <select name="term" class="form-select" onchange="this.form.submit()">
+                    {% for t in ordered_terms %}
+                        <option value="{{ t.id }}" {% if selected_term and t.id == selected_term.id %}selected{% endif %}>
+                            {{ t }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">Class Arm</label>
+                <select name="class_level" class="form-select" onchange="this.form.submit()">
+                    {% for c in accessible_classes %}
+                        <option value="{{ c.id }}" {% if selected_class and c.id == selected_class.id %}selected{% endif %}>
+                            {{ c.name }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">Subject</label>
+                <select name="subject" class="form-select" onchange="this.form.submit()">
+                    {% for s in all_subjects %}
+                        <option value="{{ s.id }}" {% if selected_subject and s.id == selected_subject.id %}selected{% endif %}>
+                            {{ s.name }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% if selected_class and selected_subject and selected_term %}
+<form method="POST">
+    {% csrf_token %}
+    <input type="hidden" name="term_id" value="{{ selected_term.id }}">
+    <input type="hidden" name="class_level_id" value="{{ selected_class.id }}">
+    <input type="hidden" name="subject_id" value="{{ selected_subject.id }}">
+
+    <div class="card">
+        <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <strong>{{ selected_subject.name }}</strong> — {{ selected_class.name }} ({{ selected_term }})
+            </div>
+            {% if can_edit %}
+                <button type="submit" class="btn btn-sm btn-success">Save Scores</button>
+            {% else %}
+                <span class="badge bg-secondary">Read Only (Not Assigned to This Subject/Class)</span>
+            {% endif %}
+        </div>
+
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Student</th>
+                            <th>1st CA (Max {{ scheme.max_ca1 }})</th>
+                            <th>2nd CA (Max {{ scheme.max_ca2 }})</th>
+                            <th>Exam (Max {{ scheme.max_exam }})</th>
+                            <th>Total</th>
+                            <th>Grade</th>
+                            <th>Teacher Remark</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in score_rows %}
+                        <tr>
+                            <td class="tabular-nums">{{ forloop.counter }}</td>
+                            <td>
+                                <div class="fw-semibold">{{ row.student.first_name }} {{ row.student.last_name }}</div>
+                                <small class="text-muted tabular-nums">{{ row.student.admission_number }}</small>
+                            </td>
+                            <td>
+                                <input
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    max="{{ scheme.max_ca1 }}"
+                                    name="ca1_{{ row.student.id }}"
+                                    value="{{ row.ca1 }}"
+                                    class="form-control form-control-sm tabular-nums"
+                                    {% if not can_edit %}readonly{% endif %}
+                                >
+                            </td>
+                            <td>
+                                <input
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    max="{{ scheme.max_ca2 }}"
+                                    name="ca2_{{ row.student.id }}"
+                                    value="{{ row.ca2 }}"
+                                    class="form-control form-control-sm tabular-nums"
+                                    {% if not can_edit %}readonly{% endif %}
+                                >
+                            </td>
+                            <td>
+                                <input
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    max="{{ scheme.max_exam }}"
+                                    name="exam_{{ row.student.id }}"
+                                    value="{{ row.exam }}"
+                                    class="form-control form-control-sm tabular-nums"
+                                    {% if not can_edit %}readonly{% endif %}
+                                >
+                            </td>
+                            <td class="tabular-nums fw-bold">
+                                {% if row.total is not None %}{{ row.total }}{% else %}—{% endif %}
+                            </td>
+                            <td class="tabular-nums">
+                                <span class="badge bg-light text-dark border">{{ row.grade }}</span>
+                            </td>
+                            <td>
+                                <input
+                                    type="text"
+                                    name="remark_{{ row.student.id }}"
+                                    value="{{ row.remark }}"
+                                    class="form-control form-control-sm"
+                                    placeholder="{{ row.auto_remark|default:'Remark...' }}"
+                                    {% if not can_edit %}readonly{% endif %}
+                                >
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="8" class="text-center text-muted py-4">
+                                No active students found for this class and term.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</form>
+{% else %}
+<div class="alert alert-info rounded-3">
+    Select a term, class arm, and subject to enter scores.
+</div>
+{% endif %}
+{% endblock %}

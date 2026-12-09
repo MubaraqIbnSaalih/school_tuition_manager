@@ -1,0 +1,195 @@
+{% extends "base.html" %}
+{% block title %}Subject Broadsheet{% endblock %}
+
+{% block content %}
+<style>
+    @page {
+        size: A4 landscape;
+        margin: 8mm;
+    }
+    @media print {
+        body {
+            background: #fff !important;
+            font-size: 11px !important;
+        }
+        nav, aside, header, footer, .sidebar, .navbar, .topbar, .d-print-none {
+            display: none !important;
+        }
+        .main-content, .content-wrapper, .container, .container-fluid {
+            margin: 0 !important;
+            padding: 0 !important;
+            width: 100% !important;
+            max-width: 100% !important;
+        }
+        .broadsheet-sheet {
+            border: 1.5px solid #1e293b !important;
+            box-shadow: none !important;
+        }
+        .table-responsive {
+            overflow: visible !important;
+        }
+        th, td {
+            padding: 4px 6px !important;
+        }
+    }
+    .print-school-logo {
+        height: 46px;
+        width: auto;
+        object-fit: contain;
+    }
+</style>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 d-print-none">
+    <div>
+        <h2 class="fw-bold mb-1">Subject Broadsheet</h2>
+        <p class="text-muted mb-0">Per-subject score sheet for subject teachers, class teachers, and academic leadership.</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'broadsheet_view' %}{% if selected_term and selected_class %}?term={{ selected_term.id }}&class_level={{ selected_class.id }}&mode={{ mode }}{% endif %}" class="btn btn-sm btn-outline-secondary">
+            Full Class Broadsheet
+        </a>
+        <button type="button" class="btn btn-sm btn-success" onclick="window.print()">
+            Print / Save PDF
+        </button>
+    </div>
+</div>
+
+<div class="card mb-4 d-print-none">
+    <div class="card-body">
+        <form method="GET" class="row g-3 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Term</label>
+                <select name="term" class="form-select" onchange="this.form.submit()">
+                    {% for t in ordered_terms %}
+                        <option value="{{ t.id }}" {% if selected_term and t.id == selected_term.id %}selected{% endif %}>{{ t }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Class / Arm</label>
+                <select name="class_level" class="form-select" onchange="this.form.submit()">
+                    {% for c in all_classes %}
+                        <option value="{{ c.id }}" {% if selected_class and c.id == selected_class.id %}selected{% endif %}>{{ c.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Subject</label>
+                <select name="subject" class="form-select" onchange="this.form.submit()">
+                    {% for s in all_subjects %}
+                        <option value="{{ s.id }}" {% if selected_subject and s.id == selected_subject.id %}selected{% endif %}>{{ s.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Report Type</label>
+                <select name="mode" class="form-select" onchange="this.form.submit()">
+                    <option value="terminal" {% if mode == "terminal" %}selected{% endif %}>Terminal</option>
+                    <option value="midterm" {% if mode == "midterm" %}selected{% endif %}>Mid-Term</option>
+                </select>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% if broadsheet %}
+<div class="card broadsheet-sheet">
+    <!-- Print-Only Official School Header -->
+    <div class="d-none d-print-block text-center border-bottom border-2 p-3">
+        <div class="d-flex justify-content-center align-items-center gap-3">
+            {% if school.logo %}
+                <img src="{{ school.logo.url }}" alt="{{ school.name }}" class="print-school-logo">
+            {% endif %}
+            <div>
+                <h4 class="fw-bold text-uppercase mb-0">{{ school.name|default:"SCHOOL SUBJECT BROADSHEET" }}</h4>
+                {% if school.address %}<div class="small text-muted">{{ school.address }}</div>{% endif %}
+            </div>
+        </div>
+        <div class="fw-bold text-uppercase mt-2 pt-1 border-top small">
+            {{ broadsheet.subject.name }} — {{ broadsheet.class_level.name }} ({{ broadsheet.term }} · {{ mode|upper }})
+            · Graded: {{ broadsheet.graded_count }} · Class Average: {{ broadsheet.class_average_pct }}%
+        </div>
+    </div>
+
+    <!-- Screen Card Header -->
+    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2 d-print-none">
+        <div>
+            <strong>{{ school.name }}</strong> — <strong>{{ broadsheet.subject.name }}</strong> ({{ broadsheet.class_level.name }})
+            <span class="badge bg-light text-dark border ms-2">{{ broadsheet.term }}</span>
+        </div>
+        <div class="small text-muted tabular-nums">
+            Graded: <strong>{{ broadsheet.graded_count }}</strong> · Class Avg: <strong>{{ broadsheet.class_average_pct }}%</strong>
+        </div>
+    </div>
+
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-bordered table-sm align-middle mb-0">
+                <thead class="table-light">
+                    <tr class="small text-muted">
+                        <th>#</th>
+                        <th>Adm No.</th>
+                        <th>Student</th>
+                        {% if mode == "midterm" %}
+                            <th class="text-center">CA ({{ broadsheet.obtainable|floatformat:0 }})</th>
+                        {% else %}
+                            <th class="text-center">1st CA ({{ broadsheet.scheme.max_ca1|floatformat:0 }})</th>
+                            <th class="text-center">2nd CA ({{ broadsheet.scheme.max_ca2|floatformat:0 }})</th>
+                            <th class="text-center">Exam ({{ broadsheet.scheme.max_exam|floatformat:0 }})</th>
+                        {% endif %}
+                        <th class="text-center">Total ({{ broadsheet.obtainable|floatformat:0 }})</th>
+                        <th class="text-center">%</th>
+                        <th class="text-center">Grade</th>
+                        <th class="text-center">GP</th>
+                        <th class="text-center">Pos</th>
+                        <th>Remark</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in broadsheet.rows %}
+                    <tr>
+                        <td class="tabular-nums text-muted">{{ forloop.counter }}</td>
+                        <td class="tabular-nums small">{{ r.student.admission_number }}</td>
+                        <td class="fw-semibold">{{ r.student.first_name }} {{ r.student.last_name }}</td>
+                        {% if r.not_offered %}
+                            {% if mode == "midterm" %}
+                                <td class="text-center text-muted">—</td>
+                            {% else %}
+                                <td class="text-center text-muted">—</td>
+                                <td class="text-center text-muted">—</td>
+                                <td class="text-center text-muted">—</td>
+                            {% endif %}
+                            <td class="text-center text-muted">—</td>
+                            <td class="text-center text-muted">—</td>
+                            <td class="text-center text-muted">—</td>
+                            <td class="text-center text-muted">—</td>
+                            <td class="text-center text-muted">—</td>
+                            <td class="small text-muted">—</td>
+                        {% else %}
+                            {% if mode == "midterm" %}
+                                <td class="text-center tabular-nums">{% if r.total is not None %}{{ r.total }}{% else %}—{% endif %}</td>
+                            {% else %}
+                                <td class="text-center tabular-nums">{% if r.ca1 is not None %}{{ r.ca1 }}{% else %}—{% endif %}</td>
+                                <td class="text-center tabular-nums">{% if r.ca2 is not None %}{{ r.ca2 }}{% else %}—{% endif %}</td>
+                                <td class="text-center tabular-nums">{% if r.exam is not None %}{{ r.exam }}{% else %}—{% endif %}</td>
+                            {% endif %}
+                            <td class="text-center tabular-nums fw-bold">{% if r.total is not None %}{{ r.total }}{% else %}—{% endif %}</td>
+                            <td class="text-center tabular-nums">{% if r.percentage is not None %}{{ r.percentage }}%{% else %}—{% endif %}</td>
+                            <td class="text-center fw-bold">{{ r.grade }}</td>
+                            <td class="text-center tabular-nums">{% if r.grade_point is not None %}{{ r.grade_point }}{% else %}—{% endif %}</td>
+                            <td class="text-center tabular-nums small">{{ r.position_label }}</td>
+                            <td class="small">{{ r.remark }}</td>
+                        {% endif %}
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="11" class="text-center text-muted py-4">No students found for this class and term.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

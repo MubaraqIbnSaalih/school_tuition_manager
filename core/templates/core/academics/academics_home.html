@@ -1,0 +1,217 @@
+{% extends "base.html" %}
+{% block title %}ResultDesk — Academic Hub{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h2 class="fw-bold mb-1">ResultDesk</h2>
+        <p class="text-muted mb-0">
+            Attendance registers, continuous assessment &amp; exams, 5.0 GPA reporting, and transcripts.
+        </p>
+    </div>
+
+    {% if ordered_terms %}
+    <form method="GET" class="d-flex align-items-center gap-2">
+        <label for="hubTerm" class="form-label mb-0 small fw-semibold text-muted">Term:</label>
+        <select id="hubTerm" name="term" class="form-select form-select-sm" onchange="this.form.submit()">
+            {% for t in ordered_terms %}
+                <option value="{{ t.id }}" {% if selected_term and t.id == selected_term.id %}selected{% endif %}>
+                    {{ t }}
+                </option>
+            {% endfor %}
+        </select>
+    </form>
+    {% endif %}
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="card card-hover h-100">
+            <div class="card-body">
+                <div class="text-muted small">Active Term</div>
+                <div class="fw-bold fs-6 mt-1">{{ selected_term|default:"Not Set" }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card card-hover h-100">
+            <div class="card-body">
+                <div class="text-muted small">Accessible Classes</div>
+                <div class="fw-bold fs-4 tabular-nums mt-1">{{ accessible_classes|length }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card card-hover h-100">
+            <div class="card-body">
+                <div class="text-muted small">Active Subjects</div>
+                <div class="fw-bold fs-4 tabular-nums mt-1">{{ subject_count }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card card-hover h-100">
+            <div class="card-body">
+                <div class="text-muted small">Your Role</div>
+                <div class="fw-bold fs-6 mt-1">{{ request.user.staff_profile.get_role_display|default:role }}</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-md-4">
+        <div class="card card-hover h-100">
+            <div class="card-body d-flex flex-column">
+                <h5 class="fw-bold">Attendance Register</h5>
+                <p class="text-muted small flex-grow-1">
+                    Record daily roll call using the 2-units-per-day register (2 units = full day present, 5 days = 10 units).
+                </p>
+                <a href="{% url 'attendance_register' %}{% if selected_term %}?term={{ selected_term.id }}{% endif %}" class="btn btn-primary btn-sm">
+                    Open Register
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card card-hover h-100">
+            <div class="card-body d-flex flex-column">
+                <h5 class="fw-bold">1st CA / 2nd CA / Exam Scores</h5>
+                <p class="text-muted small flex-grow-1">
+                    Enter continuous assessment and examination marks per subject and class arm with live totals.
+                </p>
+                <a href="{% url 'score_entry' %}{% if selected_term %}?term={{ selected_term.id }}{% endif %}" class="btn btn-success btn-sm">
+                    Enter Scores
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card card-hover h-100">
+            <div class="card-body d-flex flex-column">
+                <h5 class="fw-bold">Weekly Register &amp; Score Preview</h5>
+                <p class="text-muted small flex-grow-1">
+                    Inspect weekly Mon–Fri attendance unit totals and check subject score completion before publishing.
+                </p>
+                <a href="{% url 'academic_preview' %}{% if selected_term %}?term={{ selected_term.id }}{% endif %}" class="btn btn-outline-dark btn-sm">
+                    Preview Sheets
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if can_reports %}
+<div class="row g-4 mb-4">
+    <div class="col-md-4">
+        <div class="card card-hover h-100">
+            <div class="card-body d-flex flex-column">
+                <h5 class="fw-bold">Class Broadsheets</h5>
+                <p class="text-muted small flex-grow-1">
+                    View full class score matrices, percentages, 5.0 GPA/CGPA, and tie-aware class positions.
+                </p>
+                <a href="{% url 'broadsheet_view' %}{% if selected_term %}?term={{ selected_term.id }}{% endif %}" class="btn btn-outline-primary btn-sm">
+                    View Broadsheet
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card card-hover h-100">
+            <div class="card-body d-flex flex-column">
+                <h5 class="fw-bold">Report Cards &amp; Remarks</h5>
+                <p class="text-muted small flex-grow-1">
+                    Generate mid-term or terminal report cards with 5.0 GPA, strengths/weaknesses, and teacher/principal remarks.
+                </p>
+                <a href="{% url 'report_card_lookup' %}{% if selected_term %}?term={{ selected_term.id }}{% endif %}" class="btn btn-outline-success btn-sm">
+                    Open Report Cards
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card card-hover h-100">
+            <div class="card-body d-flex flex-column">
+                <h5 class="fw-bold">Cumulative Transcripts</h5>
+                <p class="text-muted small flex-grow-1">
+                    Review multi-session academic history, term-by-term GPA progression, and cumulative CGPA.
+                </p>
+                <a href="{% url 'transcript_lookup' %}" class="btn btn-outline-secondary btn-sm">
+                    Search Transcripts
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<div class="row g-4">
+    <div class="col-lg-6">
+        <div class="card">
+            <div class="card-header bg-white">Your Active Class Teacher Assignments</div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0">
+                        <thead>
+                            <tr>
+                                <th>Class Arm</th>
+                                <th>Term Scope</th>
+                                <th>Since</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in my_class_assignments %}
+                            <tr>
+                                <td class="fw-semibold">{{ item.class_level.name }}</td>
+                                <td>{{ item.term|default:"All Terms" }}</td>
+                                <td class="tabular-nums">{{ item.start_date }}</td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="3" class="text-muted text-center py-3">No active class teacher assignments.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card">
+            <div class="card-header bg-white">Your Active Subject Assignments</div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0">
+                        <thead>
+                            <tr>
+                                <th>Subject</th>
+                                <th>Class Arm</th>
+                                <th>Term Scope</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in my_subject_assignments %}
+                            <tr>
+                                <td class="fw-semibold">{{ item.subject.name }}</td>
+                                <td>{{ item.class_level.name }}</td>
+                                <td>{{ item.term|default:"All Terms" }}</td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="3" class="text-muted text-center py-3">No active subject assignments.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

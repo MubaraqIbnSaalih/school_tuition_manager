@@ -1,185 +1,222 @@
 {% extends "base.html" %}
 {% load humanize %}
 
+{% block title %}School Settings{% endblock %}
 
 {% block content %}
-<h2 class="mb-4">School Setup & Settings</h2>
-
-<ul class="nav nav-tabs mb-4" id="myTab" role="tablist">
-  <li class="nav-item" role="presentation">
-    <button class="nav-link active fw-bold" id="session-tab" data-bs-toggle="tab" data-bs-target="#session" type="button">Academic Sessions</button>
-  </li>
-  <li class="nav-item" role="presentation">
-    <button class="nav-link fw-bold" id="term-tab" data-bs-toggle="tab" data-bs-target="#term" type="button">Terms</button>
-  </li>
-  <li class="nav-item" role="presentation">
-    <button class="nav-link fw-bold" id="class-tab" data-bs-toggle="tab" data-bs-target="#class" type="button">Classes</button>
-  </li>
-    <li class="nav-item" role="presentation">
-    <button class="nav-link fw-bold" id="fee-structure-tab" data-bs-toggle="tab" data-bs-target="#fee-structure" type="button">Class Fees</button>
-  </li>
-</ul>
-
-<div class="tab-content" id="myTabContent">
-
-      <!-- FEE STRUCTURE TAB -->
-  <div class="tab-pane fade" id="fee-structure" role="tabpanel">
-    <div class="row">
-        <div class="col-md-4">
-            <div class="card shadow-sm">
-                <div class="card-header bg-dark text-white">Define Class Fee</div>
-                <div class="card-body">
-                    <form method="POST">
-                        {% csrf_token %}
-                        <div class="mb-2"><label>Class</label>{{ fee_form.class_level }}</div>
-                        <div class="mb-2"><label>Term</label>{{ fee_form.term }}</div>
-                        <div class="mb-2"><label>Category</label>{{ fee_form.category }}</div>
-                        <div class="mb-2"><label>Amount (₦)</label>{{ fee_form.amount }}</div>
-                        <button type="submit" name="add_fee_structure" class="btn btn-primary w-100 mt-2">Add Structure</button>
-                    </form>
-                </div>
-            </div>
+<div class="card border-0 mb-4" style="background: linear-gradient(125deg, #0f172a 0%, #1e3a8a 65%, #065f46 100%); color: #ffffff;">
+    <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <span class="badge rounded-pill bg-white bg-opacity-15 text-white mb-2 px-3 py-1">Configuration</span>
+            <h2 class="mb-1 fw-bold text-white">School Settings</h2>
+            <p class="mb-0 small text-white text-opacity-75">
+                Configure academic sessions, terms, class levels, fee structures &amp; receiving bank accounts
+            </p>
         </div>
-        <div class="col-md-8">
-            <div class="card shadow-sm">
-                <div class="card-body">
-                    <table class="table">
-                        <thead><tr><th>Class</th><th>Category</th><th>Term</th><th>Amount</th></tr></thead>
-                        <tbody>
-                            {% for fs in fee_structures %}
-                            <tr>
-                                <td>{{ fs.class_level.name }}</td>
-                                <td>{{ fs.category.name }}</td>
-                                <td>{{ fs.term.name }}</td>
-                                <td>₦{{ fs.amount|intcomma }}</td>
-                            </tr>
-                            {% empty %}<tr><td colspan="4">No fee structures defined.</td></tr>{% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
+        <a href="{% url 'dashboard' %}" class="btn btn-outline-light">Dashboard</a>
     </div>
-  </div>
-  
-  <!-- SESSIONS TAB -->
-  <div class="tab-pane fade show active" id="session" role="tabpanel">
-    <div class="row">
-        <div class="col-md-4">
-            <div class="card shadow-sm">
-                <div class="card-header bg-dark text-white">Add New Session</div>
-                <div class="card-body">
-                    <form method="POST">
-                        {% csrf_token %}
-                        <div class="mb-3">{{ session_form.name }}</div>
-                        <button type="submit" name="add_session" class="btn btn-primary w-100">Add Session</button>
-                    </form>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-8">
-            <div class="card shadow-sm">
-                <div class="card-body">
-                    <table class="table">
-                        <thead><tr><th>Session Name</th></tr></thead>
-                        <tbody>
-                            {% for session in sessions %}
-                            <tr><td>{{ session.name }}</td></tr>
-                            {% empty %}<tr><td>No sessions added.</td></tr>{% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-    </div>
-  </div>
-
-  <!-- TERMS TAB -->
-  <div class="tab-pane fade" id="term" role="tabpanel">
-    <div class="row">
-        <div class="col-md-4">
-            <div class="card shadow-sm">
-                <div class="card-header bg-dark text-white">Add New Term</div>
-                <div class="card-body">
-                    <form method="POST">
-                        {% csrf_token %}
-                        <div class="mb-3">
-                            <label>Session</label>
-                            {{ term_form.session }}
-                        </div>
-                        <div class="mb-3">
-                            <label>Term Name</label>
-                            {{ term_form.name }}
-                        </div>
-                        <button type="submit" name="add_term" class="btn btn-primary w-100">Add Term</button>
-                    </form>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-8">
-            <div class="card shadow-sm">
-                <div class="card-body">
-                    <table class="table">
-                        <thead><tr><th>Term</th><th>Session</th></tr></thead>
-                        <tbody>
-                            {% for term in terms %}
-                            <tr><td>{{ term.name }}</td><td>{{ term.session.name }}</td></tr>
-                            {% empty %}<tr><td colspan="2">No terms added.</td></tr>{% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-    </div>
-  </div>
-
-  <!-- CLASSES TAB -->
-  <div class="tab-pane fade" id="class" role="tabpanel">
-    <div class="row">
-        <div class="col-md-4">
-            <div class="card shadow-sm">
-                <div class="card-header bg-dark text-white">Add New Class</div>
-                <div class="card-body">
-                    <form method="POST">
-                        {% csrf_token %}
-                        <div class="mb-3">{{ class_form.name }}</div>
-                        <button type="submit" name="add_class" class="btn btn-primary w-100">Add Class</button>
-                    </form>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-8">
-            <div class="card shadow-sm">
-                <div class="card-body">
-                    <table class="table">
-                        <thead><tr><th>Class Name</th></tr></thead>
-                        <tbody>
-                            {% for class in classes %}
-                            <tr><td>{{ class.name }}</td></tr>
-                            {% empty %}<tr><td>No classes added.</td></tr>{% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-    </div>
-  </div>
-
 </div>
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-<script>
-    document.addEventListener('input', function (e) {
-        if (e.target.classList.contains('money-input')) {
-            let value = e.target.value.replace(/[^0-9.]/g, '');
-            let parts = value.split('.');
-            parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-            if (parts.length > 1) {
-                parts[1] = parts[1].slice(0, 2);
-                e.target.value = parts[0] + '.' + parts[1];
-            } else {
-                e.target.value = parts[0];
-            }
-        }
-    });
-</script>
+
+<div class="row g-4 mb-4">
+    <!-- Academic Sessions -->
+    <div class="col-lg-4">
+        <div class="card border-0 h-100">
+            <div class="card-header bg-white fw-bold">Academic Sessions</div>
+            <div class="card-body p-4">
+                <form method="POST" class="mb-3">
+                    {% csrf_token %}
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold text-muted">Session Name</label>
+                        {{ session_form.name }}
+                    </div>
+                    <button type="submit" name="add_session" class="btn btn-primary btn-sm fw-semibold w-100">
+                        + Add Session
+                    </button>
+                </form>
+                <ul class="list-group list-group-flush small">
+                    {% for s in sessions %}
+                        <li class="list-group-item px-0 fw-medium">{{ s.name }}</li>
+                    {% empty %}
+                        <li class="list-group-item px-0 text-muted">No sessions added yet.</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- Terms -->
+    <div class="col-lg-4">
+        <div class="card border-0 h-100">
+            <div class="card-header bg-white fw-bold">School Terms</div>
+            <div class="card-body p-4">
+                <form method="POST" class="mb-3">
+                    {% csrf_token %}
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold text-muted">Session</label>
+                        {{ term_form.session }}
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold text-muted">Term</label>
+                        {{ term_form.name }}
+                    </div>
+                    <button type="submit" name="add_term" class="btn btn-primary btn-sm fw-semibold w-100">
+                        + Add Term
+                    </button>
+                </form>
+                <ul class="list-group list-group-flush small">
+                    {% for t in terms %}
+                        <li class="list-group-item px-0 fw-medium">{{ t }}</li>
+                    {% empty %}
+                        <li class="list-group-item px-0 text-muted">No terms added yet.</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- Class Levels -->
+    <div class="col-lg-4">
+        <div class="card border-0 h-100">
+            <div class="card-header bg-white fw-bold">Class Levels</div>
+            <div class="card-body p-4">
+                <form method="POST" class="mb-3">
+                    {% csrf_token %}
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold text-muted">Class Name</label>
+                        {{ class_form.name }}
+                    </div>
+                    <button type="submit" name="add_class" class="btn btn-primary btn-sm fw-semibold w-100">
+                        + Add Class
+                    </button>
+                </form>
+                <ul class="list-group list-group-flush small">
+                    {% for c in classes %}
+                        <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
+                            <span class="fw-medium">{{ c.name }}</span>
+                            <a href="{% url 'class_detail' c.id %}" class="text-decoration-none small">Open &rarr;</a>
+                        </li>
+                    {% empty %}
+                        <li class="list-group-item px-0 text-muted">No classes added yet.</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Class Fee Structures -->
+<div class="card border-0 mb-4">
+    <div class="card-header bg-white fw-bold">Class Fee Structures</div>
+    <div class="card-body p-4">
+        <form method="POST" class="row g-3 align-items-end mb-4">
+            {% csrf_token %}
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold text-muted">Class Level</label>
+                {{ fee_form.class_level }}
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold text-muted">Term</label>
+                {{ fee_form.term }}
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold text-muted">Fee Category</label>
+                {{ fee_form.category }}
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold text-muted">Amount (₦)</label>
+                {{ fee_form.amount }}
+            </div>
+            <div class="col-md-1">
+                <button type="submit" name="add_fee_structure" class="btn btn-success fw-semibold w-100">Add</button>
+            </div>
+        </form>
+
+        <div class="table-responsive tabular-nums">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Class</th>
+                        <th>Term</th>
+                        <th>Fee Category</th>
+                        <th class="text-end">Standard Amount</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for fs in fee_structures %}
+                    <tr>
+                        <td class="fw-semibold">{{ fs.class_level.name }}</td>
+                        <td>{{ fs.term }}</td>
+                        <td>{{ fs.category.name }}</td>
+                        <td class="text-end fw-bold text-primary">₦{{ fs.amount|intcomma }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="4" class="text-center text-muted py-4">No class fee structures configured yet.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Receiving Bank Accounts -->
+<div class="card border-0">
+    <div class="card-header bg-white fw-bold">School Bank Accounts (Transfer Reconciliation)</div>
+    <div class="card-body p-4">
+        <form method="POST" class="row g-3 align-items-end mb-4">
+            {% csrf_token %}
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold text-muted">Bank Name</label>
+                {{ bank_form.bank_name }}
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold text-muted">Account Name</label>
+                {{ bank_form.account_name }}
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold text-muted">Account Number</label>
+                {{ bank_form.account_number }}
+            </div>
+            <div class="col-md-2">
+                <button type="submit" name="add_bank_account" class="btn btn-primary fw-semibold w-100">+ Add Bank</button>
+            </div>
+        </form>
+
+        <div class="table-responsive tabular-nums">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Bank</th>
+                        <th>Account Name</th>
+                        <th>Account Number</th>
+                        <th class="text-center">Status</th>
+                        <th class="text-end">Active Inflow</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for b in bank_accounts %}
+                    <tr>
+                        <td class="fw-semibold">{{ b.bank_name }}</td>
+                        <td>{{ b.account_name }}</td>
+                        <td><code>{{ b.account_number }}</code></td>
+                        <td class="text-center">
+                            {% if b.is_active %}
+                                <span class="badge rounded-pill bg-success bg-opacity-10 text-success px-3 py-1">Active</span>
+                            {% else %}
+                                <span class="badge rounded-pill bg-secondary bg-opacity-10 text-secondary px-3 py-1">Inactive</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end text-success fw-bold">₦{{ b.total_inflow|intcomma }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="5" class="text-center text-muted py-4">No school bank accounts added yet.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
 {% endblock %}

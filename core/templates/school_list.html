@@ -1,25 +1,42 @@
 {% extends "base.html" %}
 
+{% block title %}Schools{% endblock %}
+
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2>Schools</h2>
-    <a href="{% url 'add_school' %}" class="btn btn-primary">+ Add New School</a>
+<div class="card border-0 mb-4" style="background: linear-gradient(125deg, #0f172a 0%, #1d4ed8 65%, #047857 100%); color: #ffffff;">
+    <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <span class="badge rounded-pill bg-white bg-opacity-15 text-white mb-2 px-3 py-1">Institution</span>
+            <h2 class="mb-1 fw-bold text-white">Registered Schools</h2>
+            <p class="mb-0 small text-white text-opacity-75">Manage school profiles and active class structures</p>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{% url 'add_school' %}" class="btn btn-success fw-semibold shadow-sm">+ Add School</a>
+            <a href="{% url 'dashboard' %}" class="btn btn-outline-light">Dashboard</a>
+        </div>
+    </div>
 </div>
 
-<div class="row">
+<div class="row g-3">
     {% for school in schools %}
-    <div class="col-md-4">
-        <div class="card shadow-sm mb-4 border-0">
-            <div class="card-body text-center bg-dark text-white rounded">
-                <h4>{{ school.name }}</h4>
-                <p class="text-light mb-4">{{ school.school_type }}</p>
-                <a href="{% url 'school_detail' school.id %}" class="btn btn-light w-100 fw-bold text-dark">View Classes</a>
+    <div class="col-md-6">
+        <div class="card card-hover h-100">
+            <div class="card-body p-4 d-flex flex-column justify-content-between">
+                <div>
+                    <h5 class="fw-bold mb-1">{{ school.name }}</h5>
+                    <p class="text-muted small mb-3">{{ school.address|default:"No address provided" }}</p>
+                </div>
+                <div>
+                    <a href="{% url 'school_detail' school.id %}" class="btn btn-sm btn-outline-primary">View Details</a>
+                </div>
             </div>
         </div>
     </div>
     {% empty %}
     <div class="col-12">
-        <div class="alert alert-warning">No schools found in the database. Click "+ Add New School" to create one.</div>
+        <div class="card border-0">
+            <div class="card-body text-center text-muted py-5">No schools registered yet.</div>
+        </div>
     </div>
     {% endfor %}
 </div>

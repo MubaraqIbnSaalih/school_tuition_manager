@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Cumulative Transcript — {{ student.first_name }} {{ student.last_name }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 d-print-none">
+    <div>
+        <a href="{% url 'transcript_lookup' %}" class="btn btn-sm btn-outline-secondary mb-2">&larr; Back to Search</a>
+        <h2 class="fw-bold mb-0">Cumulative Academic Transcript</h2>
+    </div>
+    <button type="button" class="btn btn-success btn-sm" onclick="window.print()">Print Transcript</button>
+</div>
+
+<div class="card mb-4">
+    <div class="card-body">
+        <div class="border-bottom pb-3 mb-3 d-flex flex-wrap justify-content-between align-items-start gap-3">
+            <div>
+                <h4 class="fw-bold mb-1">{{ transcript.school.name|default:"Academic Transcript" }}</h4>
+                <div class="text-muted small">{{ transcript.school.address|default:"" }}</div>
+            </div>
+            <div class="text-end">
+                <div class="fw-bold fs-5">{{ student.first_name }} {{ student.last_name }}</div>
+                <div class="small text-muted tabular-nums">Admission No: {{ student.admission_number }}</div>
+                <div class="mt-1">
+                    <span class="badge bg-primary fs-6 tabular-nums">Cumulative CGPA: {{ transcript.final_cgpa }} / 5.00</span>
+                </div>
+            </div>
+        </div>
+
+        {% for block in transcript.term_blocks %}
+        <div class="mb-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center bg-light p-2 px-3 rounded border mb-2">
+                <div>
+                    <strong>{{ block.term }}</strong> — Class: {{ block.class_name }}
+                </div>
+                <div class="small tabular-nums">
+                    Avg: <strong>{{ block.overall_percentage }}%</strong> |
+                    Term GPA: <strong>{{ block.term_gpa }}</strong> |
+                    CGPA to Date: <strong class="text-primary">{{ block.cumulative_gpa_to_date }}</strong> |
+                    Attendance: <strong>{{ block.attendance.units_obtained }}/{{ block.attendance.units_obtainable }}</strong> ({{ block.attendance.percentage }}%)
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered mb-0">
+                    <thead>
+                        <tr>
+                            <th>Subject</th>
+                            <th class="text-center">1st CA</th>
+                            <th class="text-center">2nd CA</th>
+                            <th class="text-center">Exam</th>
+                            <th class="text-center">Total</th>
+                            <th class="text-center">%</th>
+                            <th class="text-center">Grade</th>
+                            <th class="text-center">GP</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in block.score_rows %}
+                        <tr>
+                            <td>{{ row.subject.name }}</td>
+                            <td class="text-center tabular-nums">{{ row.ca1|default:"—" }}</td>
+                            <td class="text-center tabular-nums">{{ row.ca2|default:"—" }}</td>
+                            <td class="text-center tabular-nums">{{ row.exam|default:"—" }}</td>
+                            <td class="text-center tabular-nums fw-bold">{{ row.obtained }}</td>
+                            <td class="text-center tabular-nums">{{ row.percentage }}%</td>
+                            <td class="text-center fw-bold">{{ row.grade }}</td>
+                            <td class="text-center tabular-nums">{{ row.grade_point }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="8" class="text-center text-muted py-2">No scores recorded in this term.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% empty %}
+        <div class="text-center text-muted py-4">No historical academic terms found for this student yet.</div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

@@ -1,23 +1,50 @@
 {% extends "base.html" %}
+
+{% block title %}Register Student — Select Class{% endblock %}
+
 {% block content %}
-<div class="row justify-content-center mt-5">
-    <div class="col-md-8 text-center">
-        <h2 class="mb-4">Register a Student</h2>
-        <p class="text-muted mb-5">Select a class below to begin registering a student.</p>
-        <div class="row">
-            {% for class in classes %}
-            <div class="col-md-4 mb-4">
-                <a href="{% url 'register_student_in_class' class.id %}" class="text-decoration-none">
-                    <div class="card shadow-sm border-success h-100">
-                        <div class="card-body py-5">
-                            <h3 class="text-success">{{ class.name }}</h3>
-                            <p class="text-muted mb-0">Click to register</p>
-                        </div>
-                    </div>
-                </a>
-            </div>
-            {% endfor %}
+<div class="card border-0 mb-4" style="background: linear-gradient(125deg, #0f172a 0%, #1d4ed8 65%, #047857 100%); color: #ffffff;">
+    <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <span class="badge rounded-pill bg-white bg-opacity-15 text-white mb-2 px-3 py-1">Admissions</span>
+            <h2 class="mb-1 fw-bold text-white">Register a Student</h2>
+            <p class="mb-0 small text-white text-opacity-75">
+                Pick a class below or register directly into a general class selection
+            </p>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{% url 'register_student' %}" class="btn btn-success fw-semibold shadow-sm">
+                General Registration Form
+            </a>
+            <a href="{% url 'dashboard' %}" class="btn btn-outline-light">Dashboard</a>
         </div>
     </div>
+</div>
+
+<div class="row g-3">
+    {% for cls in classes %}
+    <div class="col-sm-6 col-md-4 col-lg-3">
+        <div class="card card-hover h-100">
+            <div class="card-body p-4 d-flex flex-column justify-content-between">
+                <div>
+                    <div class="badge bg-success bg-opacity-10 text-success mb-2">Class</div>
+                    <h5 class="fw-bold mb-1">{{ cls.name }}</h5>
+                    <p class="text-muted small mb-4">Enroll a new student into {{ cls.name }}</p>
+                </div>
+                <a href="{% url 'register_student_in_class' cls.id %}" class="btn btn-outline-primary btn-sm fw-semibold w-100">
+                    Enroll in {{ cls.name }}
+                </a>
+            </div>
+        </div>
+    </div>
+    {% empty %}
+    <div class="col-12">
+        <div class="card border-0">
+            <div class="card-body text-center text-muted py-5">
+                No classes configured yet. Head to <a href="{% url 'school_settings' %}">School Settings</a> to add classes.
+            </div>
+        </div>
+    </div>
+    {% endfor %}
 </div>
 {% endblock %}

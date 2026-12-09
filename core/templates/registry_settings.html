@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Classes, Sessions &amp; Terms — RegistryDesk{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <h3 class="fw-bold mb-1">Classes, Sessions &amp; Terms</h3>
+    <p class="text-muted small mb-0">Configure academic sessions, terms, and class arms for {{ school.name }}.</p>
+</div>
+
+<div class="row g-4">
+    <!-- Academic Sessions -->
+    <div class="col-lg-4">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white">Academic Sessions</div>
+            <div class="card-body">
+                <form method="post" class="mb-3">
+                    {% csrf_token %}
+                    <div class="mb-2">{{ session_form.name }}</div>
+                    <button type="submit" name="add_session" class="btn btn-dark btn-sm w-100">Add Session</button>
+                </form>
+                <ul class="list-group list-group-flush">
+                    {% for s in sessions %}
+                        <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
+                            <span class="fw-medium">{{ s.name }}</span>
+                        </li>
+                    {% empty %}
+                        <li class="list-group-item px-0 text-muted small">No sessions added yet.</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- Terms -->
+    <div class="col-lg-4">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white">Terms</div>
+            <div class="card-body">
+                <form method="post" class="mb-3">
+                    {% csrf_token %}
+                    <div class="mb-2">{{ term_form.session }}</div>
+                    <div class="mb-2">{{ term_form.name }}</div>
+                    <button type="submit" name="add_term" class="btn btn-dark btn-sm w-100">Add Term</button>
+                </form>
+                <ul class="list-group list-group-flush">
+                    {% for t in terms %}
+                        <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
+                            <span>{{ t.name }} — <small class="text-muted">{{ t.session.name }}</small></span>
+                            {% if t.is_current %}
+                                <span class="badge bg-success">Current</span>
+                            {% endif %}
+                        </li>
+                    {% empty %}
+                        <li class="list-group-item px-0 text-muted small">No terms added yet.</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- Classes & Arms -->
+    <div class="col-lg-4">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white">Classes &amp; Arms</div>
+            <div class="card-body">
+                <form method="post" class="mb-3">
+                    {% csrf_token %}
+                    <div class="mb-2">{{ class_form.name }}</div>
+                    <button type="submit" name="add_class" class="btn btn-dark btn-sm w-100">Add Class / Arm</button>
+                </form>
+                <ul class="list-group list-group-flush">
+                    {% for c in classes %}
+                        <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
+                            <span class="fw-medium">{{ c.name }}</span>
+                            <a href="{% url 'class_detail' c.id %}" class="btn btn-sm btn-outline-secondary">Open</a>
+                        </li>
+                    {% empty %}
+                        <li class="list-group-item px-0 text-muted small">No classes added yet.</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

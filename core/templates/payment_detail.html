@@ -1,57 +1,200 @@
 {% extends "base.html" %}
 {% load humanize %}
 
+{% block title %}Payment {{ payment.reference_number }}{% endblock %}
+
 {% block content %}
-<div class="row justify-content-center mt-4">
-    <div class="col-md-8">
-        <div class="card shadow-sm mb-4">
-            <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
-                <h4 class="mb-0">Payment Details ({{ payment.reference_number }})</h4>
-                <a href="{% url 'payment_list' %}" class="btn btn-sm btn-light">Back to Log</a>
+<div class="card border-0 mb-4" style="background: linear-gradient(125deg, #0f172a 0%, #1e3a8a 65%, #065f46 100%); color: #ffffff;">
+    <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                <span class="badge rounded-pill bg-white text-dark fw-semibold px-3 py-1">
+                    Ref: {{ payment.reference_number }}
+                </span>
+                {% if payment.status == "VOID" %}
+                    <span class="badge rounded-pill bg-danger text-white px-3 py-1">VOIDED</span>
+                {% else %}
+                    <span class="badge rounded-pill bg-success text-white px-3 py-1">ACTIVE</span>
+                {% endif %}
             </div>
+            <h2 class="mb-1 fw-bold text-white">&#8358;{{ payment.amount|floatformat:2|intcomma }}</h2>
+            <p class="mb-0 small text-white text-opacity-75">
+                Payer: <strong>{{ payment.payer_name|default:payment.guardian.name|default:"—" }}</strong>
+                &bull; Method: <strong>{{ payment.get_payment_method_display }}</strong>
+                &bull; {{ payment.payment_datetime|date:"M d, Y H:i" }}
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'print_receipt' payment.id %}" target="_blank" class="btn btn-light text-dark fw-semibold">
+                Print Receipt
+            </a>
+            {% if payment.status != "VOID" and unallocated_amount > 0 %}
+                <a href="{% url 'allocate_payment' payment.id %}" class="btn btn-warning text-dark fw-semibold">
+                    Allocate Remaining (&#8358;{{ unallocated_amount|floatformat:2|intcomma }})
+                </a>
+            {% endif %}
+            <a href="{% url 'payment_list' %}" class="btn btn-outline-light">
+                &larr; Payment Log
+            </a>
+        </div>
+    </div>
+</div>
+
+{% if payment.status == "VOID" %}
+<div class="alert alert-danger border-0 shadow-sm mb-4">
+    <h6 class="fw-bold mb-1">This Payment Has Been Voided</h6>
+    <p class="mb-0 small">
+        <strong>Reason:</strong> {{ payment.void_reason|default:"No reason recorded." }}
+        {% if payment.voided_by %}
+            &bull; <strong>Voided by:</strong> {{ payment.voided_by.get_full_name|default:payment.voided_by.username }}
+        {% endif %}
+    </p>
+</div>
+{% endif %}
+
+<div class="row g-4 mb-4">
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm h-100" style="border-left: 4px solid #1e3a8a !important;">
             <div class="card-body">
-                <div class="row mb-4">
-                    <div class="col-md-6">
-                        <p><strong>Payer:</strong> {{ payment.guardian.name }}</p>
-                        <p><strong>Phone:</strong> {{ payment.guardian.phone_number }}</p>
-                    </div>
-                    <div class="col-md-6 text-end">
-                        <p><strong>Date:</strong> {{ payment.payment_datetime|date:"M d, Y - H:i A" }}</p>
-                        <p><strong>Method:</strong> {{ payment.payment_method }}</p>
-                        <h4 class="text-success">₦{{ payment.amount|intcomma }}</h4>
-                    </div>
+                <div class="small text-muted fw-semibold text-uppercase">Payment Amount</div>
+                <div class="fs-4 fw-bold text-dark mt-1">&#8358;{{ payment.amount|floatformat:2|intcomma }}</div>
+                <div class="small text-muted mt-2">
+                    {% if payment.bank_account %}
+                        Bank: <strong>{{ payment.bank_account.bank_name }}</strong> ({{ payment.bank_account.account_number }})
+                    {% elif payment.payment_method == "Paystack" %}
+                        Gateway: <strong>Paystack</strong>
+                    {% else %}
+                        Direct / Non-Bank Settlement
+                    {% endif %}
                 </div>
+            </div>
+        </div>
+    </div>
 
-                <h5 class="border-bottom pb-2">Allocation Breakdown</h5>
-                <table class="table table-sm">
-                    <thead>
-                        <tr><th>Student</th><th>Fee Category</th><th>Term</th><th>Amount</th></tr>
-                    </thead>
-                    <tbody>
-                        {% for alloc in allocations %}
-                        <tr>
-                            <td>{{ alloc.student_fee.student.first_name }} {{ alloc.student_fee.student.last_name }}</td>
-                            <td>{{ alloc.student_fee.category.name }}</td>
-                            <td>{{ alloc.student_fee.term.name }}</td>
-                            <td>₦{{ alloc.amount_allocated|intcomma }}</td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm h-100" style="border-left: 4px solid #065f46 !important;">
+            <div class="card-body">
+                <div class="small text-muted fw-semibold text-uppercase">Allocated to Fees</div>
+                <div class="fs-4 fw-bold text-success mt-1">&#8358;{{ allocated_total|floatformat:2|intcomma }}</div>
+                <div class="small text-muted mt-2">
+                    Recorded by:
+                    <strong>
+                        {% if payment.recorded_by %}
+                            {{ payment.recorded_by.get_full_name|default:payment.recorded_by.username }}
+                        {% elif payment.payment_method == "Paystack" %}
+                            Paystack Gateway
+                        {% else %}
+                            System
+                        {% endif %}
+                    </strong>
+                </div>
+            </div>
+        </div>
+    </div>
 
-                <!-- The Correction Section -->
-                <div class="mt-5 p-3 bg-light border border-danger rounded">
-                    <h6 class="text-danger fw-bold">Danger Zone</h6>
-                    <p class="text-muted small mb-3">If this payment was recorded by mistake, deleting it will reverse the allocations and restore the students' outstanding balances.</p>
-                    <form method="POST" action="{% url 'delete_payment' payment.id %}">
-                        {% csrf_token %}
-                        <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Are you absolutely sure you want to delete this payment? This action cannot be undone.');">
-                            Delete Payment & Reverse Balances
-                        </button>
-                    </form>
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm h-100" style="border-left: 4px solid #d97706 !important;">
+            <div class="card-body">
+                <div class="small text-muted fw-semibold text-uppercase">Unallocated Balance</div>
+                <div class="fs-4 fw-bold {% if unallocated_amount > 0 and payment.status != 'VOID' %}text-warning{% else %}text-dark{% endif %} mt-1">
+                    &#8358;{{ unallocated_amount|floatformat:2|intcomma }}
+                </div>
+                <div class="small text-muted mt-2">
+                    {% if payment.notes %}Notes: {{ payment.notes }}{% else %}No extra notes{% endif %}
                 </div>
             </div>
         </div>
     </div>
 </div>
+
+<!-- Fee Allocations Breakdown -->
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+        <h5 class="mb-0 fw-bold">Fee Allocations ({{ allocations|length }})</h5>
+        {% if payment.status != "VOID" and unallocated_amount > 0 %}
+            <a href="{% url 'allocate_payment' payment.id %}" class="btn btn-sm btn-primary fw-semibold">
+                + Allocate Funds
+            </a>
+        {% endif %}
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Student</th>
+                        <th>Adm. No.</th>
+                        <th>Fee Category</th>
+                        <th>Term</th>
+                        <th>Invoice</th>
+                        <th class="text-end">Amount Allocated</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for alloc in allocations %}
+                    <tr>
+                        <td class="fw-semibold">
+                            <a href="{% url 'student_detail' alloc.student_fee.student.id %}" class="text-decoration-none text-dark">
+                                {{ alloc.student_fee.student.first_name }} {{ alloc.student_fee.student.last_name }}
+                            </a>
+                        </td>
+                        <td><code>{{ alloc.student_fee.student.admission_number }}</code></td>
+                        <td>{{ alloc.student_fee.category.name }}</td>
+                        <td>{{ alloc.student_fee.term }}</td>
+                        <td><code>{{ alloc.student_fee.invoice_number }}</code></td>
+                        <td class="text-end fw-semibold text-success">
+                            &#8358;{{ alloc.amount_allocated|floatformat:2|intcomma }}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="6" class="text-center py-4 text-muted">
+                            No fee allocations recorded for this payment yet.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Void Payment Audit Card -->
+{% if payment.status != "VOID" %}
+<div class="card border-0 shadow-sm" style="border-left: 4px solid #dc2626 !important;">
+    <div class="card-header bg-white py-3">
+        <h6 class="mb-0 fw-bold text-danger">Void Payment (Audit Reversal)</h6>
+    </div>
+    <div class="card-body">
+        {% if can_void %}
+            <p class="small text-muted mb-3">
+                Voiding marks this payment as <strong>VOID</strong> without deleting it from the audit log, restoring any allocated student fee balances. A reason is mandatory.
+            </p>
+            <form method="post" action="{% url 'void_payment' payment.id %}" class="row g-3 align-items-end" onsubmit="return confirm('Are you sure you want to void payment {{ payment.reference_number }}? This cannot be undone.');">
+                {% csrf_token %}
+                <div class="col-md-8">
+                    <label for="voidReasonInput" class="form-label small fw-semibold">Void Reason <span class="text-danger">*</span></label>
+                    <input
+                        type="text"
+                        id="voidReasonInput"
+                        name="void_reason"
+                        class="form-control form-control-sm"
+                        placeholder="e.g., Duplicate transfer alert, bounced cheque, wrong student selected"
+                        required
+                    >
+                </div>
+                <div class="col-md-4">
+                    <button type="submit" class="btn btn-sm btn-danger fw-semibold w-100">
+                        Void Payment
+                    </button>
+                </div>
+            </form>
+        {% else %}
+            <p class="small text-muted mb-0">
+                Only a <strong>Proprietor / Owner</strong> account can void a recorded payment. Contact the school owner if an adjustment or reversal is needed.
+            </p>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
 {% endblock %}

@@ -1,0 +1,217 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Uniform & Supply Inventory{% endblock %}
+
+{% block content %}
+<div class="card border-0 mb-4" style="background: linear-gradient(125deg, #0f172a 0%, #047857 65%, #1d4ed8 100%); color: #ffffff;">
+    <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <span class="badge rounded-pill bg-white bg-opacity-15 text-white mb-2 px-3 py-1">Stock &amp; Issuance</span>
+            <h2 class="mb-1 fw-bold text-white">Uniform &amp; Supply Inventory</h2>
+            <p class="mb-0 small text-white text-opacity-75">
+                Add items, restock quantities, and issue uniforms or books directly to student ledgers
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'debtors_list' %}" class="btn btn-light text-dark fw-semibold">
+                Debtors List
+            </a>
+            <a href="{% url 'dashboard' %}" class="btn btn-outline-light">
+                Dashboard
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- Stock Catalog Table -->
+<div class="card border-0 mb-4">
+    <div class="card-header bg-white">
+        <h5 class="mb-0 fw-bold">Inventory Stock &amp; Quick Restock</h5>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive tabular-nums">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Item Name</th>
+                        <th>Category</th>
+                        <th class="text-end">Unit Price</th>
+                        <th class="text-center">In Stock</th>
+                        {% if can_manage_finance %}
+                        <th class="text-end" style="width: 220px;">Restock</th>
+                        {% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in items %}
+                    <tr>
+                        <td class="fw-semibold">{{ item.name }}</td>
+                        <td>{{ item.category.name|default:"General" }}</td>
+                        <td class="text-end">₦{{ item.unit_price|intcomma }}</td>
+                        <td class="text-center">
+                            {% if item.stock_quantity <= 5 %}
+                                <span class="badge rounded-pill bg-danger bg-opacity-10 text-danger px-3 py-1">
+                                    {{ item.stock_quantity }} (Low)
+                                </span>
+                            {% else %}
+                                <span class="badge rounded-pill bg-success bg-opacity-10 text-success px-3 py-1">
+                                    {{ item.stock_quantity }}
+                                </span>
+                            {% endif %}
+                        </td>
+                        {% if can_manage_finance %}
+                        <td class="text-end">
+                            <form method="POST" class="d-inline-flex gap-2 align-items-center">
+                                {% csrf_token %}
+                                <input type="hidden" name="item_id" value="{{ item.id }}">
+                                <input
+                                    type="number"
+                                    name="add_qty"
+                                    min="1"
+                                    value="10"
+                                    class="form-control form-control-sm"
+                                    style="width: 78px;"
+                                    required
+                                >
+                                <button type="submit" name="restock_item" class="btn btn-sm btn-outline-success">
+                                    + Add
+                                </button>
+                            </form>
+                        </td>
+                        {% endif %}
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="5" class="text-center text-muted py-4">No inventory items added yet.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+{% if can_manage_finance %}
+<div class="row g-4 mb-4">
+    <!-- Add New Item -->
+    <div class="col-lg-5">
+        <div class="card border-0 h-100">
+            <div class="card-header bg-white">
+                <h5 class="mb-0 fw-bold">Add Inventory Item</h5>
+            </div>
+            <div class="card-body p-4">
+                <form method="POST">
+                    {% csrf_token %}
+                    {{ item_form.as_p }}
+                    <button type="submit" name="add_item" class="btn btn-primary fw-semibold w-100 mt-2">
+                        Save Item
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Issue Item to Student -->
+    <div class="col-lg-7">
+        <div class="card border-0 h-100">
+            <div class="card-header bg-white">
+                <h5 class="mb-0 fw-bold">Issue Item to Student</h5>
+            </div>
+            <div class="card-body p-4">
+                <form method="POST" class="row g-3">
+                    {% csrf_token %}
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold text-muted">Item</label>
+                        <select name="item_id" class="form-select" required>
+                            {% for item in items %}
+                                <option value="{{ item.id }}">{{ item.name }} (Stock: {{ item.stock_quantity }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold text-muted">Student</label>
+                        <select name="student_id" class="form-select" required>
+                            {% for st in students %}
+                                <option value="{{ st.id }}">{{ st.first_name }} {{ st.last_name }} ({{ st.class_level.name }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold text-muted">Quantity</label>
+                        <input type="number" name="quantity" min="1" value="1" class="form-control" required>
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label small fw-semibold text-muted">Term (for Billing)</label>
+                        <select name="term_id" class="form-select">
+                            <option value="">-- No Term Billing --</option>
+                            {% for t in terms %}
+                                <option value="{{ t.id }}">{{ t }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="bill_student" id="billStudentCheck" checked>
+                            <label class="form-check-label small" for="billStudentCheck">
+                                Automatically add item total to student's fee ledger for selected term
+                            </label>
+                        </div>
+                    </div>
+                    <div class="col-12">
+                        <button type="submit" name="issue_item" class="btn btn-success fw-semibold">
+                            Issue Item
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- Recent Issuance Log -->
+<div class="card border-0">
+    <div class="card-header bg-white">
+        <h5 class="mb-0 fw-bold">Recent Issuance Log</h5>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive tabular-nums">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Student</th>
+                        <th>Item</th>
+                        <th class="text-center">Qty</th>
+                        <th class="text-end">Total Value</th>
+                        <th class="text-center">Billed</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for iss in recent_issues %}
+                    <tr>
+                        <td class="text-muted small">{{ iss.issued_at|date:"M d, Y H:i" }}</td>
+                        <td class="fw-semibold">{{ iss.student.first_name }} {{ iss.student.last_name }}</td>
+                        <td>{{ iss.item.name }}</td>
+                        <td class="text-center">{{ iss.quantity }}</td>
+                        <td class="text-end fw-semibold">₦{{ iss.total_value|intcomma }}</td>
+                        <td class="text-center">
+                            {% if iss.billed_to_student %}
+                                <span class="badge rounded-pill bg-success bg-opacity-10 text-success">Billed</span>
+                            {% else %}
+                                <span class="badge rounded-pill bg-secondary bg-opacity-10 text-secondary">Unbilled</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="6" class="text-center text-muted py-4">No items issued yet.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

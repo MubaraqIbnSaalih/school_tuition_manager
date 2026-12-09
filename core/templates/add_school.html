@@ -1,36 +1,31 @@
 {% extends "base.html" %}
 
+{% block title %}Setup School Profile{% endblock %}
+
 {% block content %}
-<div class="row justify-content-center mt-5">
-    <div class="col-md-6">
-        <div class="card shadow-lg border-0">
-            <div class="card-body p-5">
-                <div class="text-center mb-4">
-                    <h2 class="fw-bold text-primary">Welcome to STM Portal</h2>
-                    <p class="text-muted">Let's set up your school to get started.</p>
-                </div>
-                
+<div class="row justify-content-center">
+    <div class="col-lg-6">
+        <div class="card border-0 mb-4" style="background: linear-gradient(125deg, #0f172a 0%, #1e3a8a 65%, #065f46 100%); color: #ffffff;">
+            <div class="card-body p-4">
+                <span class="badge rounded-pill bg-white bg-opacity-15 text-white mb-2 px-3 py-1">Initial Setup</span>
+                <h3 class="mb-1 fw-bold text-white">Register School Profile</h3>
+                <p class="mb-0 small text-white text-opacity-75">Configure your school name and address for receipts and reports</p>
+            </div>
+        </div>
+
+        <div class="card border-0">
+            <div class="card-body p-4">
                 <form method="POST">
                     {% csrf_token %}
-                    
-                    <div class="mb-4">
-                        <label class="fw-bold mb-2">School Name</label>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold text-muted">School Name</label>
                         {{ form.name }}
-                        {% if form.name.errors %}
-                            <div class="text-danger small mt-1">{{ form.name.errors.0 }}</div>
-                        {% endif %}
-                        <div class="form-text text-muted">e.g. Bright Future Academy</div>
                     </div>
-
                     <div class="mb-4">
-                        <label class="fw-bold mb-2">School Address (Optional)</label>
+                        <label class="form-label small fw-semibold text-muted">Address</label>
                         {{ form.address }}
-                        {% if form.address.errors %}
-                            <div class="text-danger small mt-1">{{ form.address.errors.0 }}</div>
-                        {% endif %}
                     </div>
-
-                    <button type="submit" class="btn btn-primary w-100 btn-lg mt-3">Save & Continue to Dashboard</button>
+                    <button type="submit" class="btn btn-success fw-semibold w-100">Save &amp; Continue to Dashboard</button>
                 </form>
             </div>
         </div>

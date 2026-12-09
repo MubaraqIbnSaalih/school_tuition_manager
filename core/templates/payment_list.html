@@ -1,52 +1,146 @@
 {% extends "base.html" %}
 {% load humanize %}
 
+{% block title %}Payment Records (Audit Log){% endblock %}
+
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-    <h2>Payment Audit Log</h2>
-    <p class="text-muted mb-0">This is a permanent record of all transactions.</p>
+<div class="card border-0 mb-4" style="background: linear-gradient(125deg, #0f172a 0%, #1e3a8a 65%, #065f46 100%); color: #ffffff;">
+    <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <span class="badge rounded-pill bg-white bg-opacity-15 text-white mb-2 px-3 py-1">Ledger &amp; Audit</span>
+            <h2 class="mb-1 fw-bold text-white">Payment Records</h2>
+            <p class="mb-0 small text-white text-opacity-75">
+                Searchable payment history across cash, bank transfers, POS, and Paystack with CSV export
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a
+                href="{% url 'export_payments_csv' %}?q={{ query|urlencode }}&method={{ method_filter|urlencode }}&status={{ status_filter|urlencode }}&bank={{ bank_filter|urlencode }}"
+                class="btn btn-success fw-semibold shadow-sm"
+            >
+                Export CSV
+            </a>
+            <a href="{% url 'record_payment_start' %}" class="btn btn-light text-dark fw-semibold">
+                + Record Payment
+            </a>
+        </div>
+    </div>
 </div>
 
-<div class="card shadow-sm">
-    <div class="card-body">
-        <table class="table table-hover align-middle">
-            <thead class="table-dark">
-                <tr>
-                    <th>Date & Time</th>
-                    <th>Payer (Guardian)</th>
-                    <th>Student(s) Paid For</th>
-                    <th>Amount</th>
-                    <th>Method</th>
-                    <th>Ref / Teller</th>
-                    <th>Action</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for payment in payments %}
-                <tr>
-                    <td>{{ payment.payment_datetime|date:"M d, Y - H:i A" }}</td>
-                    <td>{{ payment.guardian.name }}</td>
-                    <td>
-                        <!-- This regroups allocations by student so we don't get duplicates -->
-                        {% regroup payment.allocations.all by student_fee.student as student_list %}
-                        {% for student in student_list %}
-                            <span class="badge bg-secondary">{{ student.grouper.first_name }} {{ student.grouper.last_name }}</span>
-                        {% endfor %}
-                    </td>
-                    <td class="text-success fw-bold">₦{{ payment.amount|intcomma }}</td>
-                    <td>{{ payment.payment_method }}</td>
-                    <td>{{ payment.reference_number }}</td>
-                    <td>
-                        <a href="{% url 'payment_detail' payment.id %}" class="btn btn-sm btn-outline-primary">View Details</a>
-                    </td>
-                </tr>
-                {% empty %}
-                <tr>
-                    <td colspan="7" class="text-center py-4 text-muted">No payments have been recorded yet.</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+<!-- Search & Filter Bar -->
+<div class="card border-0 mb-4">
+    <div class="card-body p-4">
+        <form method="GET" class="row g-3 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold text-muted mb-1">Search</label>
+                <input
+                    type="text"
+                    name="q"
+                    value="{{ query }}"
+                    class="form-control"
+                    placeholder="Ref, student, admission no., guardian, bank..."
+                >
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold text-muted mb-1">Method</label>
+                <select name="method" class="form-select">
+                    <option value="">All Methods</option>
+                    {% for code, label in method_choices %}
+                        <option value="{{ code }}" {% if method_filter == code %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold text-muted mb-1">Bank Account</label>
+                <select name="bank" class="form-select">
+                    <option value="">All Banks</option>
+                    {% for b in bank_accounts %}
+                        <option value="{{ b.id }}" {% if bank_filter == b.id|stringformat:"s" %}selected{% endif %}>{{ b.bank_name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold text-muted mb-1">Status</label>
+                <select name="status" class="form-select">
+                    <option value="">All Statuses</option>
+                    <option value="ACTIVE" {% if status_filter == "ACTIVE" %}selected{% endif %}>Active</option>
+                    <option value="VOID" {% if status_filter == "VOID" %}selected{% endif %}>Void</option>
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-primary fw-medium flex-grow-1">Filter</button>
+                <a href="{% url 'payment_list' %}" class="btn btn-outline-secondary">Reset</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Payments Table -->
+<div class="card border-0">
+    <div class="card-header bg-white fw-bold">Recorded Payments ({{ payments|length }})</div>
+    <div class="card-body p-0">
+        <div class="table-responsive tabular-nums">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Reference</th>
+                        <th>Date &amp; Time</th>
+                        <th>Guardian / Payer</th>
+                        <th>Method / Bank</th>
+                        <th class="text-end">Amount</th>
+                        <th class="text-end">Allocated</th>
+                        <th class="text-center">Status</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for payment in payments %}
+                    <tr class="{% if payment.status == 'VOID' %}table-light text-muted{% endif %}">
+                        <td>
+                            <a href="{% url 'payment_detail' payment.id %}" class="fw-semibold text-decoration-none">
+                                <code>{{ payment.reference_number }}</code>
+                            </a>
+                        </td>
+                        <td class="small">{{ payment.payment_datetime|date:"M d, Y H:i" }}</td>
+                        <td>
+                            <div class="fw-semibold">{{ payment.guardian.name|default:payment.payer_name|default:"—" }}</div>
+                            {% if payment.payer_name and payment.guardian and payment.payer_name != payment.guardian.name %}
+                                <small class="text-muted">Payer: {{ payment.payer_name }}</small>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="badge bg-light text-dark border">{{ payment.get_payment_method_display }}</span>
+                            {% if payment.bank_account %}
+                                <br><small class="text-muted">{{ payment.bank_account.bank_name }}</small>
+                            {% endif %}
+                        </td>
+                        <td class="text-end fw-bold">₦{{ payment.amount|intcomma }}</td>
+                        <td class="text-end text-success fw-medium">₦{{ payment.allocated_total|intcomma }}</td>
+                        <td class="text-center">
+                            {% if payment.status == "VOID" %}
+                                <span class="badge rounded-pill bg-danger bg-opacity-10 text-danger px-3 py-1">VOID</span>
+                            {% else %}
+                                <span class="badge rounded-pill bg-success bg-opacity-10 text-success px-3 py-1">ACTIVE</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            <div class="d-inline-flex gap-1">
+                                <a href="{% url 'payment_detail' payment.id %}" class="btn btn-sm btn-outline-primary">Details</a>
+                                {% if payment.unallocated > 0 and payment.status != "VOID" %}
+                                    <a href="{% url 'allocate_payment' payment.id %}" class="btn btn-sm btn-warning">Allocate</a>
+                                {% endif %}
+                                <a href="{% url 'print_receipt' payment.id %}" class="btn btn-sm btn-outline-secondary">Receipt</a>
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="8" class="text-center text-muted py-4">No payments match your search or filter criteria.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
     </div>
 </div>
 {% endblock %}

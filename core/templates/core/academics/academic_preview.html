@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}Weekly Register & Score Preview — ResultDesk{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h2 class="fw-bold mb-1">Weekly Register &amp; Score Preview</h2>
+        <p class="text-muted mb-0">
+            Register book preview (2 units/day; 5 school days = 10.0 units/week) and subject score entry status.
+        </p>
+    </div>
+    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="window.print()">
+        Print Preview
+    </button>
+</div>
+
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="GET" class="row g-3 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">Term</label>
+                <select name="term" class="form-select" onchange="this.form.submit()">
+                    {% for t in ordered_terms %}
+                        <option value="{{ t.id }}" {% if selected_term and t.id == selected_term.id %}selected{% endif %}>
+                            {{ t }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">Class Arm</label>
+                <select name="class_level" class="form-select" onchange="this.form.submit()">
+                    {% for c in accessible_classes %}
+                        <option value="{{ c.id }}" {% if selected_class and c.id == selected_class.id %}selected{% endif %}>
+                            {{ c.name }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">Any Date in Target Week</label>
+                <input type="date" name="week_date" value="{{ week_date|date:'Y-m-d' }}" class="form-control" onchange="this.form.submit()">
+            </div>
+        </form>
+    </div>
+</div>
+
+{% if weekly_register %}
+<div class="card mb-4">
+    <div class="card-header bg-white">
+        <strong>Weekly Attendance Register</strong> ({{ weekly_register.week_start|date:"d M" }} – {{ weekly_register.week_end|date:"d M Y" }})
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-bordered table-hover mb-0 text-center">
+                <thead>
+                    <tr>
+                        <th class="text-start">Student</th>
+                        {% for d in weekly_register.week_days %}
+                            <th>{{ d|date:"D" }}<br><small class="text-muted">{{ d|date:"d/m" }}</small></th>
+                        {% endfor %}
+                        <th>Wk Total</th>
+                        <th>Term Units</th>
+                        <th>Term %</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in weekly_register.rows %}
+                    <tr>
+                        <td class="text-start fw-semibold">{{ row.student.first_name }} {{ row.student.last_name }}</td>
+                        {% for cell in row.day_cells %}
+                            <td class="tabular-nums">{{ cell.display }}</td>
+                        {% endfor %}
+                        <td class="tabular-nums fw-bold">{{ row.week_units }} / {{ row.week_max_units }}</td>
+                        <td class="tabular-nums">{{ row.term_units_obtained }} / {{ row.term_units_obtainable }}</td>
+                        <td class="tabular-nums fw-semibold">{{ row.term_percentage }}%</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="9" class="text-muted py-4">No student attendance rows for this week.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header bg-white">Subject Score Completion — {{ selected_class.name }} ({{ selected_term }})</div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>Subject</th>
+                        <th>Scored Students</th>
+                        <th>Class Size</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in subject_summary_rows %}
+                    <tr>
+                        <td class="fw-semibold">{{ item.subject.name }}</td>
+                        <td class="tabular-nums">{{ item.graded_count }}</td>
+                        <td class="tabular-nums">{{ item.total_students }}</td>
+                        <td>
+                            {% if item.total_students > 0 and item.graded_count == item.total_students %}
+                                <span class="badge bg-success">Complete</span>
+                            {% elif item.graded_count > 0 %}
+                                <span class="badge bg-warning text-dark">In Progress</span>
+                            {% else %}
+                                <span class="badge bg-light text-dark border">Pending</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="4" class="text-muted text-center py-3">No subjects configured yet.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,25 +1,46 @@
 {% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Record Payment — Select Class{% endblock %}
 
 {% block content %}
-<div class="row justify-content-center mt-5">
-    <div class="col-md-8 text-center">
-        <h2 class="mb-4">Record a Payment</h2>
-        <p class="text-muted mb-5">Select a class below to find the student and record their payment.</p>
-        
-        <div class="row">
-            {% for class in classes %}
-            <div class="col-md-4 mb-4">
-                <a href="{% url 'class_detail' class.id %}" class="text-decoration-none">
-                    <div class="card shadow-sm border-primary h-100">
-                        <div class="card-body py-5">
-                            <h3 class="text-primary">{{ class.name }}</h3>
-                            <p class="text-muted mb-0">Click to view students</p>
-                        </div>
-                    </div>
+<div class="card border-0 mb-4" style="background: linear-gradient(125deg, #0f172a 0%, #047857 65%, #1d4ed8 100%); color: #ffffff;">
+    <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <span class="badge rounded-pill bg-white bg-opacity-15 text-white mb-2 px-3 py-1">Collections</span>
+            <h2 class="mb-1 fw-bold text-white">Record a Payment</h2>
+            <p class="mb-0 small text-white text-opacity-75">
+                Select a student's class to open their ledger and allocate payment across open invoices
+            </p>
+        </div>
+        <a href="{% url 'dashboard' %}" class="btn btn-outline-light">Dashboard</a>
+    </div>
+</div>
+
+<div class="row g-3">
+    {% for cls in classes %}
+    <div class="col-sm-6 col-md-4 col-lg-3">
+        <div class="card card-hover h-100">
+            <div class="card-body p-4 d-flex flex-column justify-content-between">
+                <div>
+                    <div class="badge bg-primary bg-opacity-10 text-primary mb-2">Class</div>
+                    <h5 class="fw-bold mb-1">{{ cls.name }}</h5>
+                    <p class="text-muted small mb-4">View students &amp; record fee payments</p>
+                </div>
+                <a href="{% url 'class_detail' cls.id %}" class="btn btn-primary btn-sm fw-semibold w-100">
+                    Select {{ cls.name }}
                 </a>
             </div>
-            {% endfor %}
         </div>
     </div>
+    {% empty %}
+    <div class="col-12">
+        <div class="card border-0">
+            <div class="card-body text-center text-muted py-5">
+                No classes found. Add classes in <a href="{% url 'school_settings' %}">School Settings</a> first.
+            </div>
+        </div>
+    </div>
+    {% endfor %}
 </div>
 {% endblock %}

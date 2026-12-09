@@ -1,0 +1,224 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Debtors List — Receivables{% endblock %}
+
+{% block content %}
+<div class="card border-0 mb-4" style="background: linear-gradient(125deg, #0f172a 0%, #7f1d1d 65%, #991b1b 100%); color: #ffffff;">
+    <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <span class="badge rounded-pill bg-white bg-opacity-15 text-white mb-2 px-3 py-1">
+                {% if selected_term_obj %}
+                    Current Term Debtors &bull; {{ selected_term_obj }}
+                {% else %}
+                    All Terms Debtors
+                {% endif %}
+                {% if exclude_rollover %} &bull; Term Fees Only (No Rollover){% endif %}
+            </span>
+            <h2 class="mb-1 fw-bold text-white">Class-Grouped Debtors List</h2>
+            <p class="mb-0 small text-white text-opacity-75">
+                {% if selected_term_obj %}
+                    Showing unpaid balances for <strong>{{ selected_term_obj }}</strong>
+                {% else %}
+                    Showing unpaid balances across <strong>All Terms</strong>
+                {% endif %}
+                {% if exclude_rollover %}
+                    &bull; <strong>Rolled-over balances excluded</strong>
+                {% endif %}
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="?term_id={{ term_filter }}&class_id={{ class_filter }}&category_id={{ category_filter }}{% if exclude_rollover %}&exclude_rollover=1{% endif %}&export=excel"
+               class="btn btn-light text-dark fw-semibold">
+                Export Excel (.xlsx)
+            </a>
+            <a href="{% url 'dashboard' %}" class="btn btn-outline-light">
+                Back to Dashboard
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- Filter Bar + Exclude Rollover Toggle -->
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+        <form method="get" class="row g-3 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold text-muted">Term Scope</label>
+                <select name="term_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="" {% if term_filter == "" %}selected{% endif %}>All Terms (Cumulative)</option>
+                    {% for t in terms %}
+                        <option value="{{ t.id }}" {% if term_filter == t.id|stringformat:"s" %}selected{% endif %}>
+                            {{ t }}{% if current_term and t.id == current_term.id %} (Current){% endif %}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold text-muted">Class</label>
+                <select name="class_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">All Classes</option>
+                    {% for cls in classes %}
+                        <option value="{{ cls.id }}" {% if class_filter == cls.id|stringformat:"s" %}selected{% endif %}>
+                            {{ cls.name }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold text-muted">Fee Category</label>
+                <select name="category_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">All Categories</option>
+                    {% for cat in categories %}
+                        <option value="{{ cat.id }}" {% if category_filter == cat.id|stringformat:"s" %}selected{% endif %}>
+                            {{ cat.name }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-md-2">
+                <div class="form-check form-switch pb-1">
+                    <input
+                        class="form-check-input"
+                        type="checkbox"
+                        role="switch"
+                        id="excludeRolloverSwitch"
+                        name="exclude_rollover"
+                        value="1"
+                        {% if exclude_rollover %}checked{% endif %}
+                        onchange="this.form.submit()"
+                    >
+                    <label class="form-check-label small fw-semibold" for="excludeRolloverSwitch">
+                        Exclude Rollover
+                    </label>
+                </div>
+            </div>
+
+            <div class="col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-sm btn-danger fw-semibold flex-grow-1">Apply</button>
+                {% if current_term and term_filter != current_term.id|stringformat:"s" or exclude_rollover %}
+                    <a href="{% url 'debtors_list' %}" class="btn btn-sm btn-outline-secondary" title="Reset to Current Term (Include Rollover)">
+                        Reset
+                    </a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Summary Banner -->
+<div class="row g-3 mb-4 tabular-nums">
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm h-100" style="border-left: 4px solid #dc2626 !important;">
+            <div class="card-body">
+                <div class="text-muted small fw-semibold text-uppercase">Total Outstanding Debt</div>
+                <div class="fs-4 fw-bold text-danger mt-1">₦{{ total_debt|intcomma }}</div>
+                <div class="small text-muted mt-1">
+                    {% if exclude_rollover %}Direct term fees only{% else %}Includes rolled-over balances{% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm h-100" style="border-left: 4px solid #0f172a !important;">
+            <div class="card-body">
+                <div class="text-muted small fw-semibold text-uppercase">Owing Students</div>
+                <div class="fs-4 fw-bold text-dark mt-1">{{ debtors|length }}</div>
+                <div class="small text-muted mt-1">Across {{ grouped_sections|length }} class group(s)</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm h-100" style="border-left: 4px solid #d97706 !important;">
+            <div class="card-body">
+                <div class="text-muted small fw-semibold text-uppercase">Students With Rolled-Over Debt</div>
+                <div class="fs-4 fw-bold text-warning mt-1">{{ rolled_debtor_count }}</div>
+                <div class="small text-muted mt-1">Carried forward from prior term(s)</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Class-Grouped Debtors Tables -->
+{% for section in grouped_sections %}
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-3">
+        <h5 class="mb-0 fw-bold">{{ section.class_level.name|default:"Unassigned Class" }}</h5>
+        <div class="d-flex flex-wrap gap-2 tabular-nums">
+            {% if section.rolled_over_total > 0 and not exclude_rollover %}
+                <span class="badge bg-warning bg-opacity-15 text-dark border border-warning">
+                    Includes Rolled Over: ₦{{ section.rolled_over_total|intcomma }}
+                </span>
+            {% endif %}
+            <span class="badge bg-danger bg-opacity-10 text-danger fs-6">
+                Class Debt: ₦{{ section.total_balance|intcomma }}
+            </span>
+        </div>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive tabular-nums">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Adm. No.</th>
+                        <th>Student Name &amp; Rollover Status</th>
+                        <th>Guardian &amp; Phone</th>
+                        <th>Unpaid Fee Items</th>
+                        <th class="text-end">Balance Due</th>
+                        <th class="text-end">Ledger</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in section.debtors %}
+                    <tr>
+                        <td><code>{{ item.student.admission_number }}</code></td>
+                        <td>
+                            <div class="fw-semibold">
+                                <a href="{% url 'student_detail' item.student.id %}" class="text-decoration-none text-dark">
+                                    {{ item.student.first_name }} {{ item.student.middle_name }} {{ item.student.last_name }}
+                                </a>
+                            </div>
+                            {% if item.has_rolled_over_debt %}
+                                <span class="badge bg-warning bg-opacity-20 text-dark border border-warning mt-1">
+                                    Rolled-over debt: ₦{{ item.rolled_over_amount|intcomma }}
+                                </span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {{ item.student.guardian.name|default:"—" }}
+                            {% if item.student.guardian.phone_number %}
+                                <br><small class="text-muted">{{ item.student.guardian.phone_number }}</small>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% for u in item.unpaid_items %}
+                                <span class="badge {% if u.is_rollover %}bg-warning bg-opacity-15 text-dark border border-warning{% else %}bg-light text-dark border{% endif %} me-1 mb-1">
+                                    {{ u.fee.category.name }} ({{ u.fee.term.name }}): ₦{{ u.balance|intcomma }}
+                                    {% if u.is_rollover %}&bull; Rolled Over{% endif %}
+                                </span>
+                            {% endfor %}
+                        </td>
+                        <td class="text-end text-danger fw-bold">₦{{ item.balance|intcomma }}</td>
+                        <td class="text-end">
+                            <a href="{% url 'student_detail' item.student.id %}" class="btn btn-sm btn-outline-primary">
+                                Open
+                            </a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% empty %}
+<div class="card border-0 shadow-sm">
+    <div class="card-body text-center text-muted py-5">
+        No debtors match the selected term, rollover setting, or filters.
+    </div>
+</div>
+{% endfor %}
+{% endblock %}

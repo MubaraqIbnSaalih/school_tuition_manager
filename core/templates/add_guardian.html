@@ -10,7 +10,7 @@
                     {% csrf_token %}
                     {{ form.as_p }}
                     <button type="submit" class="btn btn-success w-100 mt-3">Save Guardian</button>
-                    <a href="{% url 'guardian_list' %}" class="btn btn-outline-secondary w-100 mt-2">Cancel</a>
+                    <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary w-100 mt-2">Cancel</a>
                 </form>
             </div>
         </div>

@@ -1,138 +1,208 @@
+from django.db.models import Q
 from django import forms
-from decimal import Decimal
-from .models import Guardian, School, Student, ClassLevel, Payment, StudentFee, FeeCategory, Term, AcademicSession, FeeStructure
+
+from .models import (
+    AcademicSession,
+    BankAccount,
+    ClassLevel,
+    FeeCategory,
+    FeeStructure,
+    InventoryItem,
+    School,
+    Student,
+    StudentFee,
+    Term,
+)
+from .services import ZERO
+
 
 class SchoolForm(forms.ModelForm):
     class Meta:
         model = School
-        fields = ['name', 'address'] # Removed 'school_type'
+        fields = ["name", "address"]
         widgets = {
-            'name': forms.TextInput(attrs={'class': 'form-control'}),
-            'address': forms.Textarea(attrs={'rows': 3, 'class': 'form-control'}),
+            "name": forms.TextInput(attrs={"class": "form-control"}),
+            "address": forms.TextInput(attrs={"class": "form-control"}),
         }
 
-class GuardianForm(forms.ModelForm):
-    class Meta:
-        model = Guardian
-        fields = ['name', 'phone_number', 'email'] 
-        widgets = {
-            'name': forms.TextInput(attrs={'class': 'form-control'}),
-            'phone_number': forms.TextInput(attrs={'class': 'form-control'}),
-            'email': forms.EmailInput(attrs={'class': 'form-control'}),
-        }
-
-class StudentForm(forms.ModelForm):
-    guardian_name = forms.CharField(
-        max_length=255, required=False, 
-        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Type guardian name (or leave blank)'})
-    )
-    
-    # Add Term and Fee Selection
-    term = forms.ModelChoiceField(
-        queryset=Term.objects.all(), required=False, 
-        widget=forms.Select(attrs={'class': 'form-select'}),
-        help_text="Select a term if you are assigning fees now."
-    )
-    selected_fees = forms.ModelMultipleChoiceField(
-        queryset=FeeCategory.objects.all(), required=False,
-        widget=forms.CheckboxSelectMultiple(attrs={'class': 'form-check-input'}),
-        help_text="Select the fees this student should pay."
-    )
-    
-    class Meta:
-        model = Student
-        fields = ['first_name', 'middle_name', 'last_name', 'admission_number', 'class_level']
-        widgets = {
-            'first_name': forms.TextInput(attrs={'class': 'form-control'}),
-            'middle_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Optional'}),
-            'last_name': forms.TextInput(attrs={'class': 'form-control'}),
-            'admission_number': forms.TextInput(attrs={'class': 'form-control'}),
-            'class_level': forms.Select(attrs={'class': 'form-select'}),
-        }
-
-    def __init__(self, *args, **kwargs):
-        preset_class = kwargs.pop('preset_class', None)
-        super().__init__(*args, **kwargs)
-        if preset_class:
-            self.fields['class_level'].initial = preset_class
-            self.fields['class_level'].widget = forms.HiddenInput()
-
-class PaymentForm(forms.ModelForm):
-    class Meta:
-        model = Payment
-        fields = ['guardian', 'amount', 'payment_method', 'reference_number']
-        widgets = {
-            'guardian': forms.Select(attrs={'class': 'form-select'}),
-            'amount': forms.NumberInput(attrs={'class': 'form-control', 'placeholder': 'e.g. 300000'}),
-            'payment_method': forms.TextInput(attrs={'class': 'form-control'}),
-            'reference_number': forms.TextInput(attrs={'class': 'form-control'}),
-        }
-
-class AssignFeeForm(forms.ModelForm):
-    amount = forms.CharField(widget=forms.TextInput(attrs={'class': 'form-control money-input', 'placeholder': 'e.g. 50,000'}))
-    class Meta:
-        model = StudentFee
-        fields = ['term', 'category', 'amount']
-        widgets = {
-            'term': forms.Select(attrs={'class': 'form-select'}),
-            'category': forms.Select(attrs={'class': 'form-select'}),
-        }
-    def clean_amount(self):
-        raw_amount = self.cleaned_data.get('amount')
-        if not raw_amount: raise forms.ValidationError("This field is required.")
-        clean_amount = str(raw_amount).replace(',', '').strip()
-        try: return Decimal(clean_amount)
-        except ValueError: raise forms.ValidationError("Enter a valid number.")
-
-class FeeCategoryForm(forms.ModelForm):
-    class Meta:
-        model = FeeCategory
-        fields = ['name', 'parent_category', 'is_optional']
-        widgets = {
-            'name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. School Fees, Uniform, Transport'}),
-            'parent_category': forms.Select(attrs={'class': 'form-select'}),
-            'is_optional': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
-        }
 
 class AcademicSessionForm(forms.ModelForm):
     class Meta:
         model = AcademicSession
-        fields = ['name']
+        fields = ["name"]
         widgets = {
-            'name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. 2024/2025'}),
+            "name": forms.TextInput(
+                attrs={"class": "form-control", "placeholder": "e.g., 2026/2027"}
+            ),
         }
+
 
 class TermForm(forms.ModelForm):
     class Meta:
         model = Term
-        fields = ['session', 'name']
+        fields = ["session", "name"]
         widgets = {
-            'session': forms.Select(attrs={'class': 'form-select'}),
-            'name': forms.Select(attrs={'class': 'form-select'}),
+            "session": forms.Select(attrs={"class": "form-select"}),
+            "name": forms.Select(attrs={"class": "form-select"}),
         }
+
 
 class ClassLevelForm(forms.ModelForm):
     class Meta:
         model = ClassLevel
-        fields = ['name']
+        fields = ["name"]
         widgets = {
-            'name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. JSS1, Primary 4'}),
+            "name": forms.TextInput(
+                attrs={"class": "form-control", "placeholder": "e.g., JSS 1, SS 2"}
+            ),
+        }
+
+
+class FeeCategoryForm(forms.ModelForm):
+    class Meta:
+        model = FeeCategory
+        fields = ["name", "is_optional", "parent_category"]
+        widgets = {
+            "name": forms.TextInput(attrs={"class": "form-control"}),
+            "is_optional": forms.CheckboxInput(attrs={"class": "form-check-input"}),
+            "parent_category": forms.Select(attrs={"class": "form-select"}),
         }
 
 
 class FeeStructureForm(forms.ModelForm):
     class Meta:
         model = FeeStructure
-        fields = ['class_level', 'term', 'category', 'amount']
+        fields = ["class_level", "term", "category", "amount"]
         widgets = {
-            'class_level': forms.Select(attrs={'class': 'form-select'}),
-            'term': forms.Select(attrs={'class': 'form-select'}),
-            'category': forms.Select(attrs={'class': 'form-select'}),
-            'amount': forms.TextInput(attrs={'class': 'form-control money-input', 'placeholder': 'e.g. 150,000'}),
+            "class_level": forms.Select(attrs={"class": "form-select"}),
+            "term": forms.Select(attrs={"class": "form-select"}),
+            "category": forms.Select(attrs={"class": "form-select"}),
+            "amount": forms.NumberInput(
+                attrs={"class": "form-control", "step": "0.01", "min": "0"}
+            ),
         }
-    def clean_amount(self):
-        raw_amount = self.cleaned_data.get('amount')
-        if not raw_amount: raise forms.ValidationError("This field is required.")
-        clean_amount = str(raw_amount).replace(',', '').strip()
-        try: return Decimal(clean_amount)
-        except ValueError: raise forms.ValidationError("Enter a valid number.")
+
+
+class BankAccountForm(forms.ModelForm):
+    class Meta:
+        model = BankAccount
+        fields = ["bank_name", "account_number", "account_name", "is_active"]
+        widgets = {
+            "bank_name": forms.TextInput(
+                attrs={"class": "form-control", "placeholder": "e.g., GTBank, Zenith"}
+            ),
+            "account_number": forms.TextInput(
+                attrs={"class": "form-control", "placeholder": "10-digit account number"}
+            ),
+            "account_name": forms.TextInput(
+                attrs={"class": "form-control", "placeholder": "School account name"}
+            ),
+            "is_active": forms.CheckboxInput(attrs={"class": "form-check-input"}),
+        }
+
+
+class StudentForm(forms.ModelForm):
+    term = forms.ModelChoiceField(
+        queryset=Term.objects.select_related("session").all(),
+        required=False,
+        label="Registration Term",
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    selected_fees = forms.ModelMultipleChoiceField(
+        queryset=FeeCategory.objects.none(),
+        required=False,
+        label="Fee Categories",
+        widget=forms.CheckboxSelectMultiple(attrs={"class": "form-check-input"}),
+    )
+
+    class Meta:
+        model = Student
+        fields = [
+            "admission_number",
+            "first_name",
+            "middle_name",
+            "last_name",
+            "class_level",
+            "status",
+        ]
+        widgets = {
+            "admission_number": forms.TextInput(attrs={"class": "form-control"}),
+            "first_name": forms.TextInput(attrs={"class": "form-control"}),
+            "middle_name": forms.TextInput(attrs={"class": "form-control"}),
+            "last_name": forms.TextInput(attrs={"class": "form-control"}),
+            "class_level": forms.Select(attrs={"class": "form-select"}),
+            "status": forms.Select(attrs={"class": "form-select"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        preset_class = kwargs.pop("preset_class", None)
+        super().__init__(*args, **kwargs)
+
+        school = getattr(preset_class, "school", None) or School.objects.first()
+        categories_qs = (
+            FeeCategory.objects.filter(Q(school=school) | Q(school__isnull=True)).order_by("name")
+            if school
+            else FeeCategory.objects.order_by("name")
+        )
+        if "selected_fees" in self.fields:
+            self.fields["selected_fees"].queryset = categories_qs
+            if not self.is_bound:
+                self.fields["selected_fees"].initial = list(
+                    categories_qs.filter(is_optional=False).values_list("id", flat=True)
+                )
+
+        if preset_class:
+            self.fields["class_level"].initial = preset_class
+
+
+class AssignFeeForm(forms.ModelForm):
+    class Meta:
+        model = StudentFee
+        fields = ["term", "category", "amount", "discount_amount", "discount_reason"]
+        widgets = {
+            "term": forms.Select(attrs={"class": "form-select"}),
+            "category": forms.Select(attrs={"class": "form-select"}),
+            "amount": forms.NumberInput(
+                attrs={"class": "form-control", "step": "0.01", "min": "0"}
+            ),
+            "discount_amount": forms.NumberInput(
+                attrs={"class": "form-control", "step": "0.01", "min": "0"}
+            ),
+            "discount_reason": forms.TextInput(
+                attrs={
+                    "class": "form-control",
+                    "placeholder": "e.g., Sibling discount, Staff ward",
+                }
+            ),
+        }
+
+    def clean(self):
+        cleaned = super().clean()
+        amount = cleaned.get("amount") or ZERO
+        discount = cleaned.get("discount_amount") or ZERO
+        if discount < ZERO:
+            self.add_error("discount_amount", "Discount cannot be negative.")
+        elif discount > amount:
+            self.add_error("discount_amount", "Discount cannot exceed the billed fee amount.")
+        return cleaned
+
+
+class InventoryItemForm(forms.ModelForm):
+    class Meta:
+        model = InventoryItem
+        fields = ["name", "category", "unit_price", "stock_quantity"]
+        widgets = {
+            "name": forms.TextInput(
+                attrs={
+                    "class": "form-control",
+                    "placeholder": "e.g., Complete School Uniform",
+                }
+            ),
+            "category": forms.Select(attrs={"class": "form-select"}),
+            "unit_price": forms.NumberInput(
+                attrs={"class": "form-control", "step": "0.01", "min": "0"}
+            ),
+            "stock_quantity": forms.NumberInput(
+                attrs={"class": "form-control", "min": "0"}
+            ),
+        }
