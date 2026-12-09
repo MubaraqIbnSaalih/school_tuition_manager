@@ -27,7 +27,13 @@ HUNDRED = Decimal("100.00")
 ONE = Decimal("1.0")
 TWO = Decimal("2.0")
 
-
+DEFAULT_INSIGHT_VERDICTS = {
+    "strong_balanced": "Strong & Balanced",
+    "steady_progress": "Steady Progress",
+    "masked_weakness": "Masked Weakness",
+    "close_to_credit": "Close to Credit",
+    "needs_extra_care": "Needs Extra Care",
+}
 def _q2(val: Decimal) -> Decimal:
     return val.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
@@ -812,7 +818,7 @@ def build_student_term_report(
     )
 
     next_term_begins = getattr(term, "next_term_begins", None) or getattr(school, "next_term_begins", None)
-    result_insight = build_result_insight(overall_pct, term_gpa, score_rows)
+    result_insight = build_result_insight(overall_pct, term_gpa, score_rows, school=school)
     track_guidance = build_cumulative_track_guidance(student, term, school=school)
     return {
         "student": student,
@@ -1358,13 +1364,26 @@ def _detect_class_stage(class_level: ClassLevel | None) -> str:
     return "OTHER"
 
 
+def _resolve_verdict_label(key: str, school: School | None = None) -> str:
+    fallback = DEFAULT_INSIGHT_VERDICTS.get(key, "Result Summary")
+    if not school:
+        return fallback
+    overrides = getattr(school, "custom_insight_verdicts", None) or {}
+    if isinstance(overrides, dict):
+        custom_val = (overrides.get(key) or "").strip()
+        if custom_val:
+            return custom_val
+    return fallback
+
+
 def build_result_insight(
     overall_pct: Decimal,
     term_gpa: Decimal,
     score_rows: list[dict],
-) -> str:
+    school: School | None = None,
+) -> dict:
     if not score_rows:
-        return ""
+        return {"verdict": "", "tone": "secondary", "message": ""}
 
     f9_count = sum(1 for r in score_rows if r.get("grade") == "F9")
     credit_count = sum(
@@ -1373,31 +1392,51 @@ def build_result_insight(
     total_subjects = len(score_rows)
 
     if overall_pct >= Decimal("50.00") and term_gpa < Decimal("2.50"):
-        return (
-            f"Your overall average is {overall_pct}%, which looks steady at a glance, "
-            f"yet your GPA of {term_gpa} shows that strong scores in one or two subjects "
-            f"are masking {f9_count} F9 grade(s) in others. Passing every subject is key to raising your GPA."
-        )
+        return {
+            "verdict": _resolve_verdict_label("masked_weakness", school),
+            "tone": "warning",
+            "message": (
+                f"Your {overall_pct}% average looks steady overall, yet your {term_gpa} GPA shows "
+                f"high marks in one or two subjects are covering up {f9_count} F9 grade(s) in others. "
+                f"Passing every subject is key to raising your GPA."
+            ),
+        }
     if overall_pct < Decimal("50.00") and term_gpa >= Decimal("2.00") and f9_count == 0:
-        return (
-            f"Your average is {overall_pct}%, just under 50%, while your GPA of {term_gpa} shows you are "
-            f"close to credit level across all {total_subjects} subjects with zero F9 grades. "
-            f"Steady improvement across your subjects will lift both marks quickly."
-        )
+        return {
+            "verdict": _resolve_verdict_label("nearly_there", school),
+            "tone": "info",
+            "message": (
+                f"Your {overall_pct}% average sits just under 50%, while your {term_gpa} GPA shows you are "
+                f"close to credit level across all {total_subjects} subjects with no F9 grades. "
+                f"Steady extra effort across subjects will lift both marks."
+            ),
+        }
     if overall_pct >= Decimal("65.00") and term_gpa >= Decimal("3.50"):
-        return (
-            f"Your {overall_pct}% average and {term_gpa} GPA confirm strong, consistent mastery "
-            f"across {credit_count} of {total_subjects} subjects."
-        )
+        return {
+            "verdict": _resolve_verdict_label("strong_balanced", school),
+            "tone": "success",
+            "message": (
+                f"Your {overall_pct}% average and {term_gpa} GPA show strong, steady work across "
+                f"{credit_count} of {total_subjects} subjects. Keep up this habit and build on your top areas."
+            ),
+        }
     if overall_pct >= Decimal("50.00") and term_gpa >= Decimal("2.50"):
-        return (
-            f"Your {overall_pct}% average and {term_gpa} GPA align well, showing steady credit passes "
-            f"in {credit_count} of {total_subjects} subjects. Turning a few C grades into B grades will lift you into Upper Credit."
-        )
-    return (
-        f"Both your {overall_pct}% average and {term_gpa} GPA show foundational gaps across several subjects. "
-        f"Focused extra support next term will help rebuild your standing."
-    )
+        return {
+            "verdict": _resolve_verdict_label("steady_progress", school),
+            "tone": "primary",
+            "message": (
+                f"Your {overall_pct}% average and {term_gpa} GPA match well, showing dependable credit passes "
+                f"in {credit_count} of {total_subjects} subjects. Lifting a few C grades into B grades will move you higher."
+            ),
+        }
+    return {
+        "verdict": _resolve_verdict_label("needs_extra_care", school),
+        "tone": "danger",
+        "message": (
+            f"Both your {overall_pct}% average and {term_gpa} GPA show foundational gaps across several subjects. "
+            f"Regular practice, extra support at school and home, and closer attention to basics next term will help."
+        ),
+    }
 
 
 def build_cumulative_track_guidance(

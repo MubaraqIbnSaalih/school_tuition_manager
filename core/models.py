@@ -31,6 +31,12 @@ class School(models.Model):
         default=True,
         help_text="Pre-fill editable Class Teacher and Principal remarks from student performance.",
     )
+
+    custom_insight_verdicts = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Optional override map for result verdict labels per school.",
+    )
     
     def __str__(self):
         return self.name

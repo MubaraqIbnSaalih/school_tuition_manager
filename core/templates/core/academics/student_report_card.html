@@ -343,15 +343,15 @@
         </div>
         <div class="tams-summary-cell">
             <div class="tams-summary-label">Times School Opened</div>
-            <div class="tams-summary-val">{{ report.attendance.records_count }}</div>
+            <div class="tams-summary-val">{{ report.attendance.units_obtainable|floatformat:0 }}</div>
         </div>
         <div class="tams-summary-cell">
             <div class="tams-summary-label">Times Present</div>
-            <div class="tams-summary-val text-success">{{ report.attendance.days_present }}</div>
+            <div class="tams-summary-val text-success">{{ report.attendance.units_obtained|floatformat:0 }}</div>
         </div>
         <div class="tams-summary-cell">
             <div class="tams-summary-label">Times Absent</div>
-            <div class="tams-summary-val {% if report.attendance.days_absent %}text-danger{% endif %}">{{ report.attendance.days_absent }}</div>
+            <div class="tams-summary-val {% if report.attendance.days_absent %}text-danger{% endif %}">{{ report.attendance.days_absent|floatformat:0 }}</div>
         </div>
     </div>
 
