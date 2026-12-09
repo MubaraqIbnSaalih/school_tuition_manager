@@ -1,5 +1,8 @@
 .env
-venv/
 db.sqlite3
+db.sqlite3.backup-20261120
+*.sqlite3
 __pycache__/
-*.pyc
+*.py[cod]
+.venv/
+staticfiles/
