@@ -306,7 +306,7 @@ def grade_from_percentage(pct: Decimal) -> tuple[str, Decimal, str]:
         return ("D7", Decimal("2.00"), "Pass")
     if pct >= Decimal("40.00"):
         return ("E8", Decimal("1.00"), "Weak Pass")
-    return ("F9", Decimal("0.00"), "Fail / Needs Support")
+    return ("F9", Decimal("0.00"), "Fail")
 
 
 def format_ordinal(rank: int | None, is_tie: bool = False) -> str:
@@ -1396,7 +1396,7 @@ def build_result_insight(
         }
     if overall_pct < Decimal("50.00") and term_gpa >= Decimal("2.00") and f9_count == 0:
         return {
-            "verdict": _resolve_verdict_label("nearly_there", school),
+            "verdict": _resolve_verdict_label("close_to_credit", school),
             "tone": "info",
             "message": (
                 f"Your {overall_pct}% average sits just under 50%, while your {term_gpa} GPA shows you are "
