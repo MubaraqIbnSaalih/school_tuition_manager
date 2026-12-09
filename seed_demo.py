@@ -15,6 +15,7 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 django.setup()
 
 from django.contrib.auth import get_user_model  # noqa: E402
+from django.core.files import File  # noqa: E402
 from django.db import transaction  # noqa: E402
 
 from core.models import (  # noqa: E402
@@ -57,14 +58,14 @@ FIRST_NAMES_MALE = [
     "Oluwaseun", "Chinedu", "Yusuf", "Ayomide", "Chukwuebuka", "Tobi", "Somtochukwu",
     "Ibrahim", "Kelechi", "Femi", "Damilola", "Musa", "Emeka", "Adeola", "Segun",
     "Uche", "Tariq", "Babajide", "Obinna", "Victor", "Kunle", "Sadiq", "Kingsley", "Jide",
-    "Idris", "Nonso", "Gbenga", "Abdullahi", "Rotimi", "Chibuzor",
+    "Idris", "Nonso", "Gbenga", "Abdullahi", "Rotimi", "Chibuzor", "Mubaraq", "Sule",
 ]
 
 FIRST_NAMES_FEMALE = [
     "Temiloluwa", "Chidinma", "Zainab", "Halima", "Amaka", "Folasade", "Ngozi",
     "Aisha", "Simisola", "Chioma", "Maryam", "Inioluwa", "Adaeze", "Titilayo",
     "Khadijah", "Olamide", "Somadina", "Motunrayo", "Blessing", "Rukayat", "Ebere", "Funke",
-    "Halimat", "Onyinye", "Morenike", "Hauwa", "Ifeoma", "Darasimi",
+    "Halimat", "Onyinye", "Morenike", "Hauwa", "Ifeoma", "Darasimi", "Zarah", "Bolanle",
 ]
 
 MIDDLE_NAMES = [
@@ -76,27 +77,60 @@ SURNAMES = [
     "Adebayo", "Okafor", "Ibrahim", "Balogun", "Eze", "Danladi", "Adeyemi",
     "Nwosu", "Abubakar", "Ogunleye", "Nwachukwu", "Suleiman", "Ajayi", "Okonkwo",
     "Bello", "Onwuka", "Alabi", "Usman", "Fasanya", "Chukwu", "Ojo", "Umeh",
+    "Lawal", "Mohammed", "Olawale", "Ndiaye", "Bakare", "Igwe",
 ]
 
-TITLES = ["Mr.", "Mrs.", "Chief", "Dr.", "Alhaji", "Engr.", "Barr.", "Pastor"]
+TITLES = ["Mr.", "Mrs.", "Chief", "Dr.", "Alhaji", "Engr.", "Barr.", "Pastor", "Hajia"]
 
+SCHOOL_ADDRESSES = [
+    "18 Bode Thomas Street, Surulere, Lagos State",
+    "42 Aminu Kano Crescent, Wuse II, Abuja",
+    "9 Ring Road, Challenge, Ibadan, Oyo State",
+    "27 Wetheral Road, Owerri, Imo State",
+    "15 Trans-Amadi Industrial Layout Road, Port Harcourt, Rivers State",
+]
+
+# 21 arms across JSS 1-3 and SS 1-3 (Science x2, Arts, Commercial per senior level)
 CLASS_ARMS = [
-    "JSS 1A", "JSS 1B",
-    "JSS 2A", "JSS 2B",
-    "JSS 3A", "JSS 3B",
-    "SS 1A", "SS 1B",
-    "SS 2A", "SS 2B",
-    "SS 3A", "SS 3B",
+    "JSS 1A", "JSS 1B", "JSS 1C",
+    "JSS 2A", "JSS 2B", "JSS 2C",
+    "JSS 3A", "JSS 3B", "JSS 3C",
+    "SS 1A (Science)", "SS 1B (Science)", "SS 1C (Arts)", "SS 1D (Commercial)",
+    "SS 2A (Science)", "SS 2B (Science)", "SS 2C (Arts)", "SS 2D (Commercial)",
+    "SS 3A (Science)", "SS 3B (Science)", "SS 3C (Arts)", "SS 3D (Commercial)",
 ]
 
 BASE_LEVEL_BY_ARM = {
-    "JSS 1A": "JSS 1", "JSS 1B": "JSS 1",
-    "JSS 2A": "JSS 2", "JSS 2B": "JSS 2",
-    "JSS 3A": "JSS 3", "JSS 3B": "JSS 3",
-    "SS 1A": "SS 1", "SS 1B": "SS 1",
-    "SS 2A": "SS 2", "SS 2B": "SS 2",
-    "SS 3A": "SS 3", "SS 3B": "SS 3",
+    "JSS 1A": "JSS 1", "JSS 1B": "JSS 1", "JSS 1C": "JSS 1",
+    "JSS 2A": "JSS 2", "JSS 2B": "JSS 2", "JSS 2C": "JSS 2",
+    "JSS 3A": "JSS 3", "JSS 3B": "JSS 3", "JSS 3C": "JSS 3",
+    "SS 1A (Science)": "SS 1", "SS 1B (Science)": "SS 1", "SS 1C (Arts)": "SS 1", "SS 1D (Commercial)": "SS 1",
+    "SS 2A (Science)": "SS 2", "SS 2B (Science)": "SS 2", "SS 2C (Arts)": "SS 2", "SS 2D (Commercial)": "SS 2",
+    "SS 3A (Science)": "SS 3", "SS 3B (Science)": "SS 3", "SS 3C (Arts)": "SS 3", "SS 3D (Commercial)": "SS 3",
 }
+
+TRACK_BY_ARM = {
+    arm: ("SCIENCE" if "Science" in arm else ("ARTS" if "Arts" in arm else ("COMMERCIAL" if "Commercial" in arm else "JSS")))
+    for arm in CLASS_ARMS
+}
+
+
+def _attach_logo_if_available(school: School, explicit_logo_path: str = ""):
+    candidates = []
+    if explicit_logo_path:
+        candidates.append(Path(explicit_logo_path))
+    candidates.extend([
+        BASE_DIR / "static" / "img" / "matrix_bolt_logo.png",
+        BASE_DIR / "static" / "img" / "logo.png",
+        BASE_DIR / "static" / "images" / "logo.png",
+        BASE_DIR / "media" / "logo.png",
+    ])
+    for path in candidates:
+        if path.exists() and path.is_file():
+            with path.open("rb") as f:
+                school.logo.save(path.name, File(f), save=True)
+            return path
+    return None
 
 
 def _get_or_create_student_fee(student, term, category, amount, discount=ZERO, reason=""):
@@ -241,37 +275,35 @@ def _seed_binary_attendance_for_class_term(
     actor,
     rng: random.Random,
 ):
-    """Present = 2.0 units, Absent = 0.0 units (strictly binary, no half-days)."""
     if not students:
         return
+    student_ids = [s.id for s in students]
+    DailyAttendance.objects.filter(term=term, student_id__in=student_ids).delete()
+
+    rows = []
     for w in range(num_weeks):
         wk_start = start_monday + timedelta(days=7 * w)
         for day_offset in range(5):
             d = wk_start + timedelta(days=day_offset)
             for st in students:
                 is_present = rng.random() < 0.88
-                status_val = DailyAttendance.STATUS_PRESENT if is_present else DailyAttendance.STATUS_ABSENT
-                units = Decimal("2.0") if is_present else Decimal("0.0")
-                note_val = "" if is_present else "Absent"
-
-                DailyAttendance.objects.update_or_create(
-                    student=st,
-                    term=term,
-                    date=d,
-                    defaults={
-                        "class_level": class_level,
-                        "status": status_val,
-                        "units_present": units,
-                        "max_daily_units": Decimal("2.0"),
-                        "note": note_val,
-                        "recorded_by": actor,
-                    },
+                rows.append(
+                    DailyAttendance(
+                        student=st,
+                        term=term,
+                        date=d,
+                        class_level=class_level,
+                        status=DailyAttendance.STATUS_PRESENT if is_present else DailyAttendance.STATUS_ABSENT,
+                        units_present=Decimal("2.0") if is_present else Decimal("0.0"),
+                        max_daily_units=Decimal("2.0"),
+                        note="" if is_present else "Absent",
+                        recorded_by=actor,
+                    )
                 )
+    DailyAttendance.objects.bulk_create(rows, batch_size=1000)
 
 
 def _pick_archetype(student_idx: int, rng: random.Random) -> str:
-    # Deterministic mix with natural randomness:
-    # ~20% high achievers, ~35% steady, ~28% mixed/spiky, ~17% struggling
     roll = rng.random()
     if student_idx % 7 == 0 or roll < 0.18:
         return "high"
@@ -296,7 +328,6 @@ def _seed_scores_for_term(
     max_exam = float(scheme.max_exam or Decimal("70.00"))
     total_max = max_ca1 + max_ca2 + max_exam
 
-    # Target percentage bands per archetype (spans A1..F9 realistically)
     bands_by_arch = {
         "high": [(0.74, 0.94), (0.66, 0.85), (0.58, 0.78)],
         "steady": [(0.62, 0.78), (0.52, 0.72), (0.45, 0.65)],
@@ -375,16 +406,18 @@ def _remarks_for_average(avg_pct: float) -> tuple[str, str]:
 
 
 @transaction.atomic
-def run_seed(student_count: int = 180, reset: bool = False):
-    rng = random.Random(20261206)
+def run_seed(student_count: int = 504, reset: bool = False, logo_path: str = ""):
+    rng = random.Random(20261209)
 
     school, _ = School.objects.get_or_create(
-        name="Beacon Crest Academy",
-        defaults={"address": "14 Admiralty Way, Lekki Phase 1, Lagos State"},
+        name="Matrix Bolt College",
+        defaults={"address": rng.choice(SCHOOL_ADDRESSES)},
     )
     if not school.address:
-        school.address = "14 Admiralty Way, Lekki Phase 1, Lagos State"
-        school.save()
+        school.address = rng.choice(SCHOOL_ADDRESSES)
+        school.save(update_fields=["address"])
+
+    attached_logo = _attach_logo_if_available(school, logo_path)
 
     updated_school = False
     if hasattr(school, "enable_bursary_module") and not school.enable_bursary_module:
@@ -397,32 +430,35 @@ def run_seed(student_count: int = 180, reset: bool = False):
         school.save()
 
     owner_user = _ensure_staff_user(
-        "adebayo.fasanya", "Adebayo", "Fasanya", "adebayo.fasanya@beaconacademy.edu.ng", StaffProfile.ROLE_OWNER, school
+        "adebayo.fasanya", "Adebayo", "Fasanya", "adebayo.fasanya@matrixboltcollege.edu.ng", StaffProfile.ROLE_OWNER, school
     )
     bursar_user = _ensure_staff_user(
-        "chinedu.okonkwo", "Chinedu", "Okonkwo", "chinedu.okonkwo@beaconacademy.edu.ng", StaffProfile.ROLE_BURSAR, school
+        "chinedu.okonkwo", "Chinedu", "Okonkwo", "chinedu.okonkwo@matrixboltcollege.edu.ng", StaffProfile.ROLE_BURSAR, school
     )
     registrar_user = _ensure_staff_user(
-        "hauwa.suleiman", "Hauwa", "Suleiman", "hauwa.suleiman@beaconacademy.edu.ng", StaffProfile.ROLE_REGISTRAR, school
+        "hauwa.suleiman", "Hauwa", "Suleiman", "hauwa.suleiman@matrixboltcollege.edu.ng", StaffProfile.ROLE_REGISTRAR, school
     )
     head_teacher_user = _ensure_staff_user(
-        "folasade.adeyemi", "Folasade", "Adeyemi", "folasade.adeyemi@beaconacademy.edu.ng", StaffProfile.ROLE_HEAD_TEACHER, school
+        "folasade.adeyemi", "Folasade", "Adeyemi", "folasade.adeyemi@matrixboltcollege.edu.ng", StaffProfile.ROLE_HEAD_TEACHER, school
     )
 
     teacher_specs = [
-        ("tunde.balogun", "Tunde", "Balogun", "tunde.balogun@beaconacademy.edu.ng"),
-        ("grace.nwosu", "Grace", "Nwosu", "grace.nwosu@beaconacademy.edu.ng"),
-        ("ibrahim.danladi", "Ibrahim", "Danladi", "ibrahim.danladi@beaconacademy.edu.ng"),
-        ("oluwaseun.ogunleye", "Oluwaseun", "Ogunleye", "oluwaseun.ogunleye@beaconacademy.edu.ng"),
-        ("chioma.eze", "Chioma", "Eze", "chioma.eze@beaconacademy.edu.ng"),
-        ("yusuf.abubakar", "Yusuf", "Abubakar", "yusuf.abubakar@beaconacademy.edu.ng"),
-        ("damilola.ajayi", "Damilola", "Ajayi", "damilola.ajayi@beaconacademy.edu.ng"),
-        ("kelechi.umeh", "Kelechi", "Umeh", "kelechi.umeh@beaconacademy.edu.ng"),
-        ("funke.alabi", "Funke", "Alabi", "funke.alabi@beaconacademy.edu.ng"),
-        ("musa.garba", "Musa", "Garba", "musa.garba@beaconacademy.edu.ng"),
-        ("ngozi.okafor", "Ngozi", "Okafor", "ngozi.okafor@beaconacademy.edu.ng"),
-        ("segun.adebayo", "Segun", "Adebayo", "segun.adebayo@beaconacademy.edu.ng"),
-        ("amina.bello", "Amina", "Bello", "amina.bello@beaconacademy.edu.ng"),
+        ("tunde.balogun", "Tunde", "Balogun", "tunde.balogun@matrixboltcollege.edu.ng"),
+        ("grace.nwosu", "Grace", "Nwosu", "grace.nwosu@matrixboltcollege.edu.ng"),
+        ("ibrahim.danladi", "Ibrahim", "Danladi", "ibrahim.danladi@matrixboltcollege.edu.ng"),
+        ("oluwaseun.ogunleye", "Oluwaseun", "Ogunleye", "oluwaseun.ogunleye@matrixboltcollege.edu.ng"),
+        ("chioma.eze", "Chioma", "Eze", "chioma.eze@matrixboltcollege.edu.ng"),
+        ("yusuf.abubakar", "Yusuf", "Abubakar", "yusuf.abubakar@matrixboltcollege.edu.ng"),
+        ("damilola.ajayi", "Damilola", "Ajayi", "damilola.ajayi@matrixboltcollege.edu.ng"),
+        ("kelechi.umeh", "Kelechi", "Umeh", "kelechi.umeh@matrixboltcollege.edu.ng"),
+        ("funke.alabi", "Funke", "Alabi", "funke.alabi@matrixboltcollege.edu.ng"),
+        ("musa.garba", "Musa", "Garba", "musa.garba@matrixboltcollege.edu.ng"),
+        ("ngozi.okafor", "Ngozi", "Okafor", "ngozi.okafor@matrixboltcollege.edu.ng"),
+        ("segun.adebayo", "Segun", "Adebayo", "segun.adebayo@matrixboltcollege.edu.ng"),
+        ("amina.bello", "Amina", "Bello", "amina.bello@matrixboltcollege.edu.ng"),
+        ("emeka.nwachukwu", "Emeka", "Nwachukwu", "emeka.nwachukwu@matrixboltcollege.edu.ng"),
+        ("zainab.lawal", "Zainab", "Lawal", "zainab.lawal@matrixboltcollege.edu.ng"),
+        ("rotimi.ojo", "Rotimi", "Ojo", "rotimi.ojo@matrixboltcollege.edu.ng"),
     ]
     teachers = {}
     for uname, fn, ln, email in teacher_specs:
@@ -460,13 +496,25 @@ def run_seed(student_count: int = 180, reset: bool = False):
         ("Mathematics", "MTH", Decimal("2.0")),
         ("English Language", "ENG", Decimal("2.0")),
         ("Basic Science", "BSC", Decimal("1.5")),
-        ("Civic & Social Studies", "CSS", Decimal("1.0")),
+        ("Basic Technology", "BTC", Decimal("1.5")),
+        ("Civic Education", "CIV", Decimal("1.0")),
+        ("Social Studies", "SOS", Decimal("1.0")),
+        ("Christian Religious Studies", "CRS", Decimal("1.0")),
+        ("Islamic Religious Studies", "IRS", Decimal("1.0")),
+        ("Business Studies", "BST", Decimal("1.0")),
+        ("Cultural & Creative Arts", "CCA", Decimal("1.0")),
         ("Physics", "PHY", Decimal("2.0")),
         ("Chemistry", "CHM", Decimal("1.5")),
         ("Biology", "BIO", Decimal("1.5")),
         ("Further Mathematics", "FTH", Decimal("1.5")),
         ("Economics", "ECO", Decimal("1.5")),
-        ("Government & Literature", "GOV", Decimal("1.5")),
+        ("Government", "GOV", Decimal("1.5")),
+        ("Literature in English", "LIT", Decimal("1.5")),
+        ("Financial Accounting", "ACC", Decimal("1.5")),
+        ("Commerce", "COM", Decimal("1.5")),
+        ("Data Processing", "DPR", Decimal("1.5")),
+        ("Marketing", "MKT", Decimal("1.0")),
+        ("Animal Husbandry", "ANH", Decimal("1.0")),
         ("Computer & ICT", "ICT", Decimal("1.0")),
     ]
     subjects = {}
@@ -478,13 +526,29 @@ def run_seed(student_count: int = 180, reset: bool = False):
         )
         subjects[sname] = s_obj
 
-    # Configure compulsory subjects per class arm so broadsheets only include relevant subjects
-    junior_compulsory = ["Mathematics", "English Language", "Basic Science", "Civic & Social Studies"]
-    senior_compulsory = ["Mathematics", "English Language"]
+    jss_arms = [a for a in CLASS_ARMS if BASE_LEVEL_BY_ARM[a].startswith("JSS")]
+    ss_arms = [a for a in CLASS_ARMS if BASE_LEVEL_BY_ARM[a].startswith("SS")]
+    science_arms = [a for a in ss_arms if TRACK_BY_ARM[a] == "SCIENCE"]
+    arts_arms = [a for a in ss_arms if TRACK_BY_ARM[a] == "ARTS"]
+    commercial_arms = [a for a in ss_arms if TRACK_BY_ARM[a] == "COMMERCIAL"]
+
     for arm_name, cls_obj in classes.items():
-        base_lvl = BASE_LEVEL_BY_ARM[arm_name]
-        comp_names = junior_compulsory if base_lvl.startswith("JSS") else senior_compulsory
-        for sname in comp_names:
+        if arm_name in jss_arms:
+            comp_list = [
+                "Mathematics", "English Language", "Basic Science", "Basic Technology",
+                "Civic Education", "Social Studies", "Business Studies", "Cultural & Creative Arts",
+            ]
+        else:
+            comp_list = ["Mathematics", "English Language", "Data Processing"]
+            track = TRACK_BY_ARM[arm_name]
+            if track == "SCIENCE":
+                comp_list.extend(["Physics", "Chemistry", "Biology"])
+            elif track == "ARTS":
+                comp_list.extend(["Government", "Literature in English"])
+            elif track == "COMMERCIAL":
+                comp_list.extend(["Economics", "Financial Accounting", "Commerce"])
+
+        for sname in comp_list:
             ClassSubject.objects.get_or_create(
                 school=school,
                 class_level=cls_obj,
@@ -493,21 +557,18 @@ def run_seed(student_count: int = 180, reset: bool = False):
                 defaults={"is_compulsory": True},
             )
 
-    ct_roster_map = {
-        "JSS 1A": teachers["grace.nwosu"],
-        "JSS 1B": teachers["ibrahim.danladi"],
-        "JSS 2A": teachers["tunde.balogun"],
-        "JSS 2B": teachers["chioma.eze"],
-        "JSS 3A": teachers["funke.alabi"],
-        "JSS 3B": teachers["yusuf.abubakar"],
-        "SS 1A": teachers["oluwaseun.ogunleye"],
-        "SS 1B": teachers["ngozi.okafor"],
-        "SS 2A": teachers["musa.garba"],
-        "SS 2B": teachers["amina.bello"],
-        "SS 3A": teachers["segun.adebayo"],
-        "SS 3B": teachers["kelechi.umeh"],
-    }
-    for arm_name, t_user in ct_roster_map.items():
+    ct_cycle = [
+        teachers["grace.nwosu"], teachers["ibrahim.danladi"], teachers["tunde.balogun"],
+        teachers["chioma.eze"], teachers["funke.alabi"], teachers["yusuf.abubakar"],
+        teachers["oluwaseun.ogunleye"], teachers["ngozi.okafor"], teachers["musa.garba"],
+        teachers["amina.bello"], teachers["segun.adebayo"], teachers["kelechi.umeh"],
+        teachers["emeka.nwachukwu"], teachers["zainab.lawal"], teachers["rotimi.ojo"],
+        teachers["damilola.ajayi"],
+    ]
+    ct_roster_map = {}
+    for idx, arm_name in enumerate(CLASS_ARMS):
+        t_user = ct_cycle[idx % len(ct_cycle)]
+        ct_roster_map[arm_name] = t_user
         ClassTeacherAssignment.objects.get_or_create(
             school=school,
             class_level=classes[arm_name],
@@ -520,33 +581,35 @@ def run_seed(student_count: int = 180, reset: bool = False):
             },
         )
 
-    ClassTeacherAssignment.objects.get_or_create(
-        school=school,
-        class_level=classes["JSS 1A"],
-        term=current_term,
-        teacher=teachers["kelechi.umeh"],
-        is_active=False,
-        defaults={
-            "start_date": date(2026, 9, 14),
-            "end_date": date(2026, 10, 23),
-            "handover_note": "Handed over mid-term to Grace Nwosu",
-        },
-    )
-
     subject_teacher_plan = [
-        (teachers["tunde.balogun"], subjects["Mathematics"], CLASS_ARMS),
-        (teachers["grace.nwosu"], subjects["English Language"], CLASS_ARMS),
-        (teachers["ibrahim.danladi"], subjects["Basic Science"], ["JSS 1A", "JSS 1B", "JSS 2A", "JSS 2B", "JSS 3A", "JSS 3B"]),
-        (teachers["chioma.eze"], subjects["Civic & Social Studies"], ["JSS 1A", "JSS 1B", "JSS 2A", "JSS 2B", "JSS 3A", "JSS 3B"]),
-        (teachers["oluwaseun.ogunleye"], subjects["Physics"], ["SS 1A", "SS 1B", "SS 2A", "SS 2B", "SS 3A", "SS 3B"]),
-        (teachers["ibrahim.danladi"], subjects["Chemistry"], ["SS 1A", "SS 1B", "SS 2A", "SS 2B", "SS 3A", "SS 3B"]),
-        (teachers["ibrahim.danladi"], subjects["Biology"], ["SS 1A", "SS 1B", "SS 2A", "SS 2B", "SS 3A", "SS 3B"]),
-        (teachers["tunde.balogun"], subjects["Further Mathematics"], ["SS 1A", "SS 1B", "SS 2A", "SS 2B", "SS 3A", "SS 3B"]),
-        (teachers["yusuf.abubakar"], subjects["Economics"], ["SS 1A", "SS 1B", "SS 2A", "SS 2B", "SS 3A", "SS 3B"]),
-        (teachers["chioma.eze"], subjects["Government & Literature"], ["SS 1A", "SS 1B", "SS 2A", "SS 2B", "SS 3A", "SS 3B"]),
-        (teachers["damilola.ajayi"], subjects["Computer & ICT"], CLASS_ARMS),
+        (teachers["tunde.balogun"], subjects["Mathematics"], CLASS_ARMS, "Main Mathematics"),
+        (teachers["emeka.nwachukwu"], subjects["Mathematics"], ["JSS 1A", "JSS 1B", "JSS 1C", "SS 1A (Science)", "SS 1B (Science)"], "Co-teacher / drills support"),
+        (teachers["grace.nwosu"], subjects["English Language"], CLASS_ARMS, "English Language"),
+        (teachers["ibrahim.danladi"], subjects["Basic Science"], jss_arms, "Basic Science"),
+        (teachers["rotimi.ojo"], subjects["Basic Technology"], jss_arms, "Basic Technology"),
+        (teachers["chioma.eze"], subjects["Civic Education"], jss_arms, "Civic Education"),
+        (teachers["zainab.lawal"], subjects["Social Studies"], jss_arms, "Social Studies"),
+        (teachers["funke.alabi"], subjects["Christian Religious Studies"], jss_arms + arts_arms, "CRS"),
+        (teachers["amina.bello"], subjects["Islamic Religious Studies"], jss_arms, "IRS"),
+        (teachers["yusuf.abubakar"], subjects["Business Studies"], jss_arms, "Business Studies"),
+        (teachers["ngozi.okafor"], subjects["Cultural & Creative Arts"], jss_arms, "CCA"),
+        (teachers["oluwaseun.ogunleye"], subjects["Physics"], science_arms, "Physics"),
+        (teachers["ibrahim.danladi"], subjects["Chemistry"], science_arms, "Chemistry"),
+        (teachers["ngozi.okafor"], subjects["Biology"], science_arms + arts_arms, "Biology"),
+        (teachers["tunde.balogun"], subjects["Further Mathematics"], ["SS 1A (Science)", "SS 1B (Science)"], "Further Maths — Pure component"),
+        (teachers["emeka.nwachukwu"], subjects["Further Mathematics"], ["SS 1A (Science)", "SS 1B (Science)"], "Further Maths — Applied component"),
+        (teachers["tunde.balogun"], subjects["Further Mathematics"], ["SS 2A (Science)", "SS 2B (Science)", "SS 3A (Science)", "SS 3B (Science)"], "Further Mathematics"),
+        (teachers["yusuf.abubakar"], subjects["Economics"], arts_arms + commercial_arms, "Economics"),
+        (teachers["chioma.eze"], subjects["Government"], arts_arms, "Government"),
+        (teachers["grace.nwosu"], subjects["Literature in English"], arts_arms, "Literature in English"),
+        (teachers["musa.garba"], subjects["Financial Accounting"], commercial_arms, "Financial Accounting"),
+        (teachers["segun.adebayo"], subjects["Commerce"], commercial_arms, "Commerce"),
+        (teachers["damilola.ajayi"], subjects["Data Processing"], ss_arms, "Data Processing"),
+        (teachers["segun.adebayo"], subjects["Marketing"], commercial_arms, "Marketing"),
+        (teachers["rotimi.ojo"], subjects["Animal Husbandry"], science_arms, "Animal Husbandry"),
+        (teachers["damilola.ajayi"], subjects["Computer & ICT"], jss_arms, "Computer & ICT"),
     ]
-    for t_user, subj_obj, arm_list in subject_teacher_plan:
+    for t_user, subj_obj, arm_list, note_txt in subject_teacher_plan:
         for arm_name in arm_list:
             SubjectTeacherAssignment.objects.get_or_create(
                 school=school,
@@ -557,7 +620,7 @@ def run_seed(student_count: int = 180, reset: bool = False):
                 is_active=True,
                 defaults={
                     "start_date": date(2026, 9, 14),
-                    "handover_note": f"{subj_obj.name} ({arm_name})",
+                    "handover_note": f"{note_txt} ({arm_name})",
                 },
             )
 
@@ -618,24 +681,24 @@ def run_seed(student_count: int = 180, reset: bool = False):
         school=school,
         bank_name="GTBank",
         account_number="0418293012",
-        defaults={"account_name": "Beacon Crest Academy - Tuition", "is_active": True},
+        defaults={"account_name": "Matrix Bolt College - Tuition", "is_active": True},
     )
     zenith, _ = BankAccount.objects.get_or_create(
         school=school,
         bank_name="Zenith Bank",
         account_number="1229048175",
-        defaults={"account_name": "Beacon Crest Academy - Levies", "is_active": True},
+        defaults={"account_name": "Matrix Bolt College - Levies", "is_active": True},
     )
     access, _ = BankAccount.objects.get_or_create(
         school=school,
         bank_name="Access Bank",
         account_number="0098765432",
-        defaults={"account_name": "Beacon Crest Academy - Operations", "is_active": True},
+        defaults={"account_name": "Matrix Bolt College - Operations", "is_active": True},
     )
     transfer_banks = [gtbank, zenith, access]
 
     guardians = []
-    for g_idx in range(1, 91):
+    for g_idx in range(1, 181):
         surname = SURNAMES[(g_idx - 1) % len(SURNAMES)]
         g_first = rng.choice(FIRST_NAMES_MALE + FIRST_NAMES_FEMALE)
         title = TITLES[(g_idx - 1) % len(TITLES)]
@@ -656,42 +719,58 @@ def run_seed(student_count: int = 180, reset: bool = False):
 
     def _assign_varied_subjects_for_student(st: Student, arm_name: str, student_idx: int):
         base_lvl = BASE_LEVEL_BY_ARM[arm_name]
+        track = TRACK_BY_ARM[arm_name]
         chosen = []
+
         if base_lvl.startswith("JSS"):
             chosen = [
                 subjects["Mathematics"],
                 subjects["English Language"],
                 subjects["Basic Science"],
-                subjects["Civic & Social Studies"],
+                subjects["Basic Technology"],
+                subjects["Civic Education"],
+                subjects["Social Studies"],
+                subjects["Business Studies"],
+                subjects["Cultural & Creative Arts"],
+                subjects["Christian Religious Studies"] if student_idx % 2 == 0 else subjects["Islamic Religious Studies"],
             ]
             if student_idx % 2 == 0:
                 chosen.append(subjects["Computer & ICT"])
+        elif track == "SCIENCE":
+            chosen = [
+                subjects["Mathematics"],
+                subjects["English Language"],
+                subjects["Physics"],
+                subjects["Chemistry"],
+                subjects["Biology"],
+                subjects["Data Processing"],
+            ]
+            if student_idx % 2 == 0:
+                chosen.append(subjects["Further Mathematics"])
             if student_idx % 3 == 0:
-                chosen.append(subjects["Economics"])
+                chosen.append(subjects["Animal Husbandry"])
+        elif track == "ARTS":
+            chosen = [
+                subjects["Mathematics"],
+                subjects["English Language"],
+                subjects["Government"],
+                subjects["Literature in English"],
+                subjects["Christian Religious Studies"] if student_idx % 2 == 0 else subjects["Economics"],
+                subjects["Data Processing"],
+            ]
+            if student_idx % 3 == 0:
+                chosen.append(subjects["Biology"])
         else:
-            chosen = [subjects["Mathematics"], subjects["English Language"]]
-            track = student_idx % 3
-            if track == 0:
-                chosen.extend([
-                    subjects["Physics"],
-                    subjects["Chemistry"],
-                    subjects["Biology"],
-                    subjects["Further Mathematics"],
-                ])
-            elif track == 1:
-                chosen.extend([
-                    subjects["Economics"],
-                    subjects["Government & Literature"],
-                    subjects["Computer & ICT"],
-                    subjects["Biology"],
-                ])
-            else:
-                chosen.extend([
-                    subjects["Physics"],
-                    subjects["Chemistry"],
-                    subjects["Computer & ICT"],
-                    subjects["Economics"],
-                ])
+            chosen = [
+                subjects["Mathematics"],
+                subjects["English Language"],
+                subjects["Economics"],
+                subjects["Financial Accounting"],
+                subjects["Commerce"],
+                subjects["Data Processing"],
+            ]
+            if student_idx % 2 == 0:
+                chosen.append(subjects["Marketing"])
 
         chosen_ids = {s.id for s in chosen}
         StudentSubject.objects.filter(student=st, term=None).exclude(subject_id__in=chosen_ids).update(is_active=False)
@@ -708,7 +787,7 @@ def run_seed(student_count: int = 180, reset: bool = False):
     created_students = []
 
     for i in range(1, student_count + 1):
-        adm = f"BCA/2026/{i:03d}"
+        adm = f"MBC/2026/{i:03d}"
         arm_name = CLASS_ARMS[(i - 1) % len(CLASS_ARMS)]
         base_lvl = BASE_LEVEL_BY_ARM[arm_name]
         guardian = guardians[(i - 1) % len(guardians)]
@@ -720,7 +799,7 @@ def run_seed(student_count: int = 180, reset: bool = False):
         middle_name = rng.choice(MIDDLE_NAMES)
         last_name = guardian_surname if (i % 3 == 0) else rng.choice(SURNAMES)
 
-        is_withdrawn = (i % 25 == 0)
+        is_withdrawn = (i % 40 == 0)
         status_val = Student.STATUS_WITHDRAWN if is_withdrawn else Student.STATUS_ACTIVE
 
         student, _ = Student.objects.get_or_create(
@@ -789,7 +868,7 @@ def run_seed(student_count: int = 180, reset: bool = False):
             )
 
         tuition_amt = tuition_by_level[base_lvl]
-        disc = Decimal("15000.00") if i % 10 == 0 else ZERO
+        disc = Decimal("15000.00") if i % 12 == 0 else ZERO
         reason = "Sibling Discount" if disc > ZERO else ""
 
         student_fees = [
@@ -857,7 +936,7 @@ def run_seed(student_count: int = 180, reset: bool = False):
         defaults={
             "category": categories["Uniforms & Textbooks"],
             "unit_price": Decimal("28000.00"),
-            "stock_quantity": 180,
+            "stock_quantity": 350,
         },
     )
     InventoryItem.objects.get_or_create(
@@ -866,7 +945,7 @@ def run_seed(student_count: int = 180, reset: bool = False):
         defaults={
             "category": categories["Uniforms & Textbooks"],
             "unit_price": Decimal("14500.00"),
-            "stock_quantity": 6,
+            "stock_quantity": 12,
         },
     )
     workbook_item, _ = InventoryItem.objects.get_or_create(
@@ -875,7 +954,7 @@ def run_seed(student_count: int = 180, reset: bool = False):
         defaults={
             "category": categories["Uniforms & Textbooks"],
             "unit_price": Decimal("18000.00"),
-            "stock_quantity": 150,
+            "stock_quantity": 300,
         },
     )
 
@@ -900,15 +979,20 @@ def run_seed(student_count: int = 180, reset: bool = False):
             bill_student=True,
         )
 
-    print(f"Seed completed for {school.name} ({session_26_27.name} — {current_term.name}):")
-    print(f"  Sessions: {AcademicSession.objects.count()} | Terms: {Term.objects.count()}")
+    print(f"Seed completed for {school.name} — {school.address} ({session_26_27.name} — {current_term.name}):")
+    if attached_logo:
+        print(f"  Logo attached from: {attached_logo}")
+    else:
+        print("  Logo: none found (pass --logo-path path/to/logo.png if needed)")
+    print(f"  Classes/Arms: {ClassLevel.objects.filter(school=school).count()} | Subjects: {Subject.objects.filter(school=school).count()}")
     print(f"  Students: {Student.objects.count()} (Active: {Student.objects.filter(status=Student.STATUS_ACTIVE).count()})")
     print(f"  SubjectScores: {SubjectScore.objects.count()} | DailyAttendance Rows: {DailyAttendance.objects.count()}")
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Seed Beacon Crest Academy demo data.")
-    parser.add_argument("--count", type=int, default=180, help="Number of students to seed.")
+    parser = argparse.ArgumentParser(description="Seed Matrix Bolt College (~500 students) demo data.")
+    parser.add_argument("--count", type=int, default=504, help="Number of students to seed.")
     parser.add_argument("--reset", action="store_true", help="Clear existing scores, attendance, and remarks first.")
+    parser.add_argument("--logo-path", type=str, default="", help="Path to logo image file to attach to school.")
     args = parser.parse_args()
-    run_seed(student_count=args.count, reset=args.reset)
+    run_seed(student_count=args.count, reset=args.reset, logo_path=args.logo_path)
