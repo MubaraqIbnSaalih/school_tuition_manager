@@ -1,57 +1,67 @@
 {% extends "base.html" %}
-{% block title %}Attendance Register — ResultDesk{% endblock %}
+{% block title %}Attendance Register — TAMS{% endblock %}
 
-{% block content %}
+{% block extra_head %}
 <style>
     .att-toggle-group .btn {
-        min-width: 108px;
+        min-width: 102px;
         font-weight: 600;
     }
     .att-btn-present.active {
-        background-color: #198754 !important;
-        border-color: #198754 !important;
-        color: #fff !important;
+        background-color: var(--school-primary) !important;
+        border-color: var(--school-primary) !important;
+        color: #ffffff !important;
     }
     .att-btn-absent.active {
         background-color: #dc3545 !important;
         border-color: #dc3545 !important;
-        color: #fff !important;
+        color: #ffffff !important;
     }
 </style>
+{% endblock %}
 
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
-    <div>
-        <h2 class="fw-bold mb-1">Attendance Register</h2>
-        <p class="text-muted mb-0">Binary attendance: <strong>Present = 2.0</strong>, <strong>Absent = 0.0</strong> (no half-days).</p>
-    </div>
-
-    <form method="GET" class="d-flex flex-wrap gap-2 align-items-end">
+{% block content %}
+<!-- Merged Header Band -->
+<div class="card border-0 mb-4 tams-hero-gradient">
+    <div class="card-body p-3 p-md-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
         <div>
-            <label class="form-label small fw-semibold mb-1">Term</label>
-            <select name="term" class="form-select form-select-sm" style="min-width: 195px;" onchange="this.form.submit()">
-                {% for t in ordered_terms %}
-                    <option value="{{ t.id }}" {% if selected_term and t.id == selected_term.id %}selected{% endif %}>{{ t }}</option>
-                {% endfor %}
-            </select>
+            <span class="badge rounded-pill mb-2 px-3 py-1 text-white" style="background-color: rgba(var(--school-secondary-rgb), 0.92);">
+                Academic Desk &bull; {{ selected_term|default:"Current Term" }}
+            </span>
+            <h2 class="fw-bold mb-1 text-white">Attendance Register</h2>
+            <p class="mb-0 small text-white text-opacity-75">
+                Binary attendance: <strong>Present = 2.0</strong>, <strong>Absent = 0.0</strong> (no half-days).
+            </p>
         </div>
-        <div>
-            <label class="form-label small fw-semibold mb-1">Class Arm</label>
-            {% if accessible_classes|length > 1 %}
-                <select name="class_level" class="form-select form-select-sm" style="min-width: 120px;" onchange="this.form.submit()">
-                    {% for c in accessible_classes %}
-                        <option value="{{ c.id }}" {% if selected_class and c.id == selected_class.id %}selected{% endif %}>{{ c.name }}</option>
+
+        <form method="GET" class="row g-2 align-items-end">
+            <div class="col-12 col-sm-auto">
+                <label class="form-label small fw-semibold mb-1 text-white">Term</label>
+                <select name="term" class="form-select form-select-sm" style="min-width: 185px;" onchange="this.form.submit()">
+                    {% for t in ordered_terms %}
+                        <option value="{{ t.id }}" {% if selected_term and t.id == selected_term.id %}selected{% endif %}>{{ t }}</option>
                     {% endfor %}
                 </select>
-            {% elif selected_class %}
-                <input type="hidden" name="class_level" value="{{ selected_class.id }}">
-                <div class="form-control form-control-sm bg-light fw-bold">{{ selected_class.name }}</div>
-            {% endif %}
-        </div>
-        <div>
-            <label class="form-label small fw-semibold mb-1">Date</label>
-            <input type="date" name="date" value="{{ selected_date|date:'Y-m-d' }}" class="form-control form-control-sm" onchange="this.form.submit()">
-        </div>
-    </form>
+            </div>
+            <div class="col-6 col-sm-auto">
+                <label class="form-label small fw-semibold mb-1 text-white">Class Arm</label>
+                {% if accessible_classes|length > 1 %}
+                    <select name="class_level" class="form-select form-select-sm" style="min-width: 120px;" onchange="this.form.submit()">
+                        {% for c in accessible_classes %}
+                            <option value="{{ c.id }}" {% if selected_class and c.id == selected_class.id %}selected{% endif %}>{{ c.name }}</option>
+                        {% endfor %}
+                    </select>
+                {% elif selected_class %}
+                    <input type="hidden" name="class_level" value="{{ selected_class.id }}">
+                    <div class="form-control form-control-sm fw-bold" style="background-color: var(--stm-surface-alt); color: var(--stm-ink); border-color: var(--stm-border);">{{ selected_class.name }}</div>
+                {% endif %}
+            </div>
+            <div class="col-6 col-sm-auto">
+                <label class="form-label small fw-semibold mb-1 text-white">Date</label>
+                <input type="date" name="date" value="{{ selected_date|date:'Y-m-d' }}" class="form-control form-control-sm" onchange="this.form.submit()">
+            </div>
+        </form>
+    </div>
 </div>
 
 {% if not selected_class %}
@@ -60,42 +70,42 @@
 </div>
 {% else %}
 <div class="row g-3 mb-4">
-    <div class="col-md-4">
-        <div class="card h-100">
-            <div class="card-body">
-                <div class="small text-muted mb-1">Selected Day ({{ selected_date|date:"D, d M" }})</div>
-                <div class="fs-2 fw-bold">{{ day_attendance_pct }}%</div>
-                <div class="small text-muted">
-                    Present: <strong id="livePresentCount">{{ day_present_count }}</strong> ·
-                    Absent: <strong id="liveAbsentCount">{{ day_absent_count }}</strong>
+    <div class="col-12 col-md-4">
+        <div class="card h-100" style="border-left: 4px solid var(--stm-border) !important;">
+            <div class="card-body p-3">
+                <div class="small mb-1" style="color: var(--stm-muted);">Selected Day ({{ selected_date|date:"D, d M" }})</div>
+                <div class="fs-2 fw-bold tabular-nums">{{ day_attendance_pct }}%</div>
+                <div class="small" style="color: var(--stm-muted);">
+                    Present: <strong id="livePresentCount" style="color: var(--stm-ink);">{{ day_present_count }}</strong> &middot;
+                    Absent: <strong id="liveAbsentCount" style="color: var(--stm-ink);">{{ day_absent_count }}</strong>
                 </div>
             </div>
         </div>
     </div>
-    <div class="col-md-4">
-        <div class="card h-100">
-            <div class="card-body">
-                <div class="small text-muted mb-1">
+    <div class="col-12 col-md-4">
+        <div class="card h-100" style="border-left: 4px solid var(--school-secondary) !important;">
+            <div class="card-body p-3">
+                <div class="small mb-1" style="color: var(--stm-muted);">
                     Weekly Class Attendance
                     {% if weekly_register %}({{ weekly_register.week_start|date:"d M" }} – {{ weekly_register.week_end|date:"d M" }}){% endif %}
                 </div>
-                <div class="fs-2 fw-bold text-primary">
+                <div class="fs-2 fw-bold tabular-nums" style="color: var(--school-secondary);">
                     {% if weekly_register %}{{ weekly_register.class_percentage }}%{% else %}0.0%{% endif %}
                 </div>
-                <div class="small text-muted">
+                <div class="small" style="color: var(--stm-muted);">
                     {% if weekly_register %}{{ weekly_register.total_units }} / {{ weekly_register.max_units }} units{% else %}0.0 / 0.0 units{% endif %}
                 </div>
             </div>
         </div>
     </div>
-    <div class="col-md-4">
-        <div class="card h-100">
-            <div class="card-body">
-                <div class="small text-muted mb-1">End-of-Term Class Attendance ({{ selected_term.name }})</div>
-                <div class="fs-2 fw-bold text-success">
+    <div class="col-12 col-md-4">
+        <div class="card h-100" style="border-left: 4px solid var(--school-primary) !important;">
+            <div class="card-body p-3">
+                <div class="small mb-1" style="color: var(--stm-muted);">End-of-Term Class Attendance ({{ selected_term.name }})</div>
+                <div class="fs-2 fw-bold text-success tabular-nums">
                     {% if weekly_register %}{{ weekly_register.term_percentage }}%{% else %}0.0%{% endif %}
                 </div>
-                <div class="small text-muted">
+                <div class="small" style="color: var(--stm-muted);">
                     {% if weekly_register %}{{ weekly_register.term_total_units }} / {{ weekly_register.term_max_units }} units{% else %}0.0 / 0.0 units{% endif %}
                 </div>
             </div>
@@ -104,14 +114,14 @@
 </div>
 
 <div class="card">
-    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
         <strong>Daily Roll Call — {{ selected_class.name }} ({{ selected_date|date:"d M Y" }})</strong>
         {% if can_mark and roster_rows %}
-        <div class="d-flex gap-2">
+        <div class="d-flex flex-wrap gap-2">
             <button type="button" class="btn btn-sm btn-outline-success" id="markAllPresentBtn">
                 Mark All Present
             </button>
-            <button type="submit" form="attendanceForm" class="btn btn-sm btn-primary">
+            <button type="submit" form="attendanceForm" class="btn btn-sm text-white fw-semibold" style="background-color: var(--school-primary);">
                 Save Attendance
             </button>
         </div>
@@ -126,8 +136,8 @@
 
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light">
-                        <tr class="small text-muted">
+                    <thead>
+                        <tr class="small">
                             <th>#</th>
                             <th>Student</th>
                             <th>Adm No.</th>
@@ -139,9 +149,9 @@
                     <tbody>
                         {% for row in roster_rows %}
                         <tr>
-                            <td class="tabular-nums text-muted">{{ forloop.counter }}</td>
-                            <td class="fw-semibold">{{ row.student.first_name }} {{ row.student.last_name }}</td>
-                            <td class="tabular-nums text-muted small">{{ row.student.admission_number }}</td>
+                            <td class="tabular-nums small" style="color: var(--stm-muted);">{{ forloop.counter }}</td>
+                            <td class="fw-semibold text-nowrap">{{ row.student.first_name }} {{ row.student.last_name }}</td>
+                            <td class="tabular-nums small text-nowrap" style="color: var(--stm-muted);">{{ row.student.admission_number }}</td>
                             <td class="text-center">
                                 <input type="hidden" name="status_{{ row.student.id }}" id="status_input_{{ row.student.id }}" value="{{ row.status }}">
                                 <div class="btn-group btn-group-sm att-toggle-group" role="group">
@@ -168,7 +178,7 @@
                             <td class="text-center tabular-nums fw-bold" id="units_cell_{{ row.student.id }}">
                                 {% if row.status == 'PRESENT' %}2.0{% else %}0.0{% endif %}
                             </td>
-                            <td>
+                            <td style="min-width: 150px;">
                                 <input
                                     type="text"
                                     name="note_{{ row.student.id }}"
@@ -181,7 +191,7 @@
                         </tr>
                         {% empty %}
                         <tr>
-                            <td colspan="6" class="text-center text-muted py-4">No active students in this class.</td>
+                            <td colspan="6" class="text-center py-4" style="color: var(--stm-muted);">No active students in this class.</td>
                         </tr>
                         {% endfor %}
                     </tbody>
@@ -189,8 +199,8 @@
             </div>
 
             {% if can_mark and roster_rows %}
-            <div class="card-footer bg-white d-flex justify-content-end">
-                <button type="submit" class="btn btn-primary">Save Attendance</button>
+            <div class="card-footer d-flex justify-content-end" style="background-color: var(--stm-surface-alt); border-top: 1px solid var(--stm-border);">
+                <button type="submit" class="btn text-white fw-semibold" style="background-color: var(--school-primary);">Save Attendance</button>
             </div>
             {% endif %}
         </form>

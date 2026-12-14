@@ -15,12 +15,25 @@ from .services import (
 VALID_WORKSPACES = ("registry", "bursary", "academics")
 
 
-def _resolve_active_workspace(path: str, role: str) -> str:
+def _default_role_workspace(role: str) -> str:
+    if role == StaffProfile.ROLE_BURSAR:
+        return "bursary"
+    if role == StaffProfile.ROLE_REGISTRAR:
+        return "registry"
+    if role in (
+        StaffProfile.ROLE_TEACHER,
+        StaffProfile.ROLE_HEAD_TEACHER,
+        StaffProfile.ROLE_VIEWER,
+    ):
+        return "academics"
+    return "bursary"
+
+
+def _resolve_active_workspace(path: str) -> str:
     p = (path or "").lower()
 
     if p.startswith("/academics/staff-hub"):
         return "registry"
-
     if p.startswith("/academics"):
         return "academics"
 
@@ -30,6 +43,7 @@ def _resolve_active_workspace(path: str, role: str) -> str:
         "/admissions",
         "/sessions",
         "/terms",
+        "/teachers",
     )
     if any(p.startswith(prefix) for prefix in registry_prefixes):
         return "registry"
@@ -40,10 +54,12 @@ def _resolve_active_workspace(path: str, role: str) -> str:
         "/finance",
         "/payments",
         "/payment",
+        "/record-payment",
         "/debtors",
         "/reports",
         "/fees",
         "/fee",
+        "/student-fees",
         "/inventory",
         "/invoices",
         "/paystack",
@@ -54,21 +70,33 @@ def _resolve_active_workspace(path: str, role: str) -> str:
     if any(p.startswith(prefix) for prefix in bursar_prefixes):
         return "bursary"
 
-    if role == StaffProfile.ROLE_BURSAR:
-        return "bursary"
-    if role == StaffProfile.ROLE_REGISTRAR:
-        return "registry"
-    if role in (StaffProfile.ROLE_TEACHER, StaffProfile.ROLE_HEAD_TEACHER, StaffProfile.ROLE_VIEWER):
-        return "academics"
-    return "bursary"
+    # Shared routes such as /classes/<id>/ or /students/<id>/ return "" so the
+    # active desk in session is preserved instead of being overwritten.
+    return ""
+
+
+def _school_branding_context(school: School | None) -> dict:
+    primary = (getattr(school, "primary_color", "") or "#1F5E34").strip()
+    secondary = (getattr(school, "secondary_color", "") or "#E06016").strip()
+    is_mb_demo = bool(school and "matrix bolt" in (school.name or "").lower())
+    crest_url = school.crest_url if school else ""
+    return {
+        "active_school": school,
+        "ws_school": school,
+        "school_primary_color": primary,
+        "school_secondary_color": secondary,
+        "school_crest_url": crest_url,
+        "ws_is_matrix_bolt": is_mb_demo,
+    }
 
 
 def workspace_context(request):
     user = getattr(request, "user", None)
     if not user or not user.is_authenticated:
-        return {}
+        public_school = School.objects.first()
+        return _school_branding_context(public_school)
 
-    profile = getattr(user, "staff_profile", None)
+    profile = getattr(user, "staff_profile", None) or getattr(user, "staffprofile", None)
     school = profile.school if (profile and profile.school) else School.objects.first()
     finance_role = get_user_role(user)
     academic_role = get_academic_role(user)
@@ -112,23 +140,33 @@ def workspace_context(request):
 
     session = getattr(request, "session", None)
     desk_param = (request.GET.get("desk") or "").strip().lower()
-    if desk_param in VALID_WORKSPACES and session is not None:
-        session["active_workspace"] = desk_param
+    path_ws = _resolve_active_workspace(getattr(request, "path", ""))
 
-    session_ws = session.get("active_workspace") if session is not None else None
-    if session_ws in VALID_WORKSPACES:
-        active_workspace = session_ws
+    if desk_param in VALID_WORKSPACES:
+        active_workspace = desk_param
+        if session is not None and session.get("active_workspace") != active_workspace:
+            session["active_workspace"] = active_workspace
+    elif path_ws in VALID_WORKSPACES:
+        active_workspace = path_ws
+        if session is not None and session.get("active_workspace") != active_workspace:
+            session["active_workspace"] = active_workspace
     else:
-        active_workspace = _resolve_active_workspace(getattr(request, "path", ""), effective_role)
+        session_ws = session.get("active_workspace") if session is not None else None
+        if session_ws in VALID_WORKSPACES:
+            active_workspace = session_ws
+        else:
+            active_workspace = _default_role_workspace(effective_role)
+            if session is not None:
+                session["active_workspace"] = active_workspace
 
     if allowed_workspaces and active_workspace not in allowed_workspaces:
         active_workspace = allowed_workspaces[0]
+        if session is not None and session.get("active_workspace") != active_workspace:
+            session["active_workspace"] = active_workspace
 
-    # Strictly ONLY Owner or Superuser can see the workspace switcher
     can_switch_workspace = is_owner
 
-    return {
-        "ws_school": school,
+    context = {
         "ws_role": effective_role,
         "ws_academic_role": academic_role,
         "ws_active_desk": active_workspace,
@@ -146,3 +184,5 @@ def workspace_context(request):
         "active_workspace": active_workspace,
         "can_switch_workspace": can_switch_workspace,
     }
+    context.update(_school_branding_context(school))
+    return context

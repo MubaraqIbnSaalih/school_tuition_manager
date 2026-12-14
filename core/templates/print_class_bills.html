@@ -1,28 +1,42 @@
 {% extends "base.html" %}
-{% load humanize %}
+{% load humanize static %}
 
-{% block title %}Class Bills — {{ class_level.name }}{% endblock %}
+{% block title %}Class Bills — {{ class_level.name }} | TAMS{% endblock %}
 
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2 d-print-none">
-    <div>
-        <h2 class="mb-0 fw-bold">{{ class_level.name }} — Student Fee Bills</h2>
-        <p class="text-muted small mb-0">{{ school.name|default:"School Tuition Manager" }}</p>
-    </div>
-    <div class="d-flex gap-2">
-        <button type="button" onclick="window.print()" class="btn btn-primary fw-semibold">Print All Bills</button>
-        <a href="{% url 'class_detail' class_level.id %}" class="btn btn-outline-secondary">Back to Class</a>
+<div class="card mb-4">
+    <div class="card-body p-3 p-md-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div class="d-flex align-items-center gap-3">
+            <div class="school-crest-frame" style="width: 56px; height: 56px; border-radius: 12px;">
+                <img
+                    src="{% if active_school and active_school.logo %}{{ active_school.logo.url }}{% elif school and school.logo %}{{ school.logo.url }}{% else %}{% static 'images/matrix_bolt_college_crest.png' %}{% endif %}"
+                    alt="{{ active_school.name|default:school.name|default:'School Crest' }}"
+                    data-fallback="{% static 'images/matrix_bolt_college_crest.png' %}"
+                    onerror="if (this.dataset.fallback && this.src !== this.dataset.fallback) { this.src = this.dataset.fallback; }"
+                >
+            </div>
+            <div>
+                <div class="small fw-semibold text-uppercase" style="color: var(--stm-muted); letter-spacing: 0.05em;">
+                    {{ active_school.name|default:school.name|default:"Matrix Bolt College" }}
+                </div>
+                <h2 class="mb-0 fw-bold">{{ class_level.name }} — Student Fee Bills</h2>
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2 d-print-none">
+            <button type="button" onclick="window.print()" class="btn btn-sm text-white fw-semibold" style="background-color: var(--school-primary);">Print All Bills</button>
+            <a href="{% url 'class_detail' class_level.id %}" class="btn btn-sm btn-outline-secondary fw-semibold">&larr; Back to Class</a>
+        </div>
     </div>
 </div>
 
 {% for student in students %}
-<div class="card border-0 mb-4">
-    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+<div class="card mb-4">
+    <div class="card-header p-3 p-md-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div>
             <h5 class="mb-0 fw-bold">{{ student.first_name }} {{ student.middle_name }} {{ student.last_name }}</h5>
-            <small class="text-muted">Adm. No.: {{ student.admission_number }} &bull; Class: {{ class_level.name }}</small>
+            <small style="color: var(--stm-muted);">Adm. No.: {{ student.admission_number }} &bull; Class: {{ class_level.name }}</small>
         </div>
-        <span class="badge rounded-pill bg-primary bg-opacity-10 text-primary px-3 py-2">
+        <span class="badge rounded-pill px-3 py-2" style="background-color: var(--school-primary-soft); color: var(--stm-ink);">
             Guardian: {{ student.guardian.name|default:"—" }}
         </span>
     </div>
@@ -42,16 +56,16 @@
                 <tbody>
                     {% for fee in student.fees.all %}
                     <tr>
-                        <td><code>{{ fee.invoice_number }}</code></td>
-                        <td>{{ fee.term.name }}</td>
-                        <td class="fw-semibold">{{ fee.category.name }}</td>
-                        <td class="text-end">₦{{ fee.amount|intcomma }}</td>
-                        <td class="text-end text-muted">₦{{ fee.discount_amount|intcomma }}</td>
-                        <td class="text-end fw-bold">₦{{ fee.net_amount|intcomma }}</td>
+                        <td class="text-nowrap"><code>{{ fee.invoice_number }}</code></td>
+                        <td class="text-nowrap">{{ fee.term.name }}</td>
+                        <td class="fw-semibold text-nowrap">{{ fee.category.name }}</td>
+                        <td class="text-end text-nowrap">&#8358;{{ fee.amount|intcomma }}</td>
+                        <td class="text-end text-nowrap" style="color: var(--stm-muted);">&#8358;{{ fee.discount_amount|intcomma }}</td>
+                        <td class="text-end fw-bold text-nowrap">&#8358;{{ fee.net_amount|intcomma }}</td>
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="6" class="text-center text-muted py-3">No fee invoices assigned yet.</td>
+                        <td colspan="6" class="text-center py-3" style="color: var(--stm-muted);">No fee invoices assigned yet.</td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -60,8 +74,8 @@
     </div>
 </div>
 {% empty %}
-<div class="card border-0">
-    <div class="card-body text-center text-muted py-4">No students in this class.</div>
+<div class="card">
+    <div class="card-body text-center py-4" style="color: var(--stm-muted);">No students in this class.</div>
 </div>
 {% endfor %}
 {% endblock %}

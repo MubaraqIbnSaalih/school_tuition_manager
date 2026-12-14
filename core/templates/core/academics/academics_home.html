@@ -1,102 +1,108 @@
 {% extends "base.html" %}
-{% block title %}ResultDesk — Academic Hub{% endblock %}
+{% block title %}Academic Overview — TAMS{% endblock %}
 
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
-    <div>
-        <h2 class="fw-bold mb-1">ResultDesk</h2>
-        <p class="text-muted mb-0">
-            Attendance registers, continuous assessment &amp; exams, 5.0 GPA reporting, and transcripts.
-        </p>
-    </div>
+<!-- Merged Header Band -->
+<div class="card border-0 mb-4 tams-hero-gradient">
+    <div class="card-body p-3 p-md-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <span class="badge rounded-pill mb-2 px-3 py-1 text-white" style="background-color: rgba(var(--school-secondary-rgb), 0.92);">
+                Academic Desk &bull; {{ selected_term|default:"Active Term" }}
+            </span>
+            <h2 class="fw-bold mb-1 text-white">Academic Overview</h2>
+            <p class="mb-0 small text-white text-opacity-75">
+                Attendance registers, continuous assessment &amp; exams, 5.0 GPA reporting, and transcripts.
+            </p>
+        </div>
 
-    {% if ordered_terms %}
-    <form method="GET" class="d-flex align-items-center gap-2">
-        <label for="hubTerm" class="form-label mb-0 small fw-semibold text-muted">Term:</label>
-        <select id="hubTerm" name="term" class="form-select form-select-sm" onchange="this.form.submit()">
-            {% for t in ordered_terms %}
-                <option value="{{ t.id }}" {% if selected_term and t.id == selected_term.id %}selected{% endif %}>
-                    {{ t }}
-                </option>
-            {% endfor %}
-        </select>
-    </form>
-    {% endif %}
+        {% if ordered_terms %}
+        <form method="GET" class="d-flex align-items-center gap-2">
+            <label for="hubTerm" class="form-label mb-0 small fw-semibold text-white">Term:</label>
+            <select id="hubTerm" name="term" class="form-select form-select-sm" onchange="this.form.submit()">
+                {% for t in ordered_terms %}
+                    <option value="{{ t.id }}" {% if selected_term and t.id == selected_term.id %}selected{% endif %}>
+                        {{ t }}
+                    </option>
+                {% endfor %}
+            </select>
+        </form>
+        {% endif %}
+    </div>
 </div>
 
 <div class="row g-3 mb-4">
     <div class="col-6 col-md-3">
-        <div class="card card-hover h-100">
-            <div class="card-body">
-                <div class="text-muted small">Active Term</div>
+        <div class="card card-hover h-100" style="border-left: 4px solid var(--school-primary) !important;">
+            <div class="card-body p-3">
+                <div class="small" style="color: var(--stm-muted);">Active Term</div>
                 <div class="fw-bold fs-6 mt-1">{{ selected_term|default:"Not Set" }}</div>
             </div>
         </div>
     </div>
     <div class="col-6 col-md-3">
-        <div class="card card-hover h-100">
-            <div class="card-body">
-                <div class="text-muted small">Accessible Classes</div>
+        <div class="card card-hover h-100" style="border-left: 4px solid var(--school-secondary) !important;">
+            <div class="card-body p-3">
+                <div class="small" style="color: var(--stm-muted);">Accessible Classes</div>
                 <div class="fw-bold fs-4 tabular-nums mt-1">{{ accessible_classes|length }}</div>
             </div>
         </div>
     </div>
     <div class="col-6 col-md-3">
-        <div class="card card-hover h-100">
-            <div class="card-body">
-                <div class="text-muted small">Active Subjects</div>
+        <div class="card card-hover h-100" style="border-left: 4px solid var(--school-primary) !important;">
+            <div class="card-body p-3">
+                <div class="small" style="color: var(--stm-muted);">Active Subjects</div>
                 <div class="fw-bold fs-4 tabular-nums mt-1">{{ subject_count }}</div>
             </div>
         </div>
     </div>
     <div class="col-6 col-md-3">
-        <div class="card card-hover h-100">
-            <div class="card-body">
-                <div class="text-muted small">Your Role</div>
+        <div class="card card-hover h-100" style="border-left: 4px solid var(--school-secondary) !important;">
+            <div class="card-body p-3">
+                <div class="small" style="color: var(--stm-muted);">Your Role</div>
                 <div class="fw-bold fs-6 mt-1">{{ request.user.staff_profile.get_role_display|default:role }}</div>
             </div>
         </div>
     </div>
 </div>
 
-<div class="row g-4 mb-4">
-    <div class="col-md-4">
+<div class="row g-3 g-md-4 mb-4">
+    <div class="col-12 col-md-4">
         <div class="card card-hover h-100">
-            <div class="card-body d-flex flex-column">
+            <div class="card-body p-3 p-md-4 d-flex flex-column">
                 <h5 class="fw-bold">Attendance Register</h5>
-                <p class="text-muted small flex-grow-1">
+                <p class="small flex-grow-1" style="color: var(--stm-muted);">
                     Record daily roll call using the 2-units-per-day register (2 units = full day present, 5 days = 10 units).
                 </p>
-                <a href="{% url 'attendance_register' %}{% if selected_term %}?term={{ selected_term.id }}{% endif %}" class="btn btn-primary btn-sm">
-                    Open Register
+                <a href="{% url 'attendance_register' %}{% if selected_term %}?term={{ selected_term.id }}{% endif %}" class="btn btn-sm text-white fw-semibold" style="background-color: var(--school-primary);">
+                    Open Attendance Register
                 </a>
             </div>
         </div>
     </div>
 
-    <div class="col-md-4">
+    <div class="col-12 col-md-4">
         <div class="card card-hover h-100">
-            <div class="card-body d-flex flex-column">
-                <h5 class="fw-bold">1st CA / 2nd CA / Exam Scores</h5>
-                <p class="text-muted small flex-grow-1">
-                    Enter continuous assessment and examination marks per subject and class arm with live totals.
+            <div class="card-body p-3 p-md-4 d-flex flex-column">
+                <h5 class="fw-bold">Score Entry</h5>
+                <p class="small flex-grow-1" style="color: var(--stm-muted);">
+                    Enter 1st CA, 2nd CA, and examination marks per subject and class arm with live totals.
                 </p>
-                <a href="{% url 'score_entry' %}{% if selected_term %}?term={{ selected_term.id }}{% endif %}" class="btn btn-success btn-sm">
-                    Enter Scores
+                <a href="{% url 'score_entry' %}{% if selected_term %}?term={{ selected_term.id }}{% endif %}" class="btn btn-sm text-white fw-semibold" style="background-color: var(--school-secondary);">
+                    Open Score Entry
                 </a>
             </div>
         </div>
     </div>
 
-    <div class="col-md-4">
+    <div class="col-12 col-md-4">
         <div class="card card-hover h-100">
-            <div class="card-body d-flex flex-column">
+            <div class="card-body p-3 p-md-4 d-flex flex-column">
                 <h5 class="fw-bold">Weekly Register &amp; Score Preview</h5>
-                <p class="text-muted small flex-grow-1">
+                <p class="small flex-grow-1" style="color: var(--stm-muted);">
                     Inspect weekly Mon–Fri attendance unit totals and check subject score completion before publishing.
                 </p>
-                <a href="{% url 'academic_preview' %}{% if selected_term %}?term={{ selected_term.id }}{% endif %}" class="btn btn-outline-dark btn-sm">
-                    Preview Sheets
+                <a href="{% url 'academic_preview' %}{% if selected_term %}?term={{ selected_term.id }}{% endif %}" class="btn btn-sm btn-outline-secondary fw-semibold">
+                    Open Preview Sheets
                 </a>
             </div>
         </div>
@@ -104,44 +110,44 @@
 </div>
 
 {% if can_reports %}
-<div class="row g-4 mb-4">
-    <div class="col-md-4">
+<div class="row g-3 g-md-4 mb-4">
+    <div class="col-12 col-md-4">
         <div class="card card-hover h-100">
-            <div class="card-body d-flex flex-column">
-                <h5 class="fw-bold">Class Broadsheets</h5>
-                <p class="text-muted small flex-grow-1">
-                    View full class score matrices, percentages, 5.0 GPA/CGPA, and tie-aware class positions.
+            <div class="card-body p-3 p-md-4 d-flex flex-column">
+                <h5 class="fw-bold">Broadsheets</h5>
+                <p class="small flex-grow-1" style="color: var(--stm-muted);">
+                    View full class and subject score matrices, percentages, 5.0 GPA/CGPA, and tie-aware class positions.
                 </p>
-                <a href="{% url 'broadsheet_view' %}{% if selected_term %}?term={{ selected_term.id }}{% endif %}" class="btn btn-outline-primary btn-sm">
-                    View Broadsheet
+                <a href="{% url 'broadsheet_view' %}{% if selected_term %}?term={{ selected_term.id }}{% endif %}" class="btn btn-sm fw-semibold" style="border: 1px solid var(--school-primary); color: var(--stm-ink);">
+                    Open Broadsheets
                 </a>
             </div>
         </div>
     </div>
 
-    <div class="col-md-4">
+    <div class="col-12 col-md-4">
         <div class="card card-hover h-100">
-            <div class="card-body d-flex flex-column">
-                <h5 class="fw-bold">Report Cards &amp; Remarks</h5>
-                <p class="text-muted small flex-grow-1">
+            <div class="card-body p-3 p-md-4 d-flex flex-column">
+                <h5 class="fw-bold">Report Cards</h5>
+                <p class="small flex-grow-1" style="color: var(--stm-muted);">
                     Generate mid-term or terminal report cards with 5.0 GPA, strengths/weaknesses, and teacher/principal remarks.
                 </p>
-                <a href="{% url 'report_card_lookup' %}{% if selected_term %}?term={{ selected_term.id }}{% endif %}" class="btn btn-outline-success btn-sm">
+                <a href="{% url 'report_card_lookup' %}{% if selected_term %}?term={{ selected_term.id }}{% endif %}" class="btn btn-sm fw-semibold" style="border: 1px solid var(--school-secondary); color: var(--school-secondary);">
                     Open Report Cards
                 </a>
             </div>
         </div>
     </div>
 
-    <div class="col-md-4">
+    <div class="col-12 col-md-4">
         <div class="card card-hover h-100">
-            <div class="card-body d-flex flex-column">
-                <h5 class="fw-bold">Cumulative Transcripts</h5>
-                <p class="text-muted small flex-grow-1">
+            <div class="card-body p-3 p-md-4 d-flex flex-column">
+                <h5 class="fw-bold">Transcripts</h5>
+                <p class="small flex-grow-1" style="color: var(--stm-muted);">
                     Review multi-session academic history, term-by-term GPA progression, and cumulative CGPA.
                 </p>
-                <a href="{% url 'transcript_lookup' %}" class="btn btn-outline-secondary btn-sm">
-                    Search Transcripts
+                <a href="{% url 'transcript_lookup' %}" class="btn btn-sm btn-outline-secondary fw-semibold">
+                    Open Transcripts
                 </a>
             </div>
         </div>
@@ -149,10 +155,10 @@
 </div>
 {% endif %}
 
-<div class="row g-4">
-    <div class="col-lg-6">
-        <div class="card">
-            <div class="card-header bg-white">Your Active Class Teacher Assignments</div>
+<div class="row g-3 g-md-4">
+    <div class="col-12 col-lg-6">
+        <div class="card h-100">
+            <div class="card-header">Your Active Class Teacher Assignments</div>
             <div class="card-body p-0">
                 <div class="table-responsive">
                     <table class="table table-hover mb-0">
@@ -172,7 +178,7 @@
                             </tr>
                             {% empty %}
                             <tr>
-                                <td colspan="3" class="text-muted text-center py-3">No active class teacher assignments.</td>
+                                <td colspan="3" class="text-center py-3" style="color: var(--stm-muted);">No active class teacher assignments.</td>
                             </tr>
                             {% endfor %}
                         </tbody>
@@ -182,9 +188,9 @@
         </div>
     </div>
 
-    <div class="col-lg-6">
-        <div class="card">
-            <div class="card-header bg-white">Your Active Subject Assignments</div>
+    <div class="col-12 col-lg-6">
+        <div class="card h-100">
+            <div class="card-header">Your Active Subject Assignments</div>
             <div class="card-body p-0">
                 <div class="table-responsive">
                     <table class="table table-hover mb-0">
@@ -204,7 +210,7 @@
                             </tr>
                             {% empty %}
                             <tr>
-                                <td colspan="3" class="text-muted text-center py-3">No active subject assignments.</td>
+                                <td colspan="3" class="text-center py-3" style="color: var(--stm-muted);">No active subject assignments.</td>
                             </tr>
                             {% endfor %}
                         </tbody>

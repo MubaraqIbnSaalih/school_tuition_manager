@@ -1,16 +1,26 @@
 {% extends "base.html" %}
-{% block title %}Cumulative Transcripts — ResultDesk{% endblock %}
+{% block title %}Transcripts — TAMS{% endblock %}
 
 {% block content %}
-<div class="mb-4">
-    <h2 class="fw-bold mb-1">Cumulative Student Transcripts</h2>
-    <p class="text-muted mb-0">Search any student to compile their multi-session academic history and CGPA.</p>
+<!-- Merged Header Band -->
+<div class="card border-0 mb-4 tams-hero-gradient">
+    <div class="card-body p-3 p-md-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <span class="badge rounded-pill mb-2 px-3 py-1 text-white" style="background-color: rgba(var(--school-secondary-rgb), 0.92);">
+                Academic Desk &bull; Cumulative Records
+            </span>
+            <h2 class="fw-bold mb-1 text-white">Transcripts</h2>
+            <p class="mb-0 small text-white text-opacity-75">
+                Search any student to compile their multi-session academic history and cumulative CGPA.
+            </p>
+        </div>
+    </div>
 </div>
 
 <div class="card mb-4">
-    <div class="card-body">
+    <div class="card-body p-3 p-md-4">
         <form method="GET" class="row g-2">
-            <div class="col-md-9">
+            <div class="col-12 col-md-9">
                 <input
                     type="text"
                     name="q"
@@ -19,18 +29,23 @@
                     placeholder="Search by first name, last name, or admission number..."
                 >
             </div>
-            <div class="col-md-3">
-                <button type="submit" class="btn btn-primary w-100">Search Student</button>
+            <div class="col-12 col-md-3">
+                <button type="submit" class="btn text-white fw-semibold w-100" style="background-color: var(--school-primary);">Search Student</button>
             </div>
         </form>
     </div>
 </div>
 
 <div class="card">
-    <div class="card-header bg-white">Students ({{ students|length }})</div>
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span>Students</span>
+        <span class="badge" style="background-color: var(--stm-surface-alt); color: var(--stm-muted); border: 1px solid var(--stm-border);">
+            {{ students|length }} Found
+        </span>
+    </div>
     <div class="card-body p-0">
         <div class="table-responsive">
-            <table class="table table-hover mb-0">
+            <table class="table table-hover align-middle mb-0">
                 <thead>
                     <tr>
                         <th>Admission No.</th>
@@ -43,19 +58,23 @@
                 <tbody>
                     {% for st in students %}
                     <tr>
-                        <td class="tabular-nums text-muted">{{ st.admission_number }}</td>
-                        <td class="fw-semibold">{{ st.first_name }} {{ st.last_name }}</td>
-                        <td>{{ st.class_level.name|default:"—" }}</td>
-                        <td>{{ st.get_status_display }}</td>
-                        <td class="text-end">
-                            <a href="{% url 'student_transcript' st.id %}" class="btn btn-sm btn-outline-success">
+                        <td class="tabular-nums small text-nowrap" style="color: var(--stm-muted);">{{ st.admission_number }}</td>
+                        <td class="fw-semibold text-nowrap">{{ st.first_name }} {{ st.last_name }}</td>
+                        <td class="text-nowrap">{{ st.class_level.name|default:"—" }}</td>
+                        <td>
+                            <span class="badge" style="background-color: var(--stm-surface-alt); color: var(--stm-ink); border: 1px solid var(--stm-border);">
+                                {{ st.get_status_display }}
+                            </span>
+                        </td>
+                        <td class="text-end text-nowrap">
+                            <a href="{% url 'student_transcript' st.id %}" class="btn btn-sm fw-semibold" style="border: 1px solid var(--school-primary); color: var(--stm-ink);">
                                 View Transcript
                             </a>
                         </td>
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="5" class="text-center text-muted py-4">No matching students found.</td>
+                        <td colspan="5" class="text-center py-4" style="color: var(--stm-muted);">No matching students found.</td>
                     </tr>
                     {% endfor %}
                 </tbody>

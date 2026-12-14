@@ -1,34 +1,38 @@
 {% extends "base.html" %}
 {% load humanize %}
 
+{% block title %}{{ class_level.name }} — Class Ledger | TAMS{% endblock %}
+
 {% block content %}
-<div class="card border-0 mb-4" style="background: linear-gradient(125deg, #0f172a 0%, #1e3a8a 65%, #065f46 100%); color: #ffffff;">
-    <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+<div class="card border-0 mb-4 tams-hero-gradient">
+    <div class="card-body p-3 p-md-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
         <div>
             <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                <span class="badge rounded-pill bg-white text-dark fw-semibold px-3 py-1">
+                <span class="badge rounded-pill bg-light text-dark fw-semibold px-3 py-1">
                     Active Term: {{ active_term|default:current_term|default:"Not Configured" }}
                 </span>
                 {% if current_term %}
-                    <span class="badge rounded-pill bg-white bg-opacity-15 text-white px-3 py-1">
+                    <span class="badge rounded-pill px-3 py-1 text-white" style="background-color: rgba(var(--school-secondary-rgb), 0.92);">
                         Current Term: {{ current_term }}
                     </span>
                 {% endif %}
             </div>
             <h2 class="mb-1 fw-bold text-white">{{ class_level.name }}</h2>
             <p class="mb-0 small text-white text-opacity-75">
-                Showing figures for <strong>{{ active_term|default:current_term|default:"All Terms" }}</strong>. Select students to confirm enrollment status, promote to another class, or generate invoices.
+                Showing figures for <strong class="text-white">{{ active_term|default:current_term|default:"All Terms" }}</strong>. Select students to confirm enrollment status, promote to another class, or generate invoices.
             </p>
         </div>
         <div class="d-flex flex-wrap gap-2">
-            <a href="{% url 'register_student_in_class' class_level.id %}" class="btn btn-success fw-semibold shadow-sm">
+            {% if can_manage_student_status %}
+            <a href="{% url 'register_student_in_class' class_level.id %}?desk=registry" class="btn btn-sm btn-success fw-semibold">
                 + Register Student in {{ class_level.name }}
             </a>
-            <a href="{% url 'export_class_students' class_level.id %}?{% if filter_category %}filter_category={{ filter_category|urlencode }}&{% endif %}{% if filter_status %}filter_status={{ filter_status }}{% endif %}"
-               class="btn btn-light text-dark fw-semibold">
+            {% endif %}
+            <a href="{% url 'export_class_students' class_level.id %}?{% if filter_category %}filter_category={{ filter_category|urlencode }}&{% endif %}{% if filter_status %}filter_status={{ filter_status }}&{% endif %}desk={{ active_workspace|default:'bursary' }}"
+               class="btn btn-sm btn-light text-dark fw-semibold">
                 Export Excel (.xlsx)
             </a>
-            <a href="{% url 'dashboard' %}" class="btn btn-outline-light">
+            <a href="{% url 'dashboard' %}?desk=bursary" class="btn btn-sm btn-outline-light fw-semibold">
                 Dashboard
             </a>
         </div>
@@ -36,22 +40,22 @@
 </div>
 
 <!-- Term Financial Summary Cards -->
-<div class="row g-3 mb-4">
-    <div class="col-sm-6 col-xl-3">
-        <div class="card border-0 shadow-sm h-100" style="border-left: 4px solid #1e3a8a !important;">
-            <div class="card-body">
-                <div class="small text-muted fw-semibold text-uppercase">
+<div class="row g-3 mb-4 tabular-nums">
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="card h-100" style="border-left: 4px solid var(--school-primary) !important;">
+            <div class="card-body p-3 p-md-4">
+                <div class="small fw-semibold text-uppercase" style="color: var(--stm-muted);">
                     Class Expected ({{ active_term.name|default:"Term" }})
                 </div>
-                <div class="fs-4 fw-bold text-dark mt-1">&#8358;{{ class_expected|floatformat:2|intcomma }}</div>
+                <div class="fs-4 fw-bold mt-1">&#8358;{{ class_expected|floatformat:2|intcomma }}</div>
             </div>
         </div>
     </div>
 
-    <div class="col-sm-6 col-xl-3">
-        <div class="card border-0 shadow-sm h-100" style="border-left: 4px solid #065f46 !important;">
-            <div class="card-body">
-                <div class="small text-muted fw-semibold text-uppercase">
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="card h-100" style="border-left: 4px solid #10b981 !important;">
+            <div class="card-body p-3 p-md-4">
+                <div class="small fw-semibold text-uppercase" style="color: var(--stm-muted);">
                     Class Collected ({{ active_term.name|default:"Term" }})
                 </div>
                 <div class="fs-4 fw-bold text-success mt-1">&#8358;{{ class_collected|floatformat:2|intcomma }}</div>
@@ -59,10 +63,10 @@
         </div>
     </div>
 
-    <div class="col-sm-6 col-xl-3">
-        <div class="card border-0 shadow-sm h-100" style="border-left: 4px solid #dc2626 !important;">
-            <div class="card-body">
-                <div class="small text-muted fw-semibold text-uppercase">
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="card h-100" style="border-left: 4px solid #ef4444 !important;">
+            <div class="card-body p-3 p-md-4">
+                <div class="small fw-semibold text-uppercase" style="color: var(--stm-muted);">
                     Class Outstanding ({{ active_term.name|default:"Term" }})
                 </div>
                 <div class="fs-4 fw-bold text-danger mt-1">&#8358;{{ class_outstanding|floatformat:2|intcomma }}</div>
@@ -70,24 +74,27 @@
         </div>
     </div>
 
-    <div class="col-sm-6 col-xl-3">
-        <div class="card border-0 shadow-sm h-100" style="border-left: 4px solid #d97706 !important;">
-            <div class="card-body">
-                <div class="small text-muted fw-semibold text-uppercase">Collection Rate</div>
-                <div class="fs-4 fw-bold text-warning mt-1">{{ class_rate }}%</div>
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="card h-100" style="border-left: 4px solid var(--school-secondary) !important;">
+            <div class="card-body p-3 p-md-4">
+                <div class="small fw-semibold text-uppercase" style="color: var(--stm-muted);">Collection Rate</div>
+                <div class="fs-4 fw-bold mt-1" style="color: var(--school-secondary);">{{ class_rate }}%</div>
             </div>
         </div>
     </div>
 </div>
 
 <!-- Filter Bar & Invoice Generator -->
-<div class="card border-0 shadow-sm mb-4">
-    <div class="card-body">
+<div class="card mb-4">
+    <div class="card-body p-3 p-md-4">
         <div class="row g-3 align-items-end">
-            <div class="col-xl-8">
+            <div class="col-12 col-xl-8">
                 <form method="get" class="row g-2 align-items-end">
-                    <div class="col-sm-6 col-md-3">
-                        <label class="form-label small fw-semibold text-muted">Term</label>
+                    {% if active_workspace %}
+                        <input type="hidden" name="desk" value="{{ active_workspace }}">
+                    {% endif %}
+                    <div class="col-12 col-sm-6 col-md-3">
+                        <label class="form-label small fw-semibold" style="color: var(--stm-muted);">Term</label>
                         <select name="term_id" class="form-select form-select-sm" onchange="this.form.submit()">
                             {% for t in terms %}
                                 <option value="{{ t.id }}" {% if active_term and t.id == active_term.id %}selected{% endif %}>
@@ -97,8 +104,8 @@
                         </select>
                     </div>
 
-                    <div class="col-sm-6 col-md-3">
-                        <label class="form-label small fw-semibold text-muted">Enrollment Status</label>
+                    <div class="col-12 col-sm-6 col-md-3">
+                        <label class="form-label small fw-semibold" style="color: var(--stm-muted);">Enrollment Status</label>
                         <select name="filter_enrollment" class="form-select form-select-sm" onchange="this.form.submit()">
                             <option value="">All Statuses</option>
                             {% for val, label in status_choices %}
@@ -109,8 +116,8 @@
                         </select>
                     </div>
 
-                    <div class="col-sm-6 col-md-3">
-                        <label class="form-label small fw-semibold text-muted">Payment Status</label>
+                    <div class="col-12 col-sm-6 col-md-3">
+                        <label class="form-label small fw-semibold" style="color: var(--stm-muted);">Payment Status</label>
                         <select name="filter_status" class="form-select form-select-sm" onchange="this.form.submit()">
                             <option value="">All Payment States</option>
                             <option value="owing" {% if filter_status == "owing" %}selected{% endif %}>Owing</option>
@@ -118,8 +125,8 @@
                         </select>
                     </div>
 
-                    <div class="col-sm-6 col-md-3">
-                        <label class="form-label small fw-semibold text-muted">Fee Category</label>
+                    <div class="col-12 col-sm-6 col-md-3">
+                        <label class="form-label small fw-semibold" style="color: var(--stm-muted);">Fee Category</label>
                         <div class="d-flex gap-1">
                             <select name="filter_category" class="form-select form-select-sm" onchange="this.form.submit()">
                                 <option value="">All Categories</option>
@@ -129,17 +136,17 @@
                                     </option>
                                 {% endfor %}
                             </select>
-                            <a href="{% url 'class_detail' class_level.id %}" class="btn btn-sm btn-outline-secondary">Reset</a>
+                            <a href="{% url 'class_detail' class_level.id %}?desk={{ active_workspace|default:'bursary' }}" class="btn btn-sm btn-outline-secondary">Reset</a>
                         </div>
                     </div>
                 </form>
             </div>
 
-            <div class="col-xl-4">
+            <div class="col-12 col-xl-4">
                 <form method="post" action="{% url 'generate_invoices' class_level.id %}" class="row g-2 align-items-end">
                     {% csrf_token %}
                     <div class="col-8">
-                        <label class="form-label small fw-semibold text-muted">Generate Term Bills (Active Only)</label>
+                        <label class="form-label small fw-semibold" style="color: var(--stm-muted);">Generate Term Bills (Active Only)</label>
                         <select name="term" class="form-select form-select-sm">
                             {% for t in terms %}
                                 <option value="{{ t.id }}" {% if active_term and t.id == active_term.id %}selected{% endif %}>
@@ -149,7 +156,7 @@
                         </select>
                     </div>
                     <div class="col-4">
-                        <button type="submit" class="btn btn-sm btn-primary fw-semibold w-100">Bill Class</button>
+                        <button type="submit" class="btn btn-sm fw-semibold w-100 text-white" style="background-color: var(--school-primary); border-color: var(--school-primary);">Bill Class</button>
                     </div>
                 </form>
             </div>
@@ -165,21 +172,21 @@
     {% endif %}
 
     {% if can_manage_student_status %}
-    <div class="card border-0 shadow-sm mb-4" style="border-left: 4px solid #1e3a8a !important;">
-        <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div class="card mb-4" style="border-left: 4px solid var(--school-secondary) !important;">
+        <div class="card-header py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div>
                 <h6 class="mb-0 fw-bold">Batch Enrollment Status &amp; Class Promotion</h6>
-                <small class="text-muted">Check students in {{ class_level.name }} to update status or move them to another class.</small>
+                <small style="color: var(--stm-muted);">Check students in {{ class_level.name }} to update status or move them to another class.</small>
             </div>
-            <span class="badge bg-primary bg-opacity-10 text-primary" id="classSelectedBadge">0 selected</span>
+            <span class="badge" style="background-color: var(--school-secondary-soft); color: var(--school-secondary);" id="classSelectedBadge">0 selected</span>
         </div>
-        <div class="card-body">
+        <div class="card-body p-3 p-md-4">
             <div class="row g-3 align-items-end">
-                <div class="col-lg-7">
-                    <div class="p-3 rounded-3 bg-light border">
-                        <div class="small fw-bold text-dark mb-2">A. Set Enrollment Status for Checked Students</div>
+                <div class="col-12 col-lg-7">
+                    <div class="p-3 rounded-3 h-100" style="background-color: var(--stm-surface-alt); border: 1px solid var(--stm-border);">
+                        <div class="small fw-bold mb-2">A. Set Enrollment Status for Checked Students</div>
                         <div class="row g-2 align-items-center">
-                            <div class="col-md-4">
+                            <div class="col-12 col-md-4">
                                 <select name="new_status" class="form-select form-select-sm">
                                     {% for val, label in status_choices %}
                                         <option value="{{ val }}" {% if val == "ACTIVE" %}selected{% endif %}>
@@ -188,7 +195,7 @@
                                     {% endfor %}
                                 </select>
                             </div>
-                            <div class="col-md-5">
+                            <div class="col-12 col-md-5">
                                 <select name="bill_term_id" class="form-select form-select-sm">
                                     <option value="">Don't auto-generate bills</option>
                                     {% for t in terms %}
@@ -198,7 +205,7 @@
                                     {% endfor %}
                                 </select>
                             </div>
-                            <div class="col-md-3">
+                            <div class="col-12 col-md-3">
                                 <button
                                     type="submit"
                                     name="class_batch_action"
@@ -212,11 +219,11 @@
                     </div>
                 </div>
 
-                <div class="col-lg-5">
-                    <div class="p-3 rounded-3 bg-light border">
-                        <div class="small fw-bold text-dark mb-2">B. Promote Checked Students to Class</div>
+                <div class="col-12 col-lg-5">
+                    <div class="p-3 rounded-3 h-100" style="background-color: var(--stm-surface-alt); border: 1px solid var(--stm-border);">
+                        <div class="small fw-bold mb-2">B. Promote Checked Students to Class</div>
                         <div class="row g-2 align-items-center">
-                            <div class="col-md-7">
+                            <div class="col-12 col-md-7">
                                 <select name="target_class_id" class="form-select form-select-sm">
                                     <option value="">-- Select Target Class --</option>
                                     {% for cls in all_classes %}
@@ -224,12 +231,13 @@
                                     {% endfor %}
                                 </select>
                             </div>
-                            <div class="col-md-5">
+                            <div class="col-12 col-md-5">
                                 <button
                                     type="submit"
                                     name="class_batch_action"
                                     value="promote_class"
-                                    class="btn btn-sm btn-primary fw-semibold w-100"
+                                    class="btn btn-sm fw-semibold w-100 text-white"
+                                    style="background-color: var(--school-primary); border-color: var(--school-primary);"
                                 >
                                     Promote
                                 </button>
@@ -243,15 +251,15 @@
     {% endif %}
 
     <!-- Students Table -->
-    <div class="card border-0 shadow-sm">
-        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+    <div class="card">
+        <div class="card-header py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
             <h5 class="mb-0 fw-bold">Students in {{ class_level.name }} ({{ students|length }})</h5>
-            <span class="small text-muted">Term: {{ active_term|default:"—" }}</span>
+            <span class="small" style="color: var(--stm-muted);">Term: {{ active_term|default:"—" }}</span>
         </div>
         <div class="card-body p-0">
-            <div class="table-responsive">
+            <div class="table-responsive tabular-nums">
                 <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light">
+                    <thead>
                         <tr>
                             <th style="width: 40px;">
                                 <input type="checkbox" class="form-check-input" id="selectAllClassStudents" aria-label="Select all students">
@@ -278,38 +286,38 @@
                                     aria-label="Select {{ student.first_name }} {{ student.last_name }}"
                                 >
                             </td>
-                            <td><code>{{ student.admission_number }}</code></td>
-                            <td class="fw-semibold">
-                                <a href="{% url 'student_detail' student.id %}" class="text-decoration-none text-dark">
+                            <td class="text-nowrap"><code>{{ student.admission_number }}</code></td>
+                            <td class="fw-semibold text-nowrap">
+                                <a href="{% url 'student_detail' student.id %}?desk={{ active_workspace|default:'bursary' }}" class="text-decoration-none">
                                     {{ student.first_name }} {{ student.middle_name }} {{ student.last_name }}
                                 </a>
                             </td>
-                            <td>
+                            <td class="text-nowrap">
                                 {% if student.status == "ACTIVE" %}
-                                    <span class="badge bg-success bg-opacity-10 text-success">Active</span>
+                                    <span class="badge bg-success bg-opacity-25 text-success">Active</span>
                                 {% elif student.status == "WITHDRAWN" %}
-                                    <span class="badge bg-danger bg-opacity-10 text-danger">Withdrawn</span>
+                                    <span class="badge bg-danger bg-opacity-25 text-danger">Withdrawn</span>
                                 {% else %}
-                                    <span class="badge bg-secondary bg-opacity-10 text-secondary">{{ student.get_status_display }}</span>
+                                    <span class="badge bg-secondary bg-opacity-25" style="color: var(--stm-muted);">{{ student.get_status_display }}</span>
                                 {% endif %}
                             </td>
-                            <td class="text-end">&#8358;{{ student.total_owed|floatformat:2 }}</td>
-                            <td class="text-end text-success">&#8358;{{ student.total_paid|floatformat:2 }}</td>
-                            <td class="text-end fw-semibold {% if student.balance > 0 %}text-danger{% endif %}">
+                            <td class="text-end text-nowrap">&#8358;{{ student.total_owed|floatformat:2 }}</td>
+                            <td class="text-end text-success text-nowrap">&#8358;{{ student.total_paid|floatformat:2 }}</td>
+                            <td class="text-end fw-semibold text-nowrap {% if student.balance > 0 %}text-danger{% endif %}">
                                 &#8358;{{ student.balance|floatformat:2 }}
                             </td>
-                            <td>
+                            <td class="text-nowrap">
                                 <span class="badge bg-{{ student.status_color }}">{{ student.pay_status }}</span>
                             </td>
-                            <td class="text-end">
-                                <a href="{% url 'student_detail' student.id %}" class="btn btn-sm btn-outline-primary">
+                            <td class="text-end text-nowrap">
+                                <a href="{% url 'student_detail' student.id %}?desk={{ active_workspace|default:'bursary' }}" class="btn btn-sm" style="border: 1px solid var(--school-primary); color: var(--stm-ink);">
                                     Ledger
                                 </a>
                             </td>
                         </tr>
                         {% empty %}
                         <tr>
-                            <td colspan="9" class="text-center py-5 text-muted">
+                            <td colspan="9" class="text-center py-5" style="color: var(--stm-muted);">
                                 No students match the selected filters for {{ class_level.name }}.
                             </td>
                         </tr>

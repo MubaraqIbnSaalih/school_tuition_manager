@@ -1,49 +1,60 @@
 {% extends "base.html" %}
-{% block title %}Welcome — {{ school.name }}{% endblock %}
+{% load static %}
+{% block title %}Welcome — {{ school.name }} | TAMS{% endblock %}
 
 {% block content %}
-<div class="py-3">
-    <div class="card border-0 shadow-sm mb-4 overflow-hidden">
-        <div class="card-body p-4 p-md-5 bg-white">
+<div class="py-2">
+    <div class="card border-0 mb-4 tams-hero-gradient overflow-hidden">
+        <div class="card-body p-3 p-md-5">
             <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
-                <div>
-                    <span class="badge bg-primary bg-opacity-10 text-primary fw-semibold px-3 py-2 mb-2">
-                        Welcome back, {{ request.user.get_full_name|default:request.user.username }}
-                    </span>
-                    <h2 class="fw-bold mb-1">{{ school.name }}</h2>
-                    {% if school.address %}
-                        <p class="text-muted mb-2">{{ school.address }}</p>
-                    {% endif %}
-                    <div class="d-flex flex-wrap gap-3 small text-secondary mt-3">
-                        <span><strong>Active Term:</strong> {{ current_term|default:"Not Set" }}</span>
-                        <span>•</span>
-                        <span><strong>Active Students:</strong> {{ active_students_count }}</span>
-                        <span>•</span>
-                        <span><strong>Classes / Arms:</strong> {{ classes_count }}</span>
+                <div class="d-flex align-items-start gap-3">
+                    <div class="school-crest-frame" style="width: 58px; height: 58px; border-radius: 12px;">
+                        <img
+                            src="{% if school.logo %}{{ school.logo.url }}{% else %}{% static 'images/matrix_bolt_college_crest.png' %}{% endif %}"
+                            alt="{{ school.name }}"
+                            data-fallback="{% static 'images/matrix_bolt_college_crest.png' %}"
+                            onerror="if (this.dataset.fallback && this.src !== this.dataset.fallback) { this.src = this.dataset.fallback; }"
+                        >
+                    </div>
+                    <div>
+                        <span class="badge rounded-pill mb-2 px-3 py-1 text-white" style="background-color: rgba(var(--school-secondary-rgb), 0.92);">
+                            Welcome back, {{ request.user.get_full_name|default:request.user.username }}
+                        </span>
+                        <h2 class="fw-bold mb-1 text-white">{{ school.name }}</h2>
+                        {% if school.address %}
+                            <p class="mb-2 small text-white text-opacity-75">{{ school.address }}</p>
+                        {% endif %}
+                        <div class="d-flex flex-wrap gap-3 small mt-3 text-white text-opacity-75">
+                            <span><strong class="text-white">Active Term:</strong> {{ current_term|default:"Not Set" }}</span>
+                            <span>&bull;</span>
+                            <span><strong class="text-white">Active Students:</strong> {{ active_students_count }}</span>
+                            <span>&bull;</span>
+                            <span><strong class="text-white">Classes / Arms:</strong> {{ classes_count }}</span>
+                        </div>
                     </div>
                 </div>
             </div>
         </div>
     </div>
 
-    <h6 class="text-uppercase text-muted fw-bold small mb-3" style="letter-spacing: 0.06em;">
+    <h6 class="text-uppercase fw-bold small mb-3" style="letter-spacing: 0.06em; color: var(--stm-muted);">
         Select a Workspace Desk
     </h6>
 
     <div class="row g-4">
         {% if can_registry %}
-        <div class="col-md-4">
-            <div class="card card-hover h-100 border-0 shadow-sm">
-                <div class="card-body p-4 d-flex flex-column">
-                    <div class="badge bg-purple text-white align-self-start mb-3" style="background-color: #7c3aed;">
-                        RegistryDesk
-                    </div>
+        <div class="col-12 col-md-4">
+            <div class="card card-hover h-100">
+                <div class="card-body p-3 p-md-4 d-flex flex-column">
+                    <span class="badge text-white align-self-start mb-3" style="background-color: var(--school-secondary);">
+                        Registry Desk
+                    </span>
                     <h5 class="fw-bold">Admissions &amp; Student Registry</h5>
-                    <p class="text-muted small flex-grow-1">
+                    <p class="small flex-grow-1" style="color: var(--stm-muted);">
                         Admit new students, manage term rosters, configure sessions, terms, classes, compulsory class subjects, and teacher roles.
                     </p>
-                    <a href="{% url 'student_list' %}" class="btn btn-outline-dark fw-semibold w-100 mt-2">
-                        Open RegistryDesk →
+                    <a href="{% url 'student_list' %}" class="btn fw-semibold w-100 mt-2" style="border: 1px solid var(--school-secondary); color: var(--school-secondary);">
+                        Open Registry Desk &rarr;
                     </a>
                 </div>
             </div>
@@ -51,18 +62,18 @@
         {% endif %}
 
         {% if can_bursary %}
-        <div class="col-md-4">
-            <div class="card card-hover h-100 border-0 shadow-sm">
-                <div class="card-body p-4 d-flex flex-column">
-                    <div class="badge bg-primary align-self-start mb-3">
-                        BursarDesk
-                    </div>
+        <div class="col-12 col-md-4">
+            <div class="card card-hover h-100">
+                <div class="card-body p-3 p-md-4 d-flex flex-column">
+                    <span class="badge text-white align-self-start mb-3" style="background-color: var(--school-primary);">
+                        Bursary Desk
+                    </span>
                     <h5 class="fw-bold">Tuition, Payments &amp; Ledger</h5>
-                    <p class="text-muted small flex-grow-1">
+                    <p class="small flex-grow-1" style="color: var(--stm-muted);">
                         Record cash/bank/Paystack payments, allocate fees, generate bills, track debtors, manage inventory, and set fee structures.
                     </p>
-                    <a href="{% url 'dashboard' %}" class="btn btn-primary fw-semibold w-100 mt-2">
-                        Open BursarDesk →
+                    <a href="{% url 'dashboard' %}" class="btn text-white fw-semibold w-100 mt-2" style="background-color: var(--school-primary);">
+                        Open Bursary Desk &rarr;
                     </a>
                 </div>
             </div>
@@ -70,18 +81,18 @@
         {% endif %}
 
         {% if can_academics %}
-        <div class="col-md-4">
-            <div class="card card-hover h-100 border-0 shadow-sm">
-                <div class="card-body p-4 d-flex flex-column">
-                    <div class="badge bg-success align-self-start mb-3">
-                        ResultDesk
-                    </div>
+        <div class="col-12 col-md-4">
+            <div class="card card-hover h-100">
+                <div class="card-body p-3 p-md-4 d-flex flex-column">
+                    <span class="badge text-white align-self-start mb-3" style="background-color: var(--school-primary);">
+                        Academic Desk
+                    </span>
                     <h5 class="fw-bold">Attendance, Scores &amp; Results</h5>
-                    <p class="text-muted small flex-grow-1">
+                    <p class="small flex-grow-1" style="color: var(--stm-muted);">
                         Mark daily attendance, enter 1st CA / 2nd CA / Exam scores, inspect broadsheets, and print 5.0 GPA report cards &amp; transcripts.
                     </p>
-                    <a href="{% url 'academics_home' %}" class="btn btn-success fw-semibold w-100 mt-2">
-                        Open ResultDesk →
+                    <a href="{% url 'academics_home' %}" class="btn text-white fw-semibold w-100 mt-2" style="background-color: var(--school-secondary);">
+                        Open Academic Desk &rarr;
                     </a>
                 </div>
             </div>

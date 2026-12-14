@@ -1,26 +1,61 @@
 {% load static %}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#1e3a8a">
+    <meta name="theme-color" content="{{ active_school.primary_color|default:'#1F5E34' }}">
     <title>{% block title %}TAMS — Tuition &amp; Academic Management for Schools{% endblock %}</title>
-    <link rel="manifest" href="{% static 'manifest.json' %}">
+    <link rel="manifest" href="{% static 'images/manifest.json' %}">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem("tams_ui_theme");
+                if (saved === "light" || saved === "dark") {
+                    document.documentElement.setAttribute("data-theme", saved);
+                }
+            } catch (e) {}
+        })();
+    </script>
     <style>
         :root {
+            --school-primary: {{ active_school.primary_color|default:"#1F5E34" }};
+            --school-primary-rgb: {{ active_school.primary_rgb|default:"31, 94, 52" }};
+            --school-primary-soft: rgba(var(--school-primary-rgb), 0.16);
+
+            --school-secondary: {{ active_school.secondary_color|default:"#E06016" }};
+            --school-secondary-rgb: {{ active_school.secondary_rgb|default:"224, 96, 22" }};
+            --school-secondary-soft: rgba(var(--school-secondary-rgb), 0.16);
+        }
+
+        :root,
+        [data-theme="dark"] {
+            --stm-bg: #090d16;
+            --stm-surface: #111827;
+            --stm-surface-alt: #0f172a;
+            --stm-ink: #f8fafc;
+            --stm-muted: #94a3b8;
+            --stm-border: rgba(148, 163, 184, 0.18);
+            --stm-drawer: rgba(11, 16, 28, 0.98);
+            --stm-crest-bg: #ffffff;
+            --stm-row-hover: rgba(255, 255, 255, 0.04);
+            --stm-shadow: 0 8px 24px -6px rgba(0, 0, 0, 0.45);
+            --tams-wm-opacity: 0.13;
+        }
+
+        [data-theme="light"] {
             --stm-bg: #f3f5f9;
             --stm-surface: #ffffff;
+            --stm-surface-alt: #f8fafc;
             --stm-ink: #0f172a;
             --stm-muted: #64748b;
             --stm-border: #e2e8f0;
-            --stm-primary: #2563eb;
-            --stm-primary-hover: #1d4ed8;
-            --stm-success: #059669;
-            --stm-danger: #dc2626;
-            --stm-accent: #ea580c;
-            --stm-drawer: rgba(17, 24, 39, 0.96);
+            --stm-drawer: rgba(17, 24, 39, 0.98);
+            --stm-crest-bg: #ffffff;
+            --stm-row-hover: rgba(15, 23, 42, 0.03);
+            --stm-shadow: 0 4px 16px -4px rgba(15, 23, 42, 0.06);
+            --tams-wm-opacity: 0.13;
         }
 
         body {
@@ -30,53 +65,82 @@
             background-color: var(--stm-bg);
             color: var(--stm-ink);
             font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            overflow-x: hidden;
         }
 
         .tabular-nums {
             font-variant-numeric: tabular-nums;
         }
 
+        .school-crest-frame {
+                background: transparent !important;
+                border: none !important;
+                padding: 0 !important;
+                box-shadow: none !important;
+                border-radius: 0 !important;
+                overflow: visible !important;
+            }
+
+            .school-crest-frame img {
+                width: 100%;
+                height: 100%;
+                object-fit: contain;
+                background: transparent !important;
+                border-radius: 0 !important;
+            }
+
+            /* On dark headers/cards, blend out any solid white background on the image */
+            [data-theme="dark"] .tams-top-identity-strip .school-crest-frame img,
+            [data-theme="dark"] .tams-hero-gradient .school-crest-frame img,
+            [data-theme="dark"] .sidebar-offcanvas .school-crest-frame img {
+                mix-blend-mode: screen;
+            }
+
         .floating-menu-btn {
             position: fixed;
-            top: 18px;
-            left: 18px;
+            top: 16px;
+            left: 16px;
             z-index: 1040;
-            width: 48px;
-            height: 48px;
-            border-radius: 14px;
-            border: 1px solid rgba(255, 255, 255, 0.45);
-            background: rgba(17, 24, 39, 0.78);
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            background: var(--stm-drawer);
             backdrop-filter: blur(12px);
             -webkit-backdrop-filter: blur(12px);
             color: #ffffff;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.25);
-            transition: all 0.2s ease;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.35);
+            transition: transform 0.18s ease, border-color 0.18s ease;
         }
         .floating-menu-btn:hover {
-            background: rgba(17, 24, 39, 0.95);
+            border-color: var(--school-secondary);
             transform: translateY(-1px) scale(1.02);
             color: #ffffff;
         }
 
+        /* Single-screen compact sidebar */
         .sidebar-offcanvas {
-            width: 280px !important;
+            width: 272px !important;
             background: var(--stm-drawer);
             backdrop-filter: blur(16px);
             -webkit-backdrop-filter: blur(16px);
             color: #f8fafc;
             border-right: 1px solid rgba(255, 255, 255, 0.08);
+            overflow-y: auto;
         }
-
+        .sidebar-offcanvas .offcanvas-header {
+            padding: 10px 14px;
+        }
         .workspace-switcher {
             display: grid;
             grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: 5px;
-            padding: 5px;
-            margin: 12px 12px 4px 12px;
-            border-radius: 12px;
+            gap: 4px;
+            padding: 4px;
+            margin: 8px 10px 2px 10px;
+            border-radius: 10px;
             background: rgba(255, 255, 255, 0.06);
             border: 1px solid rgba(255, 255, 255, 0.08);
         }
@@ -84,13 +148,13 @@
             border: 0;
             background: transparent;
             color: #94a3b8;
-            font-size: 0.74rem;
+            font-size: 0.72rem;
             font-weight: 600;
-            padding: 7px 6px;
-            border-radius: 8px;
+            padding: 5px 4px;
+            border-radius: 7px;
             text-align: center;
             text-decoration: none;
-            transition: all 0.16s ease;
+            transition: all 0.15s ease;
             white-space: nowrap;
         }
         .workspace-tab-btn:hover {
@@ -98,141 +162,424 @@
             background: rgba(255, 255, 255, 0.06);
         }
         .workspace-tab-btn.active-registry {
-            background: #7c3aed;
+            background: var(--school-secondary);
             color: #ffffff;
-            box-shadow: 0 4px 12px rgba(124, 58, 237, 0.35);
+            box-shadow: 0 3px 10px rgba(var(--school-secondary-rgb), 0.35);
         }
-        .workspace-tab-btn.active-bursary {
-            background: #2563eb;
-            color: #ffffff;
-            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
-        }
+        .workspace-tab-btn.active-bursary,
         .workspace-tab-btn.active-academics {
-            background: #059669;
+            background: var(--school-primary);
             color: #ffffff;
-            box-shadow: 0 4px 12px rgba(5, 150, 105, 0.35);
+            box-shadow: 0 3px 10px rgba(var(--school-primary-rgb), 0.35);
         }
 
         .sidebar-section-label {
-            font-size: 0.7rem;
+            font-size: 0.66rem;
             font-weight: 700;
             letter-spacing: 0.08em;
             text-transform: uppercase;
-            color: #64748b;
-            padding: 10px 22px 4px 22px;
+            color: #94a3b8;
+            padding: 6px 16px 2px 16px;
+        }
+        .sidebar-nav {
+            padding-top: 2px;
+            padding-bottom: 4px;
         }
         .sidebar-nav a {
             color: #cbd5e1;
             text-decoration: none;
-            padding: 10px 22px;
-            margin: 2px 10px;
-            border-radius: 10px;
+            padding: 6px 14px;
+            margin: 1px 8px;
+            border-radius: 8px;
             display: flex;
             align-items: center;
-            font-size: 0.92rem;
+            font-size: 0.84rem;
             font-weight: 500;
-            transition: all 0.16s ease;
+            line-height: 1.25;
+            transition: all 0.15s ease;
         }
         .sidebar-nav a:hover,
         .sidebar-nav a.active {
-            background: linear-gradient(90deg, rgba(37, 99, 235, 0.28), rgba(5, 150, 105, 0.16));
+            background: linear-gradient(90deg, var(--school-primary-soft), var(--school-secondary-soft));
+            border-left: 3px solid var(--school-secondary);
             color: #ffffff;
+        }
+        .sidebar-footer-compact {
+            padding: 8px 12px 10px 12px;
+            border-top: 1px solid rgba(255, 255, 255, 0.12);
+        }
+        .sidebar-footer-compact .btn {
+            padding: 4px 8px;
+            font-size: 0.76rem;
+            border-radius: 7px;
+        }
+
+        /* Persistent top school identity strip across every page */
+        .tams-top-identity-strip {
+            background-color: var(--school-primary);
+            background-image:
+                linear-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+                linear-gradient(
+                    125deg,
+                    #090d16 0%,
+                    var(--school-primary) 58%,
+                    color-mix(in srgb, var(--school-primary) 68%, #000000) 100%
+                );
+            background-size: 18px 18px, 18px 18px, 100% 100%;
+            border-bottom: 2px solid var(--school-secondary);
+            color: #ffffff;
+            padding: 7px 28px 7px 76px;
+        }
+        .tams-top-identity-strip.no-sidebar {
+            padding-left: 28px;
+        }
+
+        /* Merged hero / section header gradient */
+        .tams-hero-gradient {
+            background-color: var(--school-primary) !important;
+            background-image:
+                linear-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+                linear-gradient(
+                    125deg,
+                    #090d16 0%,
+                    var(--school-primary) 60%,
+                    color-mix(in srgb, var(--school-primary) 68%, #000000) 100%
+                ) !important;
+            background-size: 20px 20px, 20px 20px, 100% 100% !important;
+            border-bottom: 3px solid var(--school-secondary) !important;
+            color: #ffffff !important;
+        }
+
+        /* Subtle watermark for reports, receipts, and exports */
+        .tams-watermark-container {
+            position: relative;
+            overflow: hidden;
+        }
+        .tams-watermark-layer {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            z-index: 4;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            opacity: var(--tams-wm-opacity);
+            transform: rotate(-28deg) scale(1.15);
+            user-select: none;
+        }
+        .tams-watermark-layer img {
+            width: 190px;
+            height: 190px;
+            object-fit: contain;
+        }
+        .tams-watermark-text {
+            font-size: 2.1rem;
+            font-weight: 800;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+            color: var(--stm-ink);
+            text-align: center;
+        }
+        .tams-watermark-content {
+            position: relative;
+            z-index: 1;
         }
 
         .main-content {
             flex: 1;
-            padding: 26px 32px 40px 84px;
+            padding: 20px 28px 36px 76px;
             width: 100%;
             max-width: 1440px;
             margin: 0 auto;
         }
         .main-content.no-sidebar {
-            padding-left: 32px;
+            padding-left: 28px;
         }
 
         .card {
-            border-radius: 15px;
+            border-radius: 14px;
             border: 1px solid var(--stm-border) !important;
-            background-color: var(--stm-surface);
-            box-shadow: 0 4px 16px -4px rgba(15, 23, 42, 0.05) !important;
+            background-color: var(--stm-surface) !important;
+            color: var(--stm-ink) !important;
+            box-shadow: var(--stm-shadow) !important;
             transition: transform 0.18s ease, box-shadow 0.18s ease;
         }
         .card-hover:hover {
             transform: translateY(-2px);
-            box-shadow: 0 12px 24px -8px rgba(15, 23, 42, 0.1) !important;
         }
         .card-header {
-            border-top-left-radius: 15px !important;
-            border-top-right-radius: 15px !important;
-            border-bottom: 1px solid var(--stm-border);
-            padding: 14px 20px;
+            border-top-left-radius: 14px !important;
+            border-top-right-radius: 14px !important;
+            border-bottom: 1px solid var(--stm-border) !important;
+            background-color: var(--stm-surface-alt) !important;
+            color: var(--stm-ink) !important;
+            padding: 12px 18px;
             font-weight: 600;
         }
 
         .form-control,
         .form-select {
             border-radius: 10px;
-            border: 1px solid #cbd5e1;
-            padding: 9px 13px;
-            font-size: 0.93rem;
+            border: 1px solid var(--stm-border);
+            background-color: var(--stm-surface-alt);
+            color: var(--stm-ink);
+            padding: 8px 12px;
+            font-size: 0.92rem;
             transition: border-color 0.15s ease, box-shadow 0.15s ease;
         }
         .form-control:focus,
         .form-select:focus {
-            border-color: var(--stm-primary);
-            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+            background-color: var(--stm-surface);
+            color: var(--stm-ink);
+            border-color: var(--school-primary);
+            box-shadow: 0 0 0 3px var(--school-primary-soft);
         }
 
         .btn {
             border-radius: 10px;
             font-weight: 500;
-            padding: 8px 15px;
+            padding: 7px 14px;
             transition: all 0.15s ease;
         }
         .btn-sm {
             border-radius: 8px;
-            padding: 6px 12px;
-            font-size: 0.84rem;
+            padding: 5px 11px;
+            font-size: 0.83rem;
+        }
+        .btn-outline-secondary {
+            color: var(--stm-ink);
+            border-color: var(--stm-border);
+        }
+        .btn-outline-secondary:hover {
+            background-color: var(--stm-surface-alt);
+            color: var(--stm-ink);
+            border-color: var(--stm-muted);
         }
 
+        .table {
+            --bs-table-bg: var(--stm-surface);
+            --bs-table-color: var(--stm-ink);
+            --bs-table-hover-bg: var(--stm-row-hover);
+            --bs-table-hover-color: var(--stm-ink);
+            --bs-table-border-color: var(--stm-border);
+            color: var(--stm-ink);
+        }
         .table thead th {
-            font-size: 0.76rem;
+            font-size: 0.75rem;
             text-transform: uppercase;
             letter-spacing: 0.05em;
-            color: #475569;
-            background-color: #f8fafc !important;
-            border-bottom-width: 1px;
-            padding: 12px 14px;
+            color: var(--stm-muted);
+            background-color: var(--stm-surface-alt) !important;
+            border-bottom-color: var(--stm-border) !important;
+            padding: 10px 12px;
         }
         .table tbody td {
-            padding: 12px 14px;
+            background-color: transparent;
+            color: var(--stm-ink);
+            border-bottom-color: var(--stm-border) !important;
+            padding: 10px 12px;
             vertical-align: middle;
         }
+        .table tbody td a {
+            color: var(--stm-ink);
+        }
 
-        @media (max-width: 576px) {
+        .tams-brand-footer {
+            border-top: 1px solid var(--stm-border);
+            padding: 11px 28px;
+            font-size: 0.8rem;
+            color: var(--stm-muted);
+        }
+
+        /* Tablets */
+        @media (max-width: 991.98px) {
             .main-content {
-                padding: 76px 16px 28px 16px;
+                padding: 18px 20px 32px 72px;
             }
             .main-content.no-sidebar {
-                padding: 24px 16px 28px 16px;
+                padding-left: 20px;
+            }
+            .tams-top-identity-strip {
+                padding: 7px 20px 7px 72px;
+            }
+            .tams-top-identity-strip.no-sidebar {
+                padding-left: 20px;
+            }
+        }
+
+        /* Phones */
+        @media (max-width: 575.98px) {
+            .floating-menu-btn {
+                top: 12px;
+                left: 12px;
+                width: 40px;
+                height: 40px;
+                border-radius: 10px;
+            }
+            .tams-top-identity-strip {
+                padding: 8px 14px 8px 60px;
+            }
+            .tams-top-identity-strip.no-sidebar {
+                padding-left: 14px;
+            }
+            .main-content {
+                padding: 16px 14px 28px 14px;
+            }
+            .main-content.no-sidebar {
+                padding: 16px 14px 28px 14px;
+            }
+            .tams-brand-footer {
+                padding: 11px 14px;
+            }
+            .tams-watermark-layer img {
+                width: 120px;
+                height: 120px;
+            }
+            .tams-watermark-text {
+                font-size: 1.25rem;
             }
         }
 
         @media print {
+            [data-theme="dark"],
+            [data-theme="light"],
+            :root {
+                --stm-bg: #ffffff;
+                --stm-surface: #ffffff;
+                --stm-surface-alt: #ffffff;
+                --stm-ink: #0f172a;
+                --stm-muted: #475569;
+                --stm-border: #cbd5e1;
+                --stm-shadow: none;
+                --tams-wm-opacity: 0.14;
+            }
             .floating-menu-btn,
             .offcanvas,
-            .offcanvas-backdrop {
+            .offcanvas-backdrop,
+            .tams-top-identity-strip,
+            .tams-brand-footer,
+            .no-print {
                 display: none !important;
             }
             .main-content {
-                padding: 0 !important;
-                background: #fff !important;
+                padding: 8px 0 0 0 !important;
+                background: #ffffff !important;
+                color: #0f172a !important;
             }
         }
+
         select.form-select,
         select.form-select-sm {
             padding-right: 2.25rem !important;
             text-overflow: ellipsis;
+        }
+        [data-theme="dark"] .bg-white,
+        [data-theme="dark"] .bg-light,
+        [data-theme="dark"] .table-light {
+            background-color: var(--stm-surface-alt) !important;
+            color: var(--stm-ink) !important;
+        }
+        [data-theme="dark"] .text-dark {
+            color: var(--stm-ink) !important;
+        }
+        [data-theme="dark"] .text-muted {
+            color: var(--stm-muted) !important;
+        }
+        [data-theme="light"] .text-muted {
+            color: var(--stm-muted) !important;
+        }
+
+        /* Light mode .btn-light */
+        [data-theme="light"] .btn-light,
+        [data-theme="light"] .btn-white {
+            background-color: #f8fafc !important;
+            color: #0f172a !important;
+            border-color: #cbd5e1 !important;
+        }
+        [data-theme="light"] .btn-light:hover,
+        [data-theme="light"] .btn-white:hover {
+            background-color: #e2e8f0 !important;
+            color: #0f172a !important;
+        }
+
+        /* Dark mode: fix invisible white buttons & unreadable green/status badges globally */
+        [data-theme="dark"] .btn-light,
+        [data-theme="dark"] .btn-white,
+        [data-theme="dark"] .tams-hero-gradient .btn-light,
+        [data-theme="dark"] .tams-hero-gradient .btn-white {
+            background-color: rgba(255, 255, 255, 0.14) !important;
+            border-color: rgba(255, 255, 255, 0.28) !important;
+            color: #f8fafc !important;
+        }
+        [data-theme="dark"] .btn-light:hover,
+        [data-theme="dark"] .btn-white:hover,
+        [data-theme="dark"] .tams-hero-gradient .btn-light:hover,
+        [data-theme="dark"] .tams-hero-gradient .btn-white:hover {
+            background-color: rgba(255, 255, 255, 0.24) !important;
+            border-color: rgba(255, 255, 255, 0.45) !important;
+            color: #ffffff !important;
+        }
+
+        [data-theme="dark"] .badge.bg-success,
+        [data-theme="dark"] .badge.bg-success-subtle,
+        [data-theme="dark"] .badge.text-bg-success {
+            background-color: rgba(22, 163, 74, 0.24) !important;
+            color: #86efac !important;
+            border: 1px solid rgba(134, 239, 172, 0.4) !important;
+        }
+        [data-theme="dark"] .badge.bg-warning,
+        [data-theme="dark"] .badge.bg-warning-subtle,
+        [data-theme="dark"] .badge.text-bg-warning {
+            background-color: rgba(245, 158, 11, 0.24) !important;
+            color: #fcd34d !important;
+            border: 1px solid rgba(252, 211, 77, 0.4) !important;
+        }
+        [data-theme="dark"] .badge.bg-danger,
+        [data-theme="dark"] .badge.bg-danger-subtle,
+        [data-theme="dark"] .badge.text-bg-danger {
+            background-color: rgba(239, 68, 68, 0.24) !important;
+            color: #fca5a5 !important;
+            border: 1px solid rgba(252, 165, 165, 0.4) !important;
+        }
+        [data-theme="dark"] .badge.bg-secondary,
+        [data-theme="dark"] .badge.bg-secondary-subtle,
+        [data-theme="dark"] .badge.text-bg-secondary {
+            background-color: rgba(148, 163, 184, 0.2) !important;
+            color: #e2e8f0 !important;
+            border: 1px solid rgba(148, 163, 184, 0.35) !important;
+        }
+        [data-theme="dark"] .badge.bg-info,
+        [data-theme="dark"] .badge.bg-info-subtle,
+        [data-theme="dark"] .badge.text-bg-info {
+            background-color: rgba(14, 165, 233, 0.22) !important;
+            color: #7dd3fc !important;
+            border: 1px solid rgba(125, 211, 252, 0.38) !important;
+        }
+        [data-theme="dark"] .badge.bg-primary,
+        [data-theme="dark"] .badge.bg-primary-subtle,
+        [data-theme="dark"] .badge.text-bg-primary {
+            background-color: rgba(59, 130, 246, 0.22) !important;
+            color: #93c5fd !important;
+            border: 1px solid rgba(147, 197, 253, 0.38) !important;
+        }
+        [data-theme="dark"] .badge[class*="text-"] {
+            color: #f8fafc !important;
+        }
+        [data-theme="dark"] .badge.bg-success-subtle,
+        [data-theme="dark"] .badge.bg-success {
+            color: #86efac !important;
+        }
+        [data-theme="dark"] .badge.bg-warning-subtle,
+        [data-theme="dark"] .badge.bg-warning {
+            color: #fcd34d !important;
+        }
+        [data-theme="dark"] .badge.bg-danger-subtle,
+        [data-theme="dark"] .badge.bg-danger {
+            color: #fca5a5 !important;
         }
     </style>
     {% block extra_head %}{% endblock %}
@@ -249,7 +596,7 @@
         aria-label="Toggle navigation menu"
         title="Menu"
     >
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round">
             <line x1="3" y1="6" x2="21" y2="6"></line>
             <line x1="3" y1="12" x2="21" y2="12"></line>
             <line x1="3" y1="18" x2="21" y2="18"></line>
@@ -262,11 +609,17 @@
         id="stmSidebarDrawer"
         aria-labelledby="stmSidebarDrawerLabel"
     >
-        <div class="offcanvas-header border-bottom border-secondary border-opacity-25 py-3 px-4">
-            <div class="d-flex align-items-center gap-2" id="stmSidebarDrawerLabel">
-                <img src="{% static 'images/mb_logo.png' %}" alt="TAMS Logo" height="36" class="rounded bg-white p-1">
-                <div>
-                    <div class="fw-bold text-white fs-6 lh-1">
+        <div class="offcanvas-header border-bottom border-secondary border-opacity-25 d-flex justify-content-between align-items-center">
+            <div class="d-flex align-items-center gap-2 min-w-0" id="stmSidebarDrawerLabel">
+                <div class="school-crest-frame" style="width: 32px; height: 32px;">
+                    {% if active_school and active_school.logo %}
+                        <img src="{{ active_school.logo.url }}" alt="{{ active_school.name }} crest" data-fallback="{% static 'images/matrix_bolt_college_crest.png' %}" onerror="if (this.dataset.fallback && this.src !== this.dataset.fallback) { this.src = this.dataset.fallback; }">
+                    {% else %}
+                        <img src="{% static 'images/matrix_bolt_college_crest.png' %}" alt="School crest">
+                    {% endif %}
+                </div>
+                <div class="text-truncate">
+                    <div class="fw-bold text-white small lh-1 text-truncate">
                         {% if active_workspace == "academics" %}
                             Academic Desk
                         {% elif active_workspace == "registry" %}
@@ -275,15 +628,8 @@
                             Bursary Desk
                         {% endif %}
                     </div>
-                    <small class="text-secondary" style="font-size: 0.72rem;">
-                        TAMS &bull;
-                        {% if active_workspace == "academics" %}
-                            Assessments &amp; Results
-                        {% elif active_workspace == "registry" %}
-                            Admissions &amp; Structure
-                        {% else %}
-                            Fees &amp; Financial Ledger
-                        {% endif %}
+                    <small class="text-secondary d-block text-truncate" style="font-size: 0.68rem;">
+                        {{ active_school.name|default:"TAMS" }}
                     </small>
                 </div>
             </div>
@@ -315,57 +661,94 @@
             {% endif %}
 
             {% with url_name=request.resolver_match.url_name %}
-            <nav class="sidebar-nav py-2">
+            <nav class="sidebar-nav">
                 {% if active_workspace == "academics" %}
                     <div class="sidebar-section-label">Academic Desk</div>
                     <a href="{% url 'academics_home' %}" class="{% if url_name == 'academics_home' %}active{% endif %}">Academic Overview</a>
-                    <a href="{% url 'attendance_register' %}" class="{% if url_name == 'attendance_register' %}active{% endif %}">Attendance</a>
+                    <a href="{% url 'attendance_register' %}" class="{% if url_name == 'attendance_register' %}active{% endif %}">Attendance Register</a>
                     <a href="{% url 'score_entry' %}" class="{% if url_name == 'score_entry' %}active{% endif %}">Score Entry</a>
-                    <a href="{% url 'academic_preview' %}" class="{% if url_name == 'academic_preview' %}active{% endif %}">Records Preview</a>
+                    <a href="{% url 'academic_preview' %}" class="{% if url_name == 'academic_preview' %}active{% endif %}">Weekly Register &amp; Score Preview</a>
                     {% if staff_role != "TEACHER" %}
                         <a href="{% url 'broadsheet_view' %}" class="{% if url_name == 'broadsheet_view' or url_name == 'subject_broadsheet_view' %}active{% endif %}">Broadsheets</a>
-                        <a href="{% url 'report_card_lookup' %}" class="{% if url_name == 'report_card_lookup' or url_name == 'student_report_card' %}active{% endif %}">Report Sheets</a>
+                        <a href="{% url 'report_card_lookup' %}" class="{% if url_name == 'report_card_lookup' or url_name == 'student_report_card' %}active{% endif %}">Report Cards</a>
                         <a href="{% url 'transcript_lookup' %}" class="{% if url_name == 'transcript_lookup' or url_name == 'student_transcript' %}active{% endif %}">Transcripts</a>
                         <a href="{% url 'ss1_stream_placement' %}" class="{% if url_name == 'ss1_stream_placement' %}active{% endif %}">SS 1 Placement</a>
                     {% endif %}
                 {% elif active_workspace == "registry" %}
                     <div class="sidebar-section-label">Registry Desk</div>
-                    <a href="{% url 'student_list' %}" class="{% if url_name == 'student_list' or url_name == 'student_detail' %}active{% endif %}">Student Roster</a>
+                    <a href="{% url 'student_list' %}" class="{% if url_name == 'student_list' or url_name == 'student_detail' %}active{% endif %}">Student &amp; Term Roster</a>
                     <a href="{% url 'register_student_start' %}" class="{% if url_name == 'register_student_start' or url_name == 'register_student' or url_name == 'register_student_class' or url_name == 'register_student_in_class' %}active{% endif %}">Admit Student</a>
-                    <a href="{% url 'register_teacher' %}" class="{% if url_name == 'register_teacher' %}active{% endif %}">Add Staff/Teacher</a>
+                    <a href="{% url 'register_teacher' %}" class="{% if url_name == 'register_teacher' %}active{% endif %}">Add Staff / Teacher</a>
                     <a href="{% url 'new_term_registration' %}" class="{% if url_name == 'new_term_registration' %}active{% endif %}">New Term Sync</a>
-                    <a href="{% url 'registry_settings' %}" class="{% if url_name == 'registry_settings' or url_name == 'academic_staff_hub' %}active{% endif %}">Academic Structure</a>
+                    <a href="{% url 'registry_settings' %}" class="{% if url_name == 'registry_settings' %}active{% endif %}">Academic Structure</a>
+                    <a href="{% url 'academic_staff_hub' %}" class="{% if url_name == 'academic_staff_hub' %}active{% endif %}">Academic Setup</a>
                 {% else %}
                     <div class="sidebar-section-label">Bursary Desk</div>
-                    <a href="{% url 'dashboard' %}" class="{% if url_name == 'dashboard' %}active{% endif %}">Finance Overview</a>
+                    <a href="{% url 'dashboard' %}" class="{% if url_name == 'dashboard' %}active{% endif %}">Financial Dashboard</a>
                     <a href="{% url 'record_payment_start' %}" class="{% if url_name == 'record_payment_start' or url_name == 'record_student_payment' %}active{% endif %}">Record Payment</a>
-                    <a href="{% url 'payment_list' %}" class="{% if url_name == 'payment_list' or url_name == 'payment_detail' %}active{% endif %}">Payment History</a>
-                    <a href="{% url 'debtors_list' %}" class="{% if url_name == 'debtors_list' %}active{% endif %}">Debtors and Balances</a>
-                    <a href="{% url 'financial_reports' %}" class="{% if url_name == 'financial_reports' %}active{% endif %}">Financial Reports</a>
+                    <a href="{% url 'payment_list' %}" class="{% if url_name == 'payment_list' or url_name == 'payment_detail' %}active{% endif %}">Payment Records</a>
+                    <a href="{% url 'debtors_list' %}" class="{% if url_name == 'debtors_list' %}active{% endif %}">Debtors List</a>
+                    <a href="{% url 'financial_reports' %}" class="{% if url_name == 'financial_reports' %}active{% endif %}">Term &amp; Fee Reports</a>
                     <a href="{% url 'inventory_list' %}" class="{% if url_name == 'inventory_list' %}active{% endif %}">Store &amp; Inventory</a>
                     <a href="{% url 'school_settings' %}" class="{% if url_name == 'school_settings' or url_name == 'fee_category_list' %}active{% endif %}">Bursary Settings</a>
                 {% endif %}
             </nav>
             {% endwith %}
 
-            <div class="mt-auto p-3 border-top border-secondary border-opacity-25 text-white">
-                <div class="d-flex align-items-center justify-content-between mb-2">
-                    <div>
-                        <div class="small text-secondary">Signed in as</div>
-                        <strong class="small">{{ request.user.username }}</strong>
+            <div class="mt-auto sidebar-footer-compact text-white">
+                <div class="d-flex align-items-center justify-content-between gap-1 mb-2">
+                    <div class="text-truncate">
+                        <div class="text-secondary" style="font-size: 0.68rem;">Signed in</div>
+                        <strong class="small text-truncate d-block">{{ request.user.username }}</strong>
                     </div>
-                    <span class="badge rounded-pill bg-primary bg-opacity-75 text-white">
+                    <span class="badge rounded-pill text-white text-nowrap" style="background-color: var(--school-primary); font-size: 0.68rem;">
                         {% if request.user.is_superuser %}
-                            Owner / Superuser
+                            Owner
                         {% else %}
                             {{ request.user.staff_profile.get_role_display|default:"Staff" }}
                         {% endif %}
                     </span>
                 </div>
+                <button type="button" id="tamsThemeToggleBtn" class="btn btn-outline-light w-100 mb-1">
+                    Switch to Light Mode
+                </button>
                 <form method="POST" action="{% url 'logout' %}">
                     {% csrf_token %}
-                    <button type="submit" class="btn btn-sm btn-outline-danger w-100">Logout</button>
+                    <button type="submit" class="btn btn-outline-danger w-100">Logout</button>
                 </form>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Top School Identity Strip on Every Page -->
+    {% if not hide_top_strip %}
+    <div class="tams-top-identity-strip {% if hide_sidebar %}no-sidebar{% endif %}">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2" style="max-width: 1384px; margin: 0 auto;">
+            <div class="d-flex flex-wrap align-items-center gap-2 min-w-0">
+                <div class="school-crest-frame" style="width: 30px; height: 30px; border-radius: 7px; border-color: var(--school-secondary);">
+                    {% if active_school and active_school.logo %}
+                        <img src="{{ active_school.logo.url }}" alt="{{ active_school.name }} crest" data-fallback="{% static 'images/matrix_bolt_college_crest.png' %}" onerror="if (this.dataset.fallback && this.src !== this.dataset.fallback) { this.src = this.dataset.fallback; }">
+                    {% else %}
+                        <img src="{% static 'images/matrix_bolt_college_crest.png' %}" alt="School crest">
+                    {% endif %}
+                </div>
+                <span class="fw-bold small text-uppercase text-white text-truncate" style="letter-spacing: 0.04em;">
+                    {{ active_school.name|default:"Matrix Bolt College" }}
+                </span>
+                <span class="badge rounded-pill text-white" style="background-color: rgba(var(--school-secondary-rgb), 0.92); font-size: 0.68rem;">
+                    {% if active_workspace == "academics" %}
+                        ACADEMIC DESK
+                    {% elif active_workspace == "registry" %}
+                        REGISTRY DESK
+                    {% else %}
+                        BURSARY DESK
+                    {% endif %}
+                    {% if ws_current_term %}&bull; {{ ws_current_term }}{% endif %}
+                </span>
+            </div>
+            <div class="small text-white text-opacity-75 text-truncate" style="font-size: 0.76rem;">
+                {% if active_school and active_school.address %}{{ active_school.address }}{% endif %}
             </div>
         </div>
     </div>
@@ -391,6 +774,14 @@
         {% endblock %}
     </main>
 
+    <footer class="tams-brand-footer d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <img src="{% static 'images/tams_logo.svg' %}" alt="TAMS" style="height: 24px; width: 24px; object-fit: contain;">
+            <span><strong>TAMS</strong> — Tuition &amp; Academic Management for Schools</span>
+        </div>
+        <div>Created by Matrix Bolt Technologies</div>
+    </footer>
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
         (function () {
@@ -405,13 +796,55 @@
                     }
                 });
             }
+
+            var themeBtn = document.getElementById("tamsThemeToggleBtn");
+            function syncThemeLabel() {
+                if (!themeBtn) return;
+                var current = document.documentElement.getAttribute("data-theme") || "dark";
+                themeBtn.textContent = current === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode";
+            }
+            syncThemeLabel();
+            if (themeBtn) {
+                themeBtn.addEventListener("click", function () {
+                    var current = document.documentElement.getAttribute("data-theme") || "dark";
+                    var next = current === "dark" ? "light" : "dark";
+                    document.documentElement.setAttribute("data-theme", next);
+                    try {
+                        localStorage.setItem("tams_ui_theme", next);
+                    } catch (e) {}
+                    syncThemeLabel();
+                });
+            }
         })();
         if ("serviceWorker" in navigator) {
             window.addEventListener("load", function () {
-                navigator.serviceWorker.register("{% static 'sw.js' %}").catch(function () {});
+                navigator.serviceWorker.register("{% static 'images/sw.js' %}").catch(function () {});
             });
         }
     </script>
+    <style>
+        /* Dark mode: fix Bootstrap modals having white background with white text */
+        [data-theme="dark"] .modal-content {
+            background-color: var(--stm-surface) !important;
+            color: var(--stm-ink) !important;
+            border: 1px solid var(--stm-border) !important;
+            box-shadow: 0 20px 45px -10px rgba(0, 0, 0, 0.7) !important;
+        }
+        [data-theme="dark"] .modal-header,
+        [data-theme="dark"] .modal-footer {
+            background-color: var(--stm-surface-alt) !important;
+            border-color: var(--stm-border) !important;
+            color: var(--stm-ink) !important;
+        }
+        [data-theme="dark"] .modal-title,
+        [data-theme="dark"] .modal-body label,
+        [data-theme="dark"] .modal-body .form-label {
+            color: var(--stm-ink) !important;
+        }
+        [data-theme="dark"] .modal-header .btn-close {
+            filter: invert(1) grayscale(100%) brightness(200%);
+        }
+    </style>
     {% block extra_scripts %}{% endblock %}
 </body>
 </html>

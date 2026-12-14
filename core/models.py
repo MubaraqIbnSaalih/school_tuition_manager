@@ -1,16 +1,40 @@
 from decimal import Decimal
 import uuid
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models.signals import post_save
 from django.dispatch import receiver
+from django.templatetags.static import static
 from django.utils import timezone
+
+
+def hex_to_rgb_str(hex_color: str, fallback: str = "31, 94, 52") -> str:
+    cleaned = (hex_color or "").strip().lstrip("#")
+    if len(cleaned) == 3:
+        cleaned = "".join(ch * 2 for ch in cleaned)
+    if len(cleaned) != 6:
+        return fallback
+    try:
+        r = int(cleaned[0:2], 16)
+        g = int(cleaned[2:4], 16)
+        b = int(cleaned[4:6], 16)
+        return f"{r}, {g}, {b}"
+    except ValueError:
+        return fallback
 
 
 class School(models.Model):
     name = models.CharField(max_length=255)
+    motto = models.CharField(max_length=255, blank=True, default="")
     address = models.TextField(blank=True, null=True)
+    phone_number = models.CharField(max_length=40, blank=True, default="")
+    email = models.EmailField(blank=True, null=True)
+    logo = models.ImageField(upload_to="school_logos/", blank=True, null=True)
+    primary_color = models.CharField(max_length=7, default="#1F5E34")
+    secondary_color = models.CharField(max_length=7, default="#E06016")
+    next_term_begins = models.DateField(blank=True, null=True)
     enable_bursary_module = models.BooleanField(default=True)
     enable_academics_module = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -37,10 +61,32 @@ class School(models.Model):
         blank=True,
         help_text="Optional override map for result verdict labels per school.",
     )
-    
+
+    @property
+    def primary_rgb(self) -> str:
+        return hex_to_rgb_str(self.primary_color, "31, 94, 52")
+
+    @property
+    def secondary_rgb(self) -> str:
+        return hex_to_rgb_str(self.secondary_color, "224, 96, 22")
+
+    @property
+    def is_matrix_bolt_demo(self) -> bool:
+        return "matrix bolt" in (self.name or "").lower()
+
+    @property
+    def crest_url(self) -> str:
+        if self.logo:
+            try:
+                return self.logo.url
+            except Exception:
+                pass
+        if self.is_matrix_bolt_demo:
+            return static("images/matrix_bolt_college_crest.svg")
+        return static("images/tams_logo.svg")
+
     def __str__(self):
         return self.name
-
 
 
 class StaffProfile(models.Model):
@@ -206,7 +252,6 @@ class Student(models.Model):
         return f"{self.first_name} {self.last_name} ({self.admission_number})"
 
 
-
 class AcademicSession(models.Model):
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="sessions")
     name = models.CharField(max_length=50)
@@ -223,10 +268,13 @@ class Term(models.Model):
     )
     session = models.ForeignKey(AcademicSession, on_delete=models.CASCADE, related_name="terms")
     name = models.CharField(max_length=50, choices=TERM_CHOICES)
+    is_current = models.BooleanField(default=False)
+    term_commenced = models.DateField(blank=True, null=True)
+    next_term_begins = models.DateField(blank=True, null=True)
 
     def __str__(self):
         return f"{self.name} - {self.session.name}"
-    is_current = models.BooleanField(default=False)
+
 
 class FeeCategory(models.Model):
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="fee_categories")
@@ -482,7 +530,6 @@ class TermEnrollment(models.Model):
         return f"{self.student} — {self.term} ({self.class_level.name}: {self.status})"
 
 
-# --- Phase B: Academics, Handovers, Attendance & 5.0 GPA / Transcripts ---
 class Subject(models.Model):
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="subjects")
     name = models.CharField(max_length=120)
@@ -807,6 +854,7 @@ class StudentSubject(models.Model):
     def __str__(self):
         scope = self.term.name if self.term else "All Terms"
         return f"{self.student} -> {self.subject.name} ({scope})"
+
 
 class ClassSubject(models.Model):
     """Compulsory / default subjects offered by a class arm (optionally scoped to a term)."""

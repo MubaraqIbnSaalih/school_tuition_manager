@@ -1,34 +1,40 @@
 {% extends "base.html" %}
-{% block title %}Workspace — {{ school.name|default:"School Portal" }}{% endblock %}
+{% block title %}Workspace — {{ school.name|default:"TAMS" }}{% endblock %}
 
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
-    <div>
-        <h2 class="fw-bold mb-1">Welcome, {{ request.user.get_full_name|default:request.user.username }}</h2>
-        <p class="text-muted mb-0">
-            {{ school.name }} · {% if selected_term %}{{ selected_term }}{% endif %}
-            {% if role %} · <span class="badge bg-secondary">{{ role }}</span>{% endif %}
-        </p>
+<!-- Merged Header Band -->
+<div class="card border-0 mb-4 tams-hero-gradient">
+    <div class="card-body p-3 p-md-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <span class="badge rounded-pill mb-2 px-3 py-1 text-white" style="background-color: rgba(var(--school-secondary-rgb), 0.92);">
+                {{ school.name|default:"School Portal" }} &bull; {{ role|default:"Staff Workspace" }}
+            </span>
+            <h2 class="fw-bold mb-1 text-white">Welcome, {{ request.user.get_full_name|default:request.user.username }}</h2>
+            <p class="mb-0 small text-white text-opacity-75">
+                {% if selected_term %}Active Term: <strong class="text-white">{{ selected_term }}</strong> &middot; {% endif %}
+                Select a task below or open the navigation drawer to switch desks.
+            </p>
+        </div>
     </div>
 </div>
 
 {% if role == "BURSAR" %}
 <div class="row g-3">
-    <div class="col-md-4">
-        <div class="card h-100 border">
-            <div class="card-body">
-                <h5 class="fw-bold">Fee Collection &amp; Receipts</h5>
-                <p class="text-muted small">Record student fee payments, allocate balances, and print receipts.</p>
-                <a href="{% url 'bursary_home' %}" class="btn btn-sm btn-primary">Open Bursary Desk</a>
+    <div class="col-12 col-md-6 col-lg-4">
+        <div class="card card-hover h-100">
+            <div class="card-body p-3 p-md-4 d-flex flex-column">
+                <h5 class="fw-bold">Financial Dashboard</h5>
+                <p class="small flex-grow-1" style="color: var(--stm-muted);">Record student fee payments, allocate balances, and print receipts.</p>
+                <a href="{% url 'bursary_home' %}" class="btn btn-sm text-white fw-semibold" style="background-color: var(--school-primary);">Open Financial Dashboard</a>
             </div>
         </div>
     </div>
-    <div class="col-md-4">
-        <div class="card h-100 border">
-            <div class="card-body">
-                <h5 class="fw-bold">Inventory &amp; Uniforms</h5>
-                <p class="text-muted small">Track stock levels, issue uniforms/textbooks, and manage billing.</p>
-                <a href="{% url 'inventory_list' %}" class="btn btn-sm btn-outline-primary">Manage Inventory</a>
+    <div class="col-12 col-md-6 col-lg-4">
+        <div class="card card-hover h-100">
+            <div class="card-body p-3 p-md-4 d-flex flex-column">
+                <h5 class="fw-bold">Store &amp; Inventory</h5>
+                <p class="small flex-grow-1" style="color: var(--stm-muted);">Track stock levels, issue uniforms/textbooks, and manage billing.</p>
+                <a href="{% url 'inventory_list' %}" class="btn btn-sm fw-semibold" style="border: 1px solid var(--school-secondary); color: var(--school-secondary);">Open Store &amp; Inventory</a>
             </div>
         </div>
     </div>
@@ -36,21 +42,21 @@
 
 {% elif role == "REGISTRAR" %}
 <div class="row g-3">
-    <div class="col-md-4">
-        <div class="card h-100 border">
-            <div class="card-body">
-                <h5 class="fw-bold">Student Admissions &amp; Roster</h5>
-                <p class="text-muted small">Register students with gender and class placement, and manage guardians.</p>
-                <a href="{% url 'student_list' %}" class="btn btn-sm btn-primary">Manage Students</a>
+    <div class="col-12 col-md-6 col-lg-4">
+        <div class="card card-hover h-100">
+            <div class="card-body p-3 p-md-4 d-flex flex-column">
+                <h5 class="fw-bold">Student &amp; Term Roster</h5>
+                <p class="small flex-grow-1" style="color: var(--stm-muted);">Register students with gender and class placement, and manage guardians.</p>
+                <a href="{% url 'student_list' %}" class="btn btn-sm text-white fw-semibold" style="background-color: var(--school-primary);">Open Student Roster</a>
             </div>
         </div>
     </div>
-    <div class="col-md-4">
-        <div class="card h-100 border">
-            <div class="card-body">
-                <h5 class="fw-bold">Subject Registrations</h5>
-                <p class="text-muted small">Assign compulsory and elective subjects per student and class arm.</p>
-                <a href="{% url 'academics_home' %}" class="btn btn-sm btn-outline-primary">Subject Enrollment</a>
+    <div class="col-12 col-md-6 col-lg-4">
+        <div class="card card-hover h-100">
+            <div class="card-body p-3 p-md-4 d-flex flex-column">
+                <h5 class="fw-bold">Academic Setup</h5>
+                <p class="small flex-grow-1" style="color: var(--stm-muted);">Assign compulsory and elective subjects per student and class arm.</p>
+                <a href="{% url 'academic_staff_hub' %}" class="btn btn-sm fw-semibold" style="border: 1px solid var(--school-secondary); color: var(--school-secondary);">Open Academic Setup</a>
             </div>
         </div>
     </div>
@@ -58,49 +64,48 @@
 
 {% elif scope.is_academic_admin %}
 <div class="row g-3">
-    <div class="col-md-4">
-        <div class="card h-100 border">
-            <div class="card-body">
-                <h5 class="fw-bold">Full Academic Desk</h5>
-                <p class="text-muted small">Oversee all class arms, subject broadsheets, grading schemes, and report cards.</p>
-                <a href="{% url 'academics_home' %}" class="btn btn-sm btn-primary">Open Academics</a>
+    <div class="col-12 col-md-4">
+        <div class="card card-hover h-100">
+            <div class="card-body p-3 p-md-4 d-flex flex-column">
+                <h5 class="fw-bold">Academic Overview</h5>
+                <p class="small flex-grow-1" style="color: var(--stm-muted);">Oversee all class arms, subject broadsheets, grading schemes, and report cards.</p>
+                <a href="{% url 'academics_home' %}" class="btn btn-sm text-white fw-semibold" style="background-color: var(--school-primary);">Open Academic Overview</a>
             </div>
         </div>
     </div>
-    <div class="col-md-4">
-        <div class="card h-100 border">
-            <div class="card-body">
-                <h5 class="fw-bold">Class Broadsheets</h5>
-                <p class="text-muted small">Inspect class-wide percentages, 5.0 GPA/CGPA rankings, and positions.</p>
-                <a href="{% url 'broadsheet_view' %}" class="btn btn-sm btn-outline-primary">View Class Broadsheet</a>
+    <div class="col-12 col-md-4">
+        <div class="card card-hover h-100">
+            <div class="card-body p-3 p-md-4 d-flex flex-column">
+                <h5 class="fw-bold">Broadsheets</h5>
+                <p class="small flex-grow-1" style="color: var(--stm-muted);">Inspect class-wide percentages, 5.0 GPA/CGPA rankings, and positions.</p>
+                <a href="{% url 'broadsheet_view' %}" class="btn btn-sm fw-semibold" style="border: 1px solid var(--school-primary); color: var(--stm-ink);">Open Broadsheets</a>
             </div>
         </div>
     </div>
-    <div class="col-md-4">
-        <div class="card h-100 border">
-            <div class="card-body">
-                <h5 class="fw-bold">Subject Broadsheets</h5>
-                <p class="text-muted small">Review per-subject score sheets, class averages, and grade points.</p>
-                <a href="{% url 'subject_broadsheet_view' %}" class="btn btn-sm btn-outline-success">View Subject Broadsheet</a>
+    <div class="col-12 col-md-4">
+        <div class="card card-hover h-100">
+            <div class="card-body p-3 p-md-4 d-flex flex-column">
+                <h5 class="fw-bold">Subject Broadsheet</h5>
+                <p class="small flex-grow-1" style="color: var(--stm-muted);">Review per-subject score sheets, class averages, and grade points.</p>
+                <a href="{% url 'subject_broadsheet_view' %}" class="btn btn-sm fw-semibold" style="border: 1px solid var(--school-secondary); color: var(--school-secondary);">Open Subject Broadsheet</a>
             </div>
         </div>
     </div>
 </div>
 
 {% else %}
-    {# Teacher view: split clearly between Assigned Class (if Class Teacher) and Taught Subject Classes #}
     {% if scope.is_class_teacher %}
-    <div class="card mb-4 border">
-        <div class="card-header bg-light fw-bold">My Assigned Class (Full Class Access)</div>
-        <div class="card-body">
+    <div class="card mb-4">
+        <div class="card-header fw-bold">My Assigned Class (Full Class Access)</div>
+        <div class="card-body p-3 p-md-4">
             <div class="row g-3">
                 {% for cls in scope.managed_classes %}
-                <div class="col-md-4">
-                    <div class="p-3 border rounded bg-light h-100">
+                <div class="col-12 col-md-6 col-lg-4">
+                    <div class="p-3 rounded h-100 d-flex flex-column" style="background-color: var(--stm-surface-alt); border: 1px solid var(--stm-border);">
                         <h6 class="fw-bold mb-1">{{ cls.name }}</h6>
-                        <p class="text-muted small mb-2">Record any subject in {{ cls.name }}, take attendance, and view broadsheet/report cards.</p>
+                        <p class="small mb-3 flex-grow-1" style="color: var(--stm-muted);">Record any subject in {{ cls.name }}, take attendance, and view broadsheet/report cards.</p>
                         <div class="d-flex flex-wrap gap-2">
-                            <a href="{% url 'broadsheet_view' %}?class_level={{ cls.id }}{% if selected_term %}&term={{ selected_term.id }}{% endif %}" class="btn btn-sm btn-primary">Class Broadsheet</a>
+                            <a href="{% url 'broadsheet_view' %}?class_level={{ cls.id }}{% if selected_term %}&term={{ selected_term.id }}{% endif %}" class="btn btn-sm text-white fw-semibold" style="background-color: var(--school-primary);">Broadsheets</a>
                             <a href="{% url 'report_card_lookup' %}?class_level={{ cls.id }}{% if selected_term %}&term={{ selected_term.id }}{% endif %}" class="btn btn-sm btn-outline-secondary">Report Cards</a>
                         </div>
                     </div>
@@ -111,30 +116,33 @@
     </div>
     {% endif %}
 
-    <div class="card border">
-        <div class="card-header bg-light fw-bold">
+    <div class="card">
+        <div class="card-header fw-bold">
             {% if scope.is_class_teacher %}
                 My Taught Subjects (Subject-Specific Score Entry)
             {% else %}
                 My Assigned Classes &amp; Subjects (Score Entry Only)
             {% endif %}
         </div>
-        <div class="card-body">
+        <div class="card-body p-3 p-md-4">
             <div class="row g-3">
                 {% for assign in scope.subject_assignments %}
-                <div class="col-md-4">
-                    <div class="p-3 border rounded h-100">
+                <div class="col-12 col-md-6 col-lg-4">
+                    <div class="p-3 rounded h-100 d-flex flex-column" style="background-color: var(--stm-surface-alt); border: 1px solid var(--stm-border);">
                         <div class="fw-bold">{{ assign.subject.name }}</div>
-                        <div class="text-muted small mb-2">Class: <strong>{{ assign.class_level.name }}</strong></div>
-                        <div class="d-flex gap-2">
-                            <a href="{% url 'subject_broadsheet_view' %}?class_level={{ assign.class_level.id }}&subject={{ assign.subject.id }}{% if selected_term %}&term={{ selected_term.id }}{% endif %}" class="btn btn-sm btn-outline-primary">
-                                Scores &amp; Broadsheet
+                        <div class="small mb-3 flex-grow-1" style="color: var(--stm-muted);">Class: <strong>{{ assign.class_level.name }}</strong></div>
+                        <div class="d-flex flex-wrap gap-2">
+                            <a href="{% url 'score_entry' %}?class_level={{ assign.class_level.id }}&subject={{ assign.subject.id }}{% if selected_term %}&term={{ selected_term.id }}{% endif %}" class="btn btn-sm text-white fw-semibold" style="background-color: var(--school-primary);">
+                                Score Entry
+                            </a>
+                            <a href="{% url 'subject_broadsheet_view' %}?class_level={{ assign.class_level.id }}&subject={{ assign.subject.id }}{% if selected_term %}&term={{ selected_term.id }}{% endif %}" class="btn btn-sm" style="border: 1px solid var(--school-primary); color: var(--stm-ink);">
+                                Subject Broadsheet
                             </a>
                         </div>
                     </div>
                 </div>
                 {% empty %}
-                <div class="col-12 text-muted small">No subject teaching assignments active for this term.</div>
+                <div class="col-12 small" style="color: var(--stm-muted);">No subject teaching assignments active for this term.</div>
                 {% endfor %}
             </div>
         </div>

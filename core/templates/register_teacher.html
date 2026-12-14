@@ -1,51 +1,57 @@
 {% extends "base.html" %}
-{% block title %}Register Teacher — RegistryDesk{% endblock %}
+{% block title %}Register Teacher — RegistryDesk | TAMS{% endblock %}
 
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
-    <div>
-        <h2 class="fw-bold mb-1">Register Teacher / Staff</h2>
-        <p class="text-muted mb-0">
-            Create a staff login, set their role, and assign class teacher or subject teaching responsibilities in one step.
-        </p>
+<div class="card border-0 mb-4 tams-hero-gradient">
+    <div class="card-body p-3 p-md-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <span class="badge rounded-pill mb-2 px-3 py-1 text-white" style="background-color: rgba(var(--school-secondary-rgb), 0.92);">
+                RegistryDesk &bull; Staff Onboarding
+            </span>
+            <h2 class="mb-1 fw-bold text-white">Register Teacher / Staff</h2>
+            <p class="mb-0 small text-white text-opacity-75">
+                Create a staff login, set their role, and assign class teacher or subject teaching responsibilities in one step.
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'academic_staff_hub' %}" class="btn btn-sm btn-outline-light fw-semibold">
+                &larr; Subjects, Teachers &amp; Roles
+            </a>
+        </div>
     </div>
-    <a href="{% url 'academic_staff_hub' %}" class="btn btn-outline-secondary">
-        Back to Subjects, Teachers &amp; Roles
-    </a>
 </div>
 
 <div class="card">
-    <div class="card-body p-4">
-        <form method="POST" class="row g-3">
+    <div class="card-body p-3 p-md-4">
+        <form method="POST" class="row g-3" novalidate>
             {% csrf_token %}
 
-            <!-- 1. Account & Role Details -->
             <div class="col-12">
-                <h6 class="fw-bold text-uppercase small text-muted mb-0">1. Profile &amp; Role</h6>
+                <h6 class="fw-bold text-uppercase small mb-0" style="color: var(--stm-muted);">1. Profile &amp; Role</h6>
             </div>
 
-            <div class="col-md-6">
-                <label class="form-label fw-semibold">First Name <span class="text-danger">*</span></label>
+            <div class="col-12 col-md-6">
+                <label class="form-label small fw-semibold">First Name <span class="text-danger">*</span></label>
                 <input type="text" name="first_name" value="{{ form_data.first_name|default:'' }}" class="form-control" required>
             </div>
-            <div class="col-md-6">
-                <label class="form-label fw-semibold">Last Name <span class="text-danger">*</span></label>
+            <div class="col-12 col-md-6">
+                <label class="form-label small fw-semibold">Last Name <span class="text-danger">*</span></label>
                 <input type="text" name="last_name" value="{{ form_data.last_name|default:'' }}" class="form-control" required>
             </div>
-            <div class="col-md-6">
-                <label class="form-label fw-semibold">Email Address</label>
+            <div class="col-12 col-md-6">
+                <label class="form-label small fw-semibold">Email Address</label>
                 <input type="email" name="email" value="{{ form_data.email|default:'' }}" class="form-control" placeholder="teacher@school.edu.ng">
             </div>
-            <div class="col-md-6">
-                <label class="form-label fw-semibold">Phone Number</label>
+            <div class="col-12 col-md-6">
+                <label class="form-label small fw-semibold">Phone Number</label>
                 <input type="text" name="phone" value="{{ form_data.phone|default:'' }}" class="form-control" placeholder="080...">
             </div>
-            <div class="col-md-4">
-                <label class="form-label fw-semibold">Username (Optional)</label>
+            <div class="col-12 col-md-4">
+                <label class="form-label small fw-semibold">Username (Optional)</label>
                 <input type="text" name="username" value="{{ form_data.username|default:'' }}" class="form-control" placeholder="Auto-generated if blank">
             </div>
-            <div class="col-md-4">
-                <label class="form-label fw-semibold">Staff Role</label>
+            <div class="col-12 col-md-4">
+                <label class="form-label small fw-semibold">Staff Role</label>
                 <select name="role" class="form-select">
                     {% for code, label in available_roles %}
                         <option
@@ -61,17 +67,16 @@
                     {% endfor %}
                 </select>
             </div>
-            <div class="col-md-4">
-                <label class="form-label fw-semibold">Initial Password</label>
+            <div class="col-12 col-md-4">
+                <label class="form-label small fw-semibold">Initial Password</label>
                 <input type="text" name="initial_password" value="{{ form_data.initial_password|default:'TeacherPass123!' }}" class="form-control">
             </div>
 
-            <!-- 2. Initial Teaching Assignments (Optional) -->
-            <div class="col-12 mt-4 pt-3 border-top">
+            <div class="col-12 mt-4 pt-3" style="border-top: 1px solid var(--stm-border);">
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                     <div>
-                        <h6 class="fw-bold text-uppercase small text-muted mb-0">2. Initial Teaching Assignments (Optional)</h6>
-                        <small class="text-muted">Assign class arms and subjects immediately, or leave blank for non-teaching staff.</small>
+                        <h6 class="fw-bold text-uppercase small mb-0" style="color: var(--stm-muted);">2. Initial Teaching Assignments (Optional)</h6>
+                        <small style="color: var(--stm-muted);">Assign class arms and subjects immediately, or leave blank for non-teaching staff.</small>
                     </div>
                     {% if ordered_terms %}
                     <div style="min-width: 210px;">
@@ -87,14 +92,13 @@
                 </div>
             </div>
 
-            <!-- Class Teacher Arms -->
             <div class="col-12">
                 <label class="form-label small fw-semibold">Class Teacher For (Optional)</label>
-                <div class="border rounded-3 bg-light p-3">
+                <div class="rounded-3 p-3" style="background-color: var(--stm-surface-alt); border: 1px solid var(--stm-border);">
                     <div class="row g-2">
                         {% for c in class_levels %}
                         <div class="col-6 col-sm-4 col-md-3">
-                            <label class="d-flex align-items-center gap-2 p-2 border rounded-2 bg-white w-100 mb-0" style="cursor: pointer;">
+                            <label class="d-flex align-items-center gap-2 p-2 rounded-2 w-100 mb-0" style="cursor: pointer; background-color: var(--stm-surface); border: 1px solid var(--stm-border);">
                                 <input
                                     class="form-check-input mt-0"
                                     type="checkbox"
@@ -106,26 +110,25 @@
                             </label>
                         </div>
                         {% empty %}
-                        <div class="col-12 text-muted small">
-                            No class arms configured yet. Add them in <a href="{% url 'registry_settings' %}">Classes, Sessions &amp; Terms</a>.
+                        <div class="col-12 small" style="color: var(--stm-muted);">
+                            No class arms configured yet. Add them in <a href="{% url 'registry_settings' %}" style="color: var(--school-secondary);">Classes, Sessions &amp; Terms</a>.
                         </div>
                         {% endfor %}
                     </div>
                 </div>
             </div>
 
-            <!-- Subject Teacher Pairings -->
             <div class="col-12">
-                <div class="d-flex justify-content-between align-items-center mb-2">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                     <label class="form-label small fw-semibold mb-0">Subject Teacher Assignments (Optional)</label>
-                    <button type="button" class="btn btn-sm btn-outline-primary" id="addSubjectAssignmentRowBtn">
+                    <button type="button" class="btn btn-sm" style="border: 1px solid var(--school-primary); color: var(--stm-ink);" id="addSubjectAssignmentRowBtn">
                         + Add Subject &amp; Class
                     </button>
                 </div>
 
                 <div id="subjectAssignmentRows" class="d-flex flex-column gap-2">
                     <div class="row g-2 align-items-center subject-assign-row">
-                        <div class="col-md-5">
+                        <div class="col-12 col-md-5">
                             <select name="assign_subject_id" class="form-select form-select-sm">
                                 <option value="">— Select Subject —</option>
                                 {% for s in subjects %}
@@ -133,7 +136,7 @@
                                 {% endfor %}
                             </select>
                         </div>
-                        <div class="col-md-5">
+                        <div class="col-12 col-md-5">
                             <select name="assign_subject_class_id" class="form-select form-select-sm">
                                 <option value="">— Select Class Arm —</option>
                                 {% for c in class_levels %}
@@ -141,7 +144,7 @@
                                 {% endfor %}
                             </select>
                         </div>
-                        <div class="col-md-2 text-end">
+                        <div class="col-12 col-md-2 text-end">
                             <button type="button" class="btn btn-sm btn-outline-danger remove-subj-row-btn w-100">
                                 Remove
                             </button>
@@ -150,14 +153,14 @@
                 </div>
                 {% if not subjects %}
                 <div class="form-text text-warning">
-                    No active subjects found yet. Add subjects in <a href="{% url 'academic_staff_hub' %}">Academic Setup</a> first.
+                    No active subjects found yet. Add subjects in <a href="{% url 'academic_staff_hub' %}" class="text-warning">Academic Setup</a> first.
                 </div>
                 {% endif %}
             </div>
 
-            <div class="col-12 d-flex justify-content-end gap-2 mt-4 pt-3 border-top">
-                <a href="{% url 'academic_staff_hub' %}" class="btn btn-light">Cancel</a>
-                <button type="submit" class="btn btn-primary fw-semibold px-4">Register Teacher</button>
+            <div class="col-12 d-flex flex-wrap justify-content-end gap-2 mt-4 pt-3" style="border-top: 1px solid var(--stm-border);">
+                <a href="{% url 'academic_staff_hub' %}" class="btn btn-outline-secondary">Cancel</a>
+                <button type="submit" class="btn fw-semibold px-4 text-white" style="background-color: var(--school-primary); border-color: var(--school-primary);">Register Teacher</button>
             </div>
         </form>
     </div>

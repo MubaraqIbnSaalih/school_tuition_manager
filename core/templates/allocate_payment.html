@@ -1,23 +1,23 @@
 {% extends "base.html" %}
 {% load humanize %}
 
-{% block title %}Allocate Payment — {{ payment.reference_number }}{% endblock %}
+{% block title %}Allocate Payment — {{ payment.reference_number }} | TAMS{% endblock %}
 
 {% block content %}
-<div class="card border-0 mb-4" style="background: linear-gradient(125deg, #0f172a 0%, #1e3a8a 65%, #065f46 100%); color: #ffffff;">
-    <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+<div class="card border-0 mb-4 tams-hero-gradient">
+    <div class="card-body p-3 p-md-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
         <div>
-            <span class="badge rounded-pill bg-white text-dark fw-semibold mb-2 px-3 py-1">
+            <span class="badge rounded-pill mb-2 px-3 py-1 text-white" style="background-color: rgba(var(--school-secondary-rgb), 0.92);">
                 Ref: {{ payment.reference_number }} &bull; {{ payment.get_payment_method_display }}
             </span>
             <h2 class="mb-1 fw-bold text-white">Allocate Payment to Student Fees</h2>
             <p class="mb-0 small text-white text-opacity-75">
-                Payer: <strong>{{ payment.payer_name|default:payment.guardian.name|default:"—" }}</strong>
-                &bull; Total Paid: <strong>&#8358;{{ payment.amount|floatformat:2|intcomma }}</strong>
+                Payer: <strong class="text-white">{{ payment.payer_name|default:payment.guardian.name|default:"—" }}</strong>
+                &bull; Total Paid: <strong class="text-white tabular-nums">&#8358;{{ payment.amount|floatformat:2|intcomma }}</strong>
             </p>
         </div>
         <div class="d-flex gap-2">
-            <a href="{% url 'payment_detail' payment.id %}" class="btn btn-outline-light">
+            <a href="{% url 'payment_detail' payment.id %}" class="btn btn-outline-light btn-sm fw-semibold">
                 &larr; Back to Payment
             </a>
         </div>
@@ -28,33 +28,33 @@
     {% csrf_token %}
 
     <div class="row g-3 mb-4">
-        <div class="col-md-4">
-            <div class="card border-0 shadow-sm h-100" style="border-left: 4px solid #065f46 !important;">
-                <div class="card-body">
-                    <div class="small text-muted fw-semibold text-uppercase">Available Unallocated</div>
-                    <div class="fs-4 fw-bold text-success mt-1">
+        <div class="col-12 col-md-4">
+            <div class="card h-100" style="border-left: 4px solid var(--school-primary) !important;">
+                <div class="card-body p-3 p-md-4">
+                    <div class="small fw-semibold text-uppercase" style="color: var(--stm-muted);">Available Unallocated</div>
+                    <div class="fs-4 fw-bold text-success mt-1 tabular-nums">
                         &#8358;<span id="maxUnallocated" data-max="{{ unallocated_balance }}">{{ unallocated_balance|floatformat:2|intcomma }}</span>
                     </div>
                 </div>
             </div>
         </div>
 
-        <div class="col-md-4">
-            <div class="card border-0 shadow-sm h-100" style="border-left: 4px solid #1e3a8a !important;">
-                <div class="card-body">
-                    <div class="small text-muted fw-semibold text-uppercase">Allocating Now</div>
-                    <div class="fs-4 fw-bold text-primary mt-1">
+        <div class="col-12 col-md-4">
+            <div class="card h-100" style="border-left: 4px solid var(--school-secondary) !important;">
+                <div class="card-body p-3 p-md-4">
+                    <div class="small fw-semibold text-uppercase" style="color: var(--stm-muted);">Allocating Now</div>
+                    <div class="fs-4 fw-bold mt-1 tabular-nums" style="color: var(--school-primary);">
                         &#8358;<span id="allocatingNowDisplay">0.00</span>
                     </div>
                 </div>
             </div>
         </div>
 
-        <div class="col-md-4">
-            <div class="card border-0 shadow-sm h-100" style="border-left: 4px solid #d97706 !important;">
-                <div class="card-body">
-                    <div class="small text-muted fw-semibold text-uppercase">Left Over After Save</div>
-                    <div class="fs-4 fw-bold text-dark mt-1">
+        <div class="col-12 col-md-4">
+            <div class="card h-100" style="border-left: 4px solid var(--stm-border) !important;">
+                <div class="card-body p-3 p-md-4">
+                    <div class="small fw-semibold text-uppercase" style="color: var(--stm-muted);">Left Over After Save</div>
+                    <div class="fs-4 fw-bold mt-1 tabular-nums">
                         &#8358;<span id="leftoverDisplay">{{ unallocated_balance|floatformat:2|intcomma }}</span>
                     </div>
                 </div>
@@ -63,23 +63,23 @@
     </div>
 
     {% if associated_students %}
-    <div class="alert alert-info border-0 shadow-sm mb-4">
+    <div class="alert mb-4" style="background-color: var(--stm-surface-alt); border: 1px solid var(--stm-border); border-left: 4px solid var(--school-primary); color: var(--stm-ink);">
         <strong>Suggested / Linked Student(s):</strong>
         {% for st in associated_students %}
-            <span class="badge bg-white text-dark border ms-1">{{ st.first_name }} {{ st.last_name }} ({{ st.admission_number }})</span>
+            <span class="badge ms-1" style="background-color: var(--stm-surface); color: var(--stm-ink); border: 1px solid var(--stm-border);">{{ st.first_name }} {{ st.last_name }} ({{ st.admission_number }})</span>
         {% endfor %}
     </div>
     {% endif %}
 
-    <div class="card border-0 shadow-sm mb-4">
-        <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div class="card mb-4">
+        <div class="card-header py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
             <h5 class="mb-0 fw-bold">Open Student Invoices</h5>
-            <input type="text" id="feeSearchInput" class="form-control form-control-sm w-auto" placeholder="Filter by student, adm no., or fee...">
+            <input type="text" id="feeSearchInput" class="form-control form-control-sm" style="max-width: 280px;" placeholder="Filter by student, adm no., or fee...">
         </div>
         <div class="card-body p-0">
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0" id="allocationTable">
-                    <thead class="table-light">
+                    <thead>
                         <tr>
                             <th>Student</th>
                             <th>Fee Category &amp; Term</th>
@@ -93,17 +93,17 @@
                         {% for fee in student_fees %}
                             {% if fee.remaining_balance > 0 %}
                             <tr class="alloc-row" data-search="{{ fee.student.first_name|lower }} {{ fee.student.last_name|lower }} {{ fee.student.admission_number|lower }} {{ fee.category.name|lower }} {{ fee.term|lower }}">
-                                <td class="fw-semibold">
+                                <td class="fw-semibold text-nowrap">
                                     {{ fee.student.first_name }} {{ fee.student.last_name }}
-                                    <div class="small text-muted fw-normal"><code>{{ fee.student.admission_number }}</code></div>
+                                    <div class="small fw-normal tabular-nums" style="color: var(--stm-muted);"><code>{{ fee.student.admission_number }}</code></div>
                                 </td>
                                 <td>
                                     <div class="fw-medium">{{ fee.category.name }}</div>
-                                    <div class="small text-muted">{{ fee.term }}</div>
+                                    <div class="small" style="color: var(--stm-muted);">{{ fee.term }}</div>
                                 </td>
-                                <td><code>{{ fee.invoice_number }}</code></td>
-                                <td class="text-end">&#8358;{{ fee.net_amount|floatformat:2|intcomma }}</td>
-                                <td class="text-end fw-semibold text-danger">&#8358;{{ fee.remaining_balance|floatformat:2|intcomma }}</td>
+                                <td class="text-nowrap"><code>{{ fee.invoice_number }}</code></td>
+                                <td class="text-end tabular-nums text-nowrap">&#8358;{{ fee.net_amount|floatformat:2|intcomma }}</td>
+                                <td class="text-end fw-semibold text-danger tabular-nums text-nowrap">&#8358;{{ fee.remaining_balance|floatformat:2|intcomma }}</td>
                                 <td>
                                     <div class="input-group input-group-sm">
                                         <input
@@ -113,7 +113,7 @@
                                             max="{{ fee.remaining_balance }}"
                                             name="fee_{{ fee.id }}"
                                             data-remaining="{{ fee.remaining_balance }}"
-                                            class="form-control alloc-input"
+                                            class="form-control alloc-input tabular-nums"
                                             placeholder="0.00"
                                         >
                                         <button
@@ -129,7 +129,7 @@
                             {% endif %}
                         {% empty %}
                         <tr>
-                            <td colspan="6" class="text-center py-4 text-muted">No open student balances available to allocate.</td>
+                            <td colspan="6" class="text-center py-4" style="color: var(--stm-muted);">No open student balances available to allocate.</td>
                         </tr>
                         {% endfor %}
                     </tbody>
@@ -138,9 +138,9 @@
         </div>
     </div>
 
-    <div class="d-flex justify-content-end gap-2 mb-5">
+    <div class="d-flex flex-wrap justify-content-end gap-2 mb-4">
         <a href="{% url 'payment_detail' payment.id %}" class="btn btn-outline-secondary px-4">Cancel</a>
-        <button type="submit" class="btn btn-success fw-bold px-4 shadow-sm">Save Allocations</button>
+        <button type="submit" class="btn text-white fw-bold px-4" style="background-color: var(--school-primary);">Save Allocations</button>
     </div>
 </form>
 {% endblock %}
@@ -182,14 +182,15 @@
 
     inputs.forEach((inp) => inp.addEventListener("input", recalc));
 
-    fillBtns.forEach((btn, idx) => {
+    fillBtns.forEach((btn) => {
         btn.addEventListener("click", function () {
-            const inp = inputs[idx];
+            const row = btn.closest(".alloc-row");
+            const inp = row ? row.querySelector(".alloc-input") : null;
             if (!inp) return;
             const feeRem = parseFloat(inp.dataset.remaining) || 0;
             let otherSum = 0;
-            inputs.forEach((other, oIdx) => {
-                if (oIdx !== idx) {
+            inputs.forEach((other) => {
+                if (other !== inp) {
                     const v = parseFloat(other.value);
                     if (!isNaN(v) && v > 0) otherSum += v;
                 }

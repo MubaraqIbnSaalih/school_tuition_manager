@@ -1,41 +1,43 @@
 {% extends "base.html" %}
 
-{% block title %}Schools{% endblock %}
+{% block title %}Schools — TAMS{% endblock %}
 
 {% block content %}
-<div class="card border-0 mb-4" style="background: linear-gradient(125deg, #0f172a 0%, #1d4ed8 65%, #047857 100%); color: #ffffff;">
-    <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+<div class="card border-0 mb-4 tams-hero-gradient">
+    <div class="card-body p-3 p-md-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
         <div>
-            <span class="badge rounded-pill bg-white bg-opacity-15 text-white mb-2 px-3 py-1">Institution</span>
+            <span class="badge rounded-pill mb-2 px-3 py-1 text-white" style="background-color: rgba(var(--school-secondary-rgb), 0.92);">
+                Institution
+            </span>
             <h2 class="mb-1 fw-bold text-white">Registered Schools</h2>
-            <p class="mb-0 small text-white text-opacity-75">Manage school profiles and active class structures</p>
+            <p class="mb-0 small text-white text-opacity-75">Manage school profiles and active class structures.</p>
         </div>
-        <div class="d-flex gap-2">
-            <a href="{% url 'add_school' %}" class="btn btn-success fw-semibold shadow-sm">+ Add School</a>
-            <a href="{% url 'dashboard' %}" class="btn btn-outline-light">Dashboard</a>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'add_school' %}" class="btn btn-sm btn-success fw-semibold">+ Add School</a>
+            <a href="{% url 'dashboard' %}" class="btn btn-sm btn-outline-light fw-semibold">&larr; Financial Dashboard</a>
         </div>
     </div>
 </div>
 
 <div class="row g-3">
     {% for school in schools %}
-    <div class="col-md-6">
+    <div class="col-12 col-md-6">
         <div class="card card-hover h-100">
-            <div class="card-body p-4 d-flex flex-column justify-content-between">
+            <div class="card-body p-3 p-md-4 d-flex flex-column justify-content-between">
                 <div>
                     <h5 class="fw-bold mb-1">{{ school.name }}</h5>
-                    <p class="text-muted small mb-3">{{ school.address|default:"No address provided" }}</p>
+                    <p class="small mb-3" style="color: var(--stm-muted);">{{ school.address|default:"No address provided" }}</p>
                 </div>
                 <div>
-                    <a href="{% url 'school_detail' school.id %}" class="btn btn-sm btn-outline-primary">View Details</a>
+                    <a href="{% url 'school_detail' school.id %}" class="btn btn-sm" style="border: 1px solid var(--school-primary); color: var(--stm-ink);">View Details</a>
                 </div>
             </div>
         </div>
     </div>
     {% empty %}
     <div class="col-12">
-        <div class="card border-0">
-            <div class="card-body text-center text-muted py-5">No schools registered yet.</div>
+        <div class="card">
+            <div class="card-body text-center py-5" style="color: var(--stm-muted);">No schools registered yet.</div>
         </div>
     </div>
     {% endfor %}

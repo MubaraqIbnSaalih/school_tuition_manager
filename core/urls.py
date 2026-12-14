@@ -1,6 +1,7 @@
 from django.urls import path
 from . import views, academic_views
-
+from django.conf import settings
+from django.conf.urls.static import static
 urlpatterns = [
     # --- Portal Home (Desk Picker) ---
     path("", views.desk_home, name="desk_home"),
@@ -72,3 +73,6 @@ urlpatterns = [
     path("academics/ss1-placement/export/excel/", academic_views.ss1_stream_placement_export_excel, name="ss1_stream_placement_export_excel"),
     path("academics/ss1-placement/export/pdf/", academic_views.ss1_stream_placement_export_pdf, name="ss1_stream_placement_export_pdf"),
 ]
+
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

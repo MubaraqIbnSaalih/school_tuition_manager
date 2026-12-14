@@ -34,6 +34,8 @@ DEFAULT_INSIGHT_VERDICTS = {
     "close_to_credit": "Close to Credit",
     "needs_extra_care": "Needs Extra Care",
 }
+
+
 def _q2(val: Decimal) -> Decimal:
     return val.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
@@ -94,6 +96,23 @@ def get_active_subject_teacher_ids(
     return set(qs.values_list("teacher_id", flat=True))
 
 
+def get_active_subject_teacher_assignment(
+    subject: Subject,
+    class_level: ClassLevel,
+    term: Term | None = None,
+) -> SubjectTeacherAssignment | None:
+    if not subject or not class_level:
+        return None
+    qs = SubjectTeacherAssignment.objects.filter(
+        subject=subject,
+        class_level=class_level,
+        is_active=True,
+    ).select_related("teacher")
+    if term is not None:
+        qs = qs.filter(Q(term=term) | Q(term__isnull=True))
+    return qs.order_by("-term_id", "-id").first()
+
+
 def can_manage_attendance(user, class_level: ClassLevel, term: Term | None = None) -> bool:
     if not user or not user.is_authenticated:
         return False
@@ -117,8 +136,12 @@ def get_user_academic_scope(user, school, term=None) -> dict:
     )
 
     if is_academic_admin:
-        all_classes = list(ClassLevel.objects.filter(school=school).order_by("name"))
-        all_subjects = list(Subject.objects.filter(school=school, is_active=True).order_by("name"))
+        all_classes = list(ClassLevel.objects.filter(school=school).order_by("name")) if school else []
+        all_subjects = (
+            list(Subject.objects.filter(school=school, is_active=True).order_by("name"))
+            if school
+            else []
+        )
         return {
             "role": role or "SUPERUSER",
             "is_academic_admin": True,
@@ -148,7 +171,7 @@ def get_user_academic_scope(user, school, term=None) -> dict:
     subject_assignments = list(st_qs)
 
     allowed_pairs = {(a.class_level_id, a.subject_id) for a in subject_assignments}
-    if managed_class_ids:
+    if managed_class_ids and school:
         all_subj_ids = list(
             Subject.objects.filter(school=school, is_active=True).values_list("id", flat=True)
         )
@@ -158,7 +181,7 @@ def get_user_academic_scope(user, school, term=None) -> dict:
 
     accessible_class_ids = managed_class_ids | {a.class_level_id for a in subject_assignments}
     accessible_subject_ids = {a.subject_id for a in subject_assignments}
-    if managed_class_ids:
+    if managed_class_ids and school:
         accessible_subject_ids.update(
             Subject.objects.filter(school=school, is_active=True).values_list("id", flat=True)
         )
@@ -183,7 +206,7 @@ def can_edit_subject_scores(user, subject, class_level, term=None, school=None) 
     scope = get_user_academic_scope(user, school, term=term)
     if scope["is_academic_admin"]:
         return True
-    return (class_level.id, subject.id) in scope["allowed_subject_pairs"]
+    return (class_level.id, subject.id) in (scope["allowed_subject_pairs"] or set())
 
 
 def can_view_subject_broadsheet(user, school, subject, class_level, term=None) -> bool:
@@ -192,7 +215,7 @@ def can_view_subject_broadsheet(user, school, subject, class_level, term=None) -
         return True
     if class_level.id in scope["managed_class_ids"]:
         return True
-    return (class_level.id, subject.id) in scope["allowed_subject_pairs"]
+    return (class_level.id, subject.id) in (scope["allowed_subject_pairs"] or set())
 
 
 def can_view_student_report(user, school, student, term=None) -> bool:
@@ -380,15 +403,22 @@ def get_term_attendance_summary(student: Student, term: Term) -> dict:
             days_absent += 1
 
     units_absent = max(ZERO, units_obtainable - units_obtained)
+    percentage = (
+        _q1((units_obtained / units_obtainable) * HUNDRED)
+        if units_obtainable > ZERO
+        else Decimal("0.0")
+    )
 
     return {
         "records_count": len(records),
-        "units_obtained": units_obtained,
-        "units_obtainable": units_obtainable,
-        "units_absent": units_absent,
+        "units_obtained": _q1(units_obtained),
+        "units_obtainable": _q1(units_obtainable),
+        "units_absent": _q1(units_absent),
         "days_present": days_present,
         "days_absent": days_absent,
+        "percentage": percentage,
     }
+
 
 def build_weekly_attendance_register(
     class_level: ClassLevel,
@@ -517,11 +547,6 @@ def generate_automated_remarks(
     weaknesses: list[dict],
     school: School | None = None,
 ) -> tuple[str, str]:
-    """
-    Smartly generates Class Teacher and Principal remarks based on academic standing,
-    attendance rate, and subject strengths/support needs. Respects school-level
-    automation settings if defined on School.
-    """
     if school is not None and getattr(school, "enable_auto_remarks", True) is False:
         return ("", "")
 
@@ -575,6 +600,17 @@ def generate_automated_remarks(
     return (ct_base.strip(), pr_base.strip())
 
 
+def _scheme_max_total(scheme: AssessmentScheme) -> Decimal:
+    raw_tot = getattr(scheme, "total_obtainable", None)
+    if raw_tot is not None and Decimal(str(raw_tot)) > ZERO:
+        return Decimal(str(raw_tot))
+    c1 = Decimal(str(getattr(scheme, "max_ca1", None) or Decimal("15.00")))
+    c2 = Decimal(str(getattr(scheme, "max_ca2", None) or Decimal("15.00")))
+    ex = Decimal(str(getattr(scheme, "max_exam", None) or Decimal("70.00")))
+    calc = c1 + c2 + ex
+    return calc if calc > ZERO else HUNDRED
+
+
 def _score_for_mode(
     sc: SubjectScore,
     scheme: AssessmentScheme,
@@ -601,7 +637,7 @@ def _score_for_mode(
     has_score = sc.ca1_score is not None or sc.ca2_score is not None or sc.exam_score is not None
     if not has_score:
         return False, ZERO, ZERO
-    max_pts = Decimal(str(scheme.total_obtainable or HUNDRED))
+    max_pts = _scheme_max_total(scheme)
     return True, c1 + c2 + ex, max_pts
 
 
@@ -625,10 +661,14 @@ def build_student_term_report(
         ).select_related("subject")
     }
 
-    class_student_ids = list(
-        TermEnrollment.objects.filter(term=term, class_level=class_level).values_list(
-            "student_id", flat=True
+    class_student_ids = (
+        list(
+            TermEnrollment.objects.filter(term=term, class_level=class_level).values_list(
+                "student_id", flat=True
+            )
         )
+        if class_level
+        else []
     )
     if not class_student_ids and class_level:
         class_student_ids = list(
@@ -738,7 +778,7 @@ def build_student_term_report(
     my_rank_entry = next((e for e in cohort_entries if e["student_id"] == student.id), None)
     class_position_label = my_rank_entry["position_label"] if my_rank_entry else "—"
 
-    ordered_terms = get_ordered_terms(school=school)
+    ordered_terms = list(get_ordered_terms(school=school))
     cgpa_gp_sum = ZERO
     cgpa_weight_sum = ZERO
     prev_term_gpa = None
@@ -752,9 +792,9 @@ def build_student_term_report(
             get_student_registered_subjects(student, term=t).values_list("id", flat=True)
         )
         t_scores = list(
-            SubjectScore.objects.filter(student=student, term=t, subject_id__in=t_reg_ids).select_related(
-                "subject"
-            )
+            SubjectScore.objects.filter(
+                student=student, term=t, subject_id__in=t_reg_ids
+            ).select_related("subject")
         )
         if not t_scores:
             continue
@@ -810,7 +850,9 @@ def build_student_term_report(
         else auto_pr_remark
     )
 
-    next_term_begins = getattr(term, "next_term_begins", None) or getattr(school, "next_term_begins", None)
+    next_term_begins = getattr(term, "next_term_begins", None) or getattr(
+        school, "next_term_begins", None
+    )
     result_insight = build_result_insight(overall_pct, term_gpa, score_rows, school=school)
     track_guidance = build_cumulative_track_guidance(student, term, school=school)
     return {
@@ -908,7 +950,7 @@ def build_class_broadsheet(
     )
     score_lookup = {(sc.student_id, sc.subject_id): sc for sc in scores_qs}
 
-    ordered_terms = get_ordered_terms(school=school)
+    ordered_terms = list(get_ordered_terms(school=school))
     target_idx = next(
         (i for i, t in enumerate(ordered_terms) if t.id == term.id), len(ordered_terms) - 1
     )
@@ -951,7 +993,7 @@ def build_class_broadsheet(
                 mx = Decimal(str(scheme.max_ca1 or ZERO)) + Decimal(str(scheme.max_ca2 or ZERO))
             else:
                 obt = c1 + c2 + ex
-                mx = Decimal(str(scheme.total_obtainable or HUNDRED))
+                mx = _scheme_max_total(scheme)
 
             pct = _q2((obt / mx) * HUNDRED) if mx > ZERO else ZERO
             letter, gp, _ = grade_from_percentage(pct)
@@ -1030,6 +1072,7 @@ def build_class_broadsheet(
 
     return subjects, rows
 
+
 def build_student_cumulative_transcript(student: Student) -> dict:
     school = student.class_level.school if student.class_level else School.objects.first()
     ordered_terms = list(get_ordered_terms(school=school))
@@ -1072,6 +1115,7 @@ def build_student_cumulative_transcript(student: Student) -> dict:
         "standing_tone": standing_tone,
     }
 
+
 def build_subject_broadsheet(
     subject: Subject,
     class_level: ClassLevel,
@@ -1081,6 +1125,22 @@ def build_subject_broadsheet(
     school = class_level.school if class_level else School.objects.first()
     scheme = get_assessment_scheme(school=school, class_level=class_level, term=term)
     is_midterm = (mode or "").lower() == "midterm"
+
+    # Resolve active subject teacher (matching term or standing all-term assignment)
+    teacher_assignment = get_active_subject_teacher_assignment(subject, class_level, term=term)
+    subject_teacher = teacher_assignment.teacher if teacher_assignment else None
+    teacher_name = (
+        (subject_teacher.get_full_name().strip() or subject_teacher.username)
+        if subject_teacher
+        else "Not Assigned"
+    )
+
+    if is_midterm and scheme.midterm_uses_ca1_only:
+        max_total = Decimal(str(scheme.max_ca1 or Decimal("15.00")))
+    elif is_midterm:
+        max_total = Decimal(str(scheme.max_ca1 or ZERO)) + Decimal(str(scheme.max_ca2 or ZERO))
+    else:
+        max_total = _scheme_max_total(scheme)
 
     enrollments = list(
         TermEnrollment.objects.filter(
@@ -1121,6 +1181,7 @@ def build_subject_broadsheet(
                     "ca1": None,
                     "ca2": None,
                     "exam": None,
+                    "total": None,
                     "obtained": None,
                     "obtainable": None,
                     "percentage": None,
@@ -1144,7 +1205,7 @@ def build_subject_broadsheet(
             mx = Decimal(str(scheme.max_ca1 or ZERO)) + Decimal(str(scheme.max_ca2 or ZERO))
         else:
             obt = c1 + c2 + ex
-            mx = Decimal(str(scheme.total_obtainable or HUNDRED))
+            mx = _scheme_max_total(scheme)
 
         pct = _q2((obt / mx) * HUNDRED) if mx > ZERO else ZERO
         letter, gp, auto_remark = grade_from_percentage(pct)
@@ -1156,6 +1217,7 @@ def build_subject_broadsheet(
                 "ca1": sc.ca1_score,
                 "ca2": sc.ca2_score,
                 "exam": sc.exam_score,
+                "total": _q2(obt),
                 "obtained": _q2(obt),
                 "obtainable": _q2(mx),
                 "percentage": pct,
@@ -1183,21 +1245,22 @@ def build_subject_broadsheet(
         "term": term,
         "mode": "midterm" if is_midterm else "terminal",
         "scheme": scheme,
+        "max_total": int(max_total) if max_total == int(max_total) else max_total,
+        "teacher": subject_teacher,
+        "subject_teacher": subject_teacher,
+        "teacher_name": teacher_name,
         "rows": rows,
         "class_average": class_avg,
         "highest_percentage": highest_pct,
         "lowest_percentage": lowest_pct,
     }
 
+
 def sync_compulsory_subjects_for_class(
     class_level: ClassLevel,
     term: Term | None = None,
+    user=None,
 ) -> int:
-    """
-    Ensures active students in `class_level` have `StudentSubject` rows for
-    compulsory subjects assigned to `class_level` (for `term` or class-wide).
-    Returns the number of newly created `StudentSubject` records.
-    """
     if not class_level:
         return 0
 
@@ -1249,6 +1312,7 @@ def sync_compulsory_subjects_for_class(
             subject_id=sub_id,
             term=term,
             is_active=True,
+            assigned_by=user,
         )
         for sid in student_ids
         for sub_id in compulsory_ids
@@ -1260,19 +1324,14 @@ def sync_compulsory_subjects_for_class(
 
     return len(to_create)
 
+
 def _classify_subject_bucket(subject: Subject) -> str:
-    """
-    Case-insensitive classifier mapping Nigerian JSS & SSS subjects (including
-    classic and revised NERDC curriculum titles and common school codes) into:
-    QUANT, SCIENCE, COMMERCIAL, or ARTS_SOCIAL.
-    """
     explicit = (getattr(subject, "stream_tag", "") or "").strip().upper()
     if explicit in {"QUANT", "SCIENCE", "COMMERCIAL", "ARTS_SOCIAL"}:
         return explicit
 
     text = f"{subject.name or ''} {subject.code or ''}".lower()
 
-    # 1. Quantitative, Mathematics & Computing
     if any(
         k in text
         for k in (
@@ -1290,7 +1349,6 @@ def _classify_subject_bucket(subject: Subject) -> str:
     ):
         return "QUANT"
 
-    # 2. Pure, Applied, Technical & Agricultural Sciences
     if any(
         k in text
         for k in (
@@ -1321,7 +1379,6 @@ def _classify_subject_bucket(subject: Subject) -> str:
     ):
         return "SCIENCE"
 
-    # 3. Commercial, Financial & Business Studies
     if any(
         k in text
         for k in (
@@ -1341,10 +1398,8 @@ def _classify_subject_bucket(subject: Subject) -> str:
     ):
         return "COMMERCIAL"
 
-    # 4. Arts, Languages, Humanities & National Values
-    # (English, Literature, Civic Education, Social & Citizenship Studies,
-    #  Security Education, History, CRS, IRS, CCA, Yoruba, Igbo, Hausa, French, Arabic, Government)
     return "ARTS_SOCIAL"
+
 
 def _detect_class_stage(class_level: ClassLevel | None) -> str:
     if not class_level or not class_level.name:
@@ -1442,7 +1497,7 @@ def build_cumulative_track_guidance(
     if stage not in ("JSS", "SSS"):
         return None
 
-    ordered_terms = get_ordered_terms(school=school)
+    ordered_terms = list(get_ordered_terms(school=school))
     target_idx = next(
         (i for i, t in enumerate(ordered_terms) if t.id == term.id), len(ordered_terms) - 1
     )
@@ -1688,13 +1743,20 @@ def build_ss1_stream_placement_sheet(
         third_terms = [
             t for t in ordered_terms if "3" in (t.name or "") or "third" in (t.name or "").lower()
         ]
-        selected_term = third_terms[-1] if third_terms else (ordered_terms[-1] if ordered_terms else None)
+        selected_term = (
+            third_terms[-1] if third_terms else (ordered_terms[-1] if ordered_terms else None)
+        )
 
-    jss3_classes = [
-        c
-        for c in ClassLevel.objects.filter(school=school).order_by("name")
-        if _detect_class_stage(c) == "JSS" and ("3" in (c.name or "") or "THREE" in (c.name or "").upper())
-    ]
+    jss3_classes = (
+        [
+            c
+            for c in ClassLevel.objects.filter(school=school).order_by("name")
+            if _detect_class_stage(c) == "JSS"
+            and ("3" in (c.name or "") or "THREE" in (c.name or "").upper())
+        ]
+        if school
+        else []
+    )
     target_classes = [class_level] if class_level else jss3_classes
 
     placement_rows = []
@@ -1702,15 +1764,19 @@ def build_ss1_stream_placement_sheet(
     mismatch_count = 0
 
     for cls in target_classes:
-        enrollments = list(
-            TermEnrollment.objects.filter(
-                term=selected_term,
-                class_level=cls,
-                status=Student.STATUS_ACTIVE,
+        enrollments = (
+            list(
+                TermEnrollment.objects.filter(
+                    term=selected_term,
+                    class_level=cls,
+                    status=Student.STATUS_ACTIVE,
+                )
+                .select_related("student")
+                .order_by("student__first_name", "student__last_name")
             )
-            .select_related("student")
-            .order_by("student__first_name", "student__last_name")
-        ) if selected_term else []
+            if selected_term
+            else []
+        )
         students = (
             [e.student for e in enrollments]
             if enrollments
@@ -1789,7 +1855,10 @@ def build_ss1_stream_placement_sheet(
         if profile_filter == "support" and r["cgpa"] >= Decimal("2.50"):
             continue
         if q_norm:
-            hay = f"{r['student'].first_name} {r['student'].last_name} {r['student'].admission_number}".lower()
+            hay = (
+                f"{r['student'].first_name} {r['student'].last_name} "
+                f"{r['student'].admission_number}".lower()
+            )
             if q_norm not in hay:
                 continue
         filtered_rows.append(r)

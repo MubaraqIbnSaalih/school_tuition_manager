@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <linearGradient id="crestNavy" x1="90" y1="60" x2="256" y2="440" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E4375"/>
+      <stop offset="100%" stop-color="#112442"/>
+    </linearGradient>
+    <linearGradient id="crestGreen" x1="256" y1="60" x2="422" y2="440" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#277340"/>
+      <stop offset="100%" stop-color="#164425"/>
+    </linearGradient>
+    <linearGradient id="crestOrange" x1="220" y1="130" x2="295" y2="330" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F57B2A"/>
+      <stop offset="100%" stop-color="#C84B0E"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Outer Circular Crest Seal -->
+  <circle cx="256" cy="256" r="238" fill="#FFFFFF" stroke="#13294B" stroke-width="10"/>
+  <circle cx="256" cy="256" r="224" fill="none" stroke="#1F5E34" stroke-width="3.5"/>
+  <circle cx="256" cy="256" r="144" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2.5"/>
+
+  <!-- Top Arched School Name -->
+  <text x="79.13" y="205.28" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="26" font-weight="700" fill="#13294B" transform="rotate(-74.00 79.13 205.28)">M</text>
+  <text x="88.20" y="180.51" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="26" font-weight="700" fill="#13294B" transform="rotate(-65.78 88.20 180.51)">A</text>
+  <text x="100.72" y="157.29" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="26" font-weight="700" fill="#13294B" transform="rotate(-57.56 100.72 157.29)">T</text>
+  <text x="116.43" y="136.10" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="26" font-weight="700" fill="#13294B" transform="rotate(-49.33 116.43 136.10)">R</text>
+  <text x="135.02" y="117.37" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="26" font-weight="700" fill="#13294B" transform="rotate(-41.11 135.02 117.37)">I</text>
+  <text x="156.09" y="101.49" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="26" font-weight="700" fill="#13294B" transform="rotate(-32.89 156.09 101.49)">X</text>
+  <text x="179.21" y="88.79" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="26" font-weight="700" fill="#13294B" transform="rotate(-24.67 179.21 88.79)"> </text>
+  <text x="203.91" y="79.53" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="26" font-weight="700" fill="#13294B" transform="rotate(-16.44 203.91 79.53)">B</text>
+  <text x="229.69" y="73.89" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="26" font-weight="700" fill="#13294B" transform="rotate(-8.22 229.69 73.89)">O</text>
+  <text x="256.00" y="72.00" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="26" font-weight="700" fill="#13294B" transform="rotate(0.00 256.00 72.00)">L</text>
+  <text x="282.31" y="73.89" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="26" font-weight="700" fill="#13294B" transform="rotate(8.22 282.31 73.89)">T</text>
+  <text x="308.09" y="79.53" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="26" font-weight="700" fill="#13294B" transform="rotate(16.44 308.09 79.53)"> </text>
+  <text x="332.79" y="88.79" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="26" font-weight="700" fill="#13294B" transform="rotate(24.67 332.79 88.79)">C</text>
+  <text x="355.91" y="101.49" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="26" font-weight="700" fill="#13294B" transform="rotate(32.89 355.91 101.49)">O</text>
+  <text x="376.98" y="117.37" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="26" font-weight="700" fill="#13294B" transform="rotate(41.11 376.98 117.37)">L</text>
+  <text x="395.57" y="136.10" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="26" font-weight="700" fill="#13294B" transform="rotate(49.33 395.57 136.10)">L</text>
+  <text x="411.28" y="157.29" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="26" font-weight="700" fill="#13294B" transform="rotate(57.56 411.28 157.29)">E</text>
+  <text x="423.80" y="180.51" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="26" font-weight="700" fill="#13294B" transform="rotate(65.78 423.80 180.51)">G</text>
+  <text x="432.87" y="205.28" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="26" font-weight="700" fill="#13294B" transform="rotate(74.00 432.87 205.28)">E</text>
+
+  <!-- Decorative Side Accents -->
+  <circle cx="72" cy="256" r="6.5" fill="#D95B16"/>
+  <circle cx="440" cy="256" r="6.5" fill="#D95B16"/>
+
+  <!-- Central Academic Shield (Split Navy & Forest Green) -->
+  <path d="M256 130L356 166V244C356 310 313 356 256 376C199 356 156 310 156 244V166L256 130Z" fill="url(#crestNavy)"/>
+  <path d="M256 130L356 166V244C356 310 313 356 256 376V130Z" fill="url(#crestGreen)"/>
+  <path d="M256 142L344 174V244C344 302 306 344 256 362C206 344 168 302 168 244V174L256 142Z" stroke="#FFFFFF" stroke-opacity="0.32" stroke-width="3"/>
+
+  <!-- Open Book & Heritage Bolt Inside Shield -->
+  <path d="M194 280C214 272 236 274 256 284C276 274 298 272 318 280V302C298 294 276 296 256 306C236 296 214 294 194 302V280Z" fill="#FFFFFF" fill-opacity="0.92"/>
+  <path d="M268 164L218 242H252L240 312L296 230H260L268 164Z" fill="url(#crestOrange)" stroke="#FFFFFF" stroke-width="4.5" stroke-linejoin="round"/>
+
+  <!-- EST. 1900 Ribbon Pill Across Lower Shield -->
+  <rect x="182" y="332" width="148" height="30" rx="15" fill="#13294B" stroke="#FFFFFF" stroke-width="3"/>
+  <text x="256" y="352" text-anchor="middle" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="16.5" font-weight="700" letter-spacing="2.2" fill="#FFFFFF">EST. 1900</text>
+
+  <!-- Bottom Arched Motto -->
+  <text x="79.10" y="313.48" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="20" font-weight="700" fill="#1F5E34" transform="rotate(72.00 79.10 313.48)">M</text>
+  <text x="86.08" y="331.65" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="20" font-weight="700" fill="#1F5E34" transform="rotate(66.00 86.08 331.65)">O</text>
+  <text x="94.92" y="349.00" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="20" font-weight="700" fill="#1F5E34" transform="rotate(60.00 94.92 349.00)">T</text>
+  <text x="105.52" y="365.33" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="20" font-weight="700" fill="#1F5E34" transform="rotate(54.00 105.52 365.33)">T</text>
+  <text x="117.78" y="380.46" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="20" font-weight="700" fill="#1F5E34" transform="rotate(48.00 117.78 380.46)">O</text>
+  <text x="131.54" y="394.22" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="20" font-weight="700" fill="#1F5E34" transform="rotate(42.00 131.54 394.22)">:</text>
+  <text x="146.67" y="406.48" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="20" font-weight="700" fill="#1F5E34" transform="rotate(36.00 146.67 406.48)"> </text>
+  <text x="163.00" y="417.08" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="20" font-weight="700" fill="#1F5E34" transform="rotate(30.00 163.00 417.08)">K</text>
+  <text x="180.35" y="425.92" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="20" font-weight="700" fill="#1F5E34" transform="rotate(24.00 180.35 425.92)">N</text>
+  <text x="198.52" y="432.90" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="20" font-weight="700" fill="#1F5E34" transform="rotate(18.00 198.52 432.90)">O</text>
+  <text x="217.33" y="437.94" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="20" font-weight="700" fill="#1F5E34" transform="rotate(12.00 217.33 437.94)">W</text>
+  <text x="236.56" y="440.98" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="20" font-weight="700" fill="#1F5E34" transform="rotate(6.00 236.56 440.98)">L</text>
+  <text x="256.00" y="442.00" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="20" font-weight="700" fill="#1F5E34" transform="rotate(0.00 256.00 442.00)">E</text>
+  <text x="275.44" y="440.98" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="20" font-weight="700" fill="#1F5E34" transform="rotate(-6.00 275.44 440.98)">D</text>
+  <text x="294.67" y="437.94" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="20" font-weight="700" fill="#1F5E34" transform="rotate(-12.00 294.67 437.94)">G</text>
+  <text x="313.48" y="432.90" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="20" font-weight="700" fill="#1F5E34" transform="rotate(-18.00 313.48 432.90)">E</text>
+  <text x="331.65" y="425.92" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="20" font-weight="700" fill="#1F5E34" transform="rotate(-24.00 331.65 425.92)"> </text>
+  <text x="349.00" y="417.08" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="20" font-weight="700" fill="#1F5E34" transform="rotate(-30.00 349.00 417.08)">I</text>
+  <text x="365.33" y="406.48" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="20" font-weight="700" fill="#1F5E34" transform="rotate(-36.00 365.33 406.48)">S</text>
+  <text x="380.46" y="394.22" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="20" font-weight="700" fill="#1F5E34" transform="rotate(-42.00 380.46 394.22)"> </text>
+  <text x="394.22" y="380.46" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="20" font-weight="700" fill="#1F5E34" transform="rotate(-48.00 394.22 380.46)">P</text>
+  <text x="406.48" y="365.33" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="20" font-weight="700" fill="#1F5E34" transform="rotate(-54.00 406.48 365.33)">O</text>
+  <text x="417.08" y="349.00" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="20" font-weight="700" fill="#1F5E34" transform="rotate(-60.00 417.08 349.00)">W</text>
+  <text x="425.92" y="331.65" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="20" font-weight="700" fill="#1F5E34" transform="rotate(-66.00 425.92 331.65)">E</text>
+  <text x="432.90" y="313.48" text-anchor="middle" dominant-baseline="central" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="20" font-weight="700" fill="#1F5E34" transform="rotate(-72.00 432.90 313.48)">R</text>
+</svg>

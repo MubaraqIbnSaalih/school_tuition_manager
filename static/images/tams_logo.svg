@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <linearGradient id="navyGrad" x1="96" y1="64" x2="256" y2="300" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E4375"/>
+      <stop offset="100%" stop-color="#13294B"/>
+    </linearGradient>
+    <linearGradient id="greenGrad" x1="256" y1="64" x2="416" y2="300" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#287843"/>
+      <stop offset="100%" stop-color="#194D2A"/>
+    </linearGradient>
+    <linearGradient id="orangeGrad" x1="220" y1="70" x2="290" y2="310" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F27324"/>
+      <stop offset="100%" stop-color="#C84B0E"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Outer Rounded Square Container -->
+  <rect x="20" y="20" width="472" height="472" rx="88" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="6"/>
+
+  <!-- Top Emblem Group: Split Ledger & Academic Cap Emblem with Lightning Bolt -->
+  <g transform="translate(0, -14)">
+    <!-- Left Navy Wing (Tuition / Ledger Bars) -->
+    <path d="M132 132C132 114.327 146.327 100 164 100H244L214 256H148C139.163 256 132 248.837 132 240V132Z" fill="url(#navyGrad)"/>
+    <rect x="154" y="132" width="54" height="14" rx="7" fill="#FFFFFF" fill-opacity="0.92"/>
+    <rect x="154" y="160" width="42" height="14" rx="7" fill="#FFFFFF" fill-opacity="0.65"/>
+    <rect x="154" y="188" width="48" height="14" rx="7" fill="#FFFFFF" fill-opacity="0.92"/>
+
+    <!-- Right Forest Green Wing (Academic Cap) -->
+    <path d="M276 100H348C365.673 100 380 114.327 380 132V240C380 248.837 372.837 256 364 256H252L276 100Z" fill="url(#greenGrad)"/>
+    <path d="M324 134L358 150L324 166L290 150L324 134Z" fill="#FFFFFF" fill-opacity="0.95"/>
+    <path d="M303 160V176C303 183 312.4 188 324 188C335.6 188 345 183 345 176V160L324 170L303 160Z" fill="#FFFFFF" fill-opacity="0.72"/>
+
+    <!-- Central Energetic Orange Bolt Divider -->
+    <path d="M274 78L206 186H250L234 282L308 170H262L274 78Z" fill="url(#orangeGrad)" stroke="#FFFFFF" stroke-width="7" stroke-linejoin="round"/>
+  </g>
+
+  <!-- TAMS Wordmark -->
+  <text x="256" y="346" text-anchor="middle" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="88" font-weight="700" letter-spacing="6" fill="#13294B">TAMS</text>
+
+  <!-- Two-Tone Accent Divider -->
+  <rect x="124" y="366" width="128" height="5" rx="2.5" fill="#1F5E34"/>
+  <rect x="260" y="366" width="128" height="5" rx="2.5" fill="#D95B16"/>
+
+  <!-- Full Subtitle: Tuition & Academic Management for Schools -->
+  <text x="256" y="406" text-anchor="middle" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="21" font-weight="700" fill="#1E293B">Tuition &amp; Academic Management</text>
+  <text x="256" y="436" text-anchor="middle" font-family="'Google Sans', 'URW Gothic', sans-serif" font-size="21.5" font-weight="700" fill="#1F5E34">for Schools</text>
+</svg>

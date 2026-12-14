@@ -1,43 +1,45 @@
 {% extends "base.html" %}
 {% load humanize %}
 
-{% block title %}School Settings{% endblock %}
+{% block title %}School Settings — TAMS{% endblock %}
 
 {% block content %}
-<div class="card border-0 mb-4" style="background: linear-gradient(125deg, #0f172a 0%, #1e3a8a 65%, #065f46 100%); color: #ffffff;">
-    <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+<div class="card border-0 mb-4 tams-hero-gradient">
+    <div class="card-body p-3 p-md-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
         <div>
-            <span class="badge rounded-pill bg-white bg-opacity-15 text-white mb-2 px-3 py-1">Configuration</span>
+            <span class="badge rounded-pill mb-2 px-3 py-1 text-white" style="background-color: rgba(var(--school-secondary-rgb), 0.92);">
+                Bursary &amp; Configuration
+            </span>
             <h2 class="mb-1 fw-bold text-white">School Settings</h2>
             <p class="mb-0 small text-white text-opacity-75">
-                Configure academic sessions, terms, class levels, fee structures &amp; receiving bank accounts
+                Configure academic sessions, terms, class levels, fee structures &amp; receiving bank accounts.
             </p>
         </div>
-        <a href="{% url 'dashboard' %}" class="btn btn-outline-light">Dashboard</a>
+        <a href="{% url 'dashboard' %}" class="btn btn-sm btn-outline-light fw-semibold">&larr; Financial Dashboard</a>
     </div>
 </div>
 
 <div class="row g-4 mb-4">
     <!-- Academic Sessions -->
-    <div class="col-lg-4">
-        <div class="card border-0 h-100">
-            <div class="card-header bg-white fw-bold">Academic Sessions</div>
-            <div class="card-body p-4">
-                <form method="POST" class="mb-3">
+    <div class="col-12 col-lg-4">
+        <div class="card h-100">
+            <div class="card-header p-3 p-md-4 fw-bold">Academic Sessions</div>
+            <div class="card-body p-3 p-md-4">
+                <form method="POST" class="mb-3" novalidate>
                     {% csrf_token %}
                     <div class="mb-2">
-                        <label class="form-label small fw-semibold text-muted">Session Name</label>
+                        <label class="form-label small fw-semibold" style="color: var(--stm-muted);">Session Name</label>
                         {{ session_form.name }}
                     </div>
-                    <button type="submit" name="add_session" class="btn btn-primary btn-sm fw-semibold w-100">
+                    <button type="submit" name="add_session" class="btn btn-sm text-white fw-semibold w-100" style="background-color: var(--school-primary);">
                         + Add Session
                     </button>
                 </form>
                 <ul class="list-group list-group-flush small">
                     {% for s in sessions %}
-                        <li class="list-group-item px-0 fw-medium">{{ s.name }}</li>
+                        <li class="list-group-item px-0 fw-medium" style="background: transparent; color: var(--stm-ink); border-color: var(--stm-border);">{{ s.name }}</li>
                     {% empty %}
-                        <li class="list-group-item px-0 text-muted">No sessions added yet.</li>
+                        <li class="list-group-item px-0" style="background: transparent; color: var(--stm-muted); border-color: var(--stm-border);">No sessions added yet.</li>
                     {% endfor %}
                 </ul>
             </div>
@@ -45,29 +47,29 @@
     </div>
 
     <!-- Terms -->
-    <div class="col-lg-4">
-        <div class="card border-0 h-100">
-            <div class="card-header bg-white fw-bold">School Terms</div>
-            <div class="card-body p-4">
-                <form method="POST" class="mb-3">
+    <div class="col-12 col-lg-4">
+        <div class="card h-100">
+            <div class="card-header p-3 p-md-4 fw-bold">School Terms</div>
+            <div class="card-body p-3 p-md-4">
+                <form method="POST" class="mb-3" novalidate>
                     {% csrf_token %}
                     <div class="mb-2">
-                        <label class="form-label small fw-semibold text-muted">Session</label>
+                        <label class="form-label small fw-semibold" style="color: var(--stm-muted);">Session</label>
                         {{ term_form.session }}
                     </div>
                     <div class="mb-2">
-                        <label class="form-label small fw-semibold text-muted">Term</label>
+                        <label class="form-label small fw-semibold" style="color: var(--stm-muted);">Term</label>
                         {{ term_form.name }}
                     </div>
-                    <button type="submit" name="add_term" class="btn btn-primary btn-sm fw-semibold w-100">
+                    <button type="submit" name="add_term" class="btn btn-sm text-white fw-semibold w-100" style="background-color: var(--school-primary);">
                         + Add Term
                     </button>
                 </form>
                 <ul class="list-group list-group-flush small">
                     {% for t in terms %}
-                        <li class="list-group-item px-0 fw-medium">{{ t }}</li>
+                        <li class="list-group-item px-0 fw-medium" style="background: transparent; color: var(--stm-ink); border-color: var(--stm-border);">{{ t }}</li>
                     {% empty %}
-                        <li class="list-group-item px-0 text-muted">No terms added yet.</li>
+                        <li class="list-group-item px-0" style="background: transparent; color: var(--stm-muted); border-color: var(--stm-border);">No terms added yet.</li>
                     {% endfor %}
                 </ul>
             </div>
@@ -75,28 +77,28 @@
     </div>
 
     <!-- Class Levels -->
-    <div class="col-lg-4">
-        <div class="card border-0 h-100">
-            <div class="card-header bg-white fw-bold">Class Levels</div>
-            <div class="card-body p-4">
-                <form method="POST" class="mb-3">
+    <div class="col-12 col-lg-4">
+        <div class="card h-100">
+            <div class="card-header p-3 p-md-4 fw-bold">Class Levels</div>
+            <div class="card-body p-3 p-md-4">
+                <form method="POST" class="mb-3" novalidate>
                     {% csrf_token %}
                     <div class="mb-2">
-                        <label class="form-label small fw-semibold text-muted">Class Name</label>
+                        <label class="form-label small fw-semibold" style="color: var(--stm-muted);">Class Name</label>
                         {{ class_form.name }}
                     </div>
-                    <button type="submit" name="add_class" class="btn btn-primary btn-sm fw-semibold w-100">
+                    <button type="submit" name="add_class" class="btn btn-sm text-white fw-semibold w-100" style="background-color: var(--school-primary);">
                         + Add Class
                     </button>
                 </form>
                 <ul class="list-group list-group-flush small">
                     {% for c in classes %}
-                        <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
+                        <li class="list-group-item px-0 d-flex justify-content-between align-items-center" style="background: transparent; color: var(--stm-ink); border-color: var(--stm-border);">
                             <span class="fw-medium">{{ c.name }}</span>
-                            <a href="{% url 'class_detail' c.id %}" class="text-decoration-none small">Open &rarr;</a>
+                            <a href="{% url 'class_detail' c.id %}" class="text-decoration-none small" style="color: var(--school-secondary);">Open &rarr;</a>
                         </li>
                     {% empty %}
-                        <li class="list-group-item px-0 text-muted">No classes added yet.</li>
+                        <li class="list-group-item px-0" style="background: transparent; color: var(--stm-muted); border-color: var(--stm-border);">No classes added yet.</li>
                     {% endfor %}
                 </ul>
             </div>
@@ -105,29 +107,29 @@
 </div>
 
 <!-- Class Fee Structures -->
-<div class="card border-0 mb-4">
-    <div class="card-header bg-white fw-bold">Class Fee Structures</div>
-    <div class="card-body p-4">
-        <form method="POST" class="row g-3 align-items-end mb-4">
+<div class="card mb-4">
+    <div class="card-header p-3 p-md-4 fw-bold">Class Fee Structures</div>
+    <div class="card-body p-3 p-md-4">
+        <form method="POST" class="row g-3 align-items-end mb-4" novalidate>
             {% csrf_token %}
-            <div class="col-md-3">
-                <label class="form-label small fw-semibold text-muted">Class Level</label>
+            <div class="col-12 col-sm-6 col-md-3">
+                <label class="form-label small fw-semibold" style="color: var(--stm-muted);">Class Level</label>
                 {{ fee_form.class_level }}
             </div>
-            <div class="col-md-3">
-                <label class="form-label small fw-semibold text-muted">Term</label>
+            <div class="col-12 col-sm-6 col-md-3">
+                <label class="form-label small fw-semibold" style="color: var(--stm-muted);">Term</label>
                 {{ fee_form.term }}
             </div>
-            <div class="col-md-3">
-                <label class="form-label small fw-semibold text-muted">Fee Category</label>
+            <div class="col-12 col-sm-6 col-md-3">
+                <label class="form-label small fw-semibold" style="color: var(--stm-muted);">Fee Category</label>
                 {{ fee_form.category }}
             </div>
-            <div class="col-md-2">
-                <label class="form-label small fw-semibold text-muted">Amount (₦)</label>
+            <div class="col-12 col-sm-6 col-md-2">
+                <label class="form-label small fw-semibold" style="color: var(--stm-muted);">Amount (&#8358;)</label>
                 {{ fee_form.amount }}
             </div>
-            <div class="col-md-1">
-                <button type="submit" name="add_fee_structure" class="btn btn-success fw-semibold w-100">Add</button>
+            <div class="col-12 col-md-1">
+                <button type="submit" name="add_fee_structure" class="btn btn-sm btn-success fw-semibold w-100">Add</button>
             </div>
         </form>
 
@@ -144,14 +146,14 @@
                 <tbody>
                     {% for fs in fee_structures %}
                     <tr>
-                        <td class="fw-semibold">{{ fs.class_level.name }}</td>
-                        <td>{{ fs.term }}</td>
-                        <td>{{ fs.category.name }}</td>
-                        <td class="text-end fw-bold text-primary">₦{{ fs.amount|intcomma }}</td>
+                        <td class="fw-semibold text-nowrap">{{ fs.class_level.name }}</td>
+                        <td class="text-nowrap">{{ fs.term }}</td>
+                        <td class="text-nowrap">{{ fs.category.name }}</td>
+                        <td class="text-end fw-bold text-nowrap" style="color: var(--school-primary);">&#8358;{{ fs.amount|intcomma }}</td>
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="4" class="text-center text-muted py-4">No class fee structures configured yet.</td>
+                        <td colspan="4" class="text-center py-4" style="color: var(--stm-muted);">No class fee structures configured yet.</td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -161,25 +163,25 @@
 </div>
 
 <!-- Receiving Bank Accounts -->
-<div class="card border-0">
-    <div class="card-header bg-white fw-bold">School Bank Accounts (Transfer Reconciliation)</div>
-    <div class="card-body p-4">
-        <form method="POST" class="row g-3 align-items-end mb-4">
+<div class="card">
+    <div class="card-header p-3 p-md-4 fw-bold">School Bank Accounts (Transfer Reconciliation)</div>
+    <div class="card-body p-3 p-md-4">
+        <form method="POST" class="row g-3 align-items-end mb-4" novalidate>
             {% csrf_token %}
-            <div class="col-md-3">
-                <label class="form-label small fw-semibold text-muted">Bank Name</label>
+            <div class="col-12 col-sm-6 col-md-3">
+                <label class="form-label small fw-semibold" style="color: var(--stm-muted);">Bank Name</label>
                 {{ bank_form.bank_name }}
             </div>
-            <div class="col-md-4">
-                <label class="form-label small fw-semibold text-muted">Account Name</label>
+            <div class="col-12 col-sm-6 col-md-4">
+                <label class="form-label small fw-semibold" style="color: var(--stm-muted);">Account Name</label>
                 {{ bank_form.account_name }}
             </div>
-            <div class="col-md-3">
-                <label class="form-label small fw-semibold text-muted">Account Number</label>
+            <div class="col-12 col-sm-6 col-md-3">
+                <label class="form-label small fw-semibold" style="color: var(--stm-muted);">Account Number</label>
                 {{ bank_form.account_number }}
             </div>
-            <div class="col-md-2">
-                <button type="submit" name="add_bank_account" class="btn btn-primary fw-semibold w-100">+ Add Bank</button>
+            <div class="col-12 col-sm-6 col-md-2">
+                <button type="submit" name="add_bank_account" class="btn btn-sm text-white fw-semibold w-100" style="background-color: var(--school-primary);">+ Add Bank</button>
             </div>
         </form>
 
@@ -197,21 +199,21 @@
                 <tbody>
                     {% for b in bank_accounts %}
                     <tr>
-                        <td class="fw-semibold">{{ b.bank_name }}</td>
-                        <td>{{ b.account_name }}</td>
-                        <td><code>{{ b.account_number }}</code></td>
-                        <td class="text-center">
+                        <td class="fw-semibold text-nowrap">{{ b.bank_name }}</td>
+                        <td class="text-nowrap">{{ b.account_name }}</td>
+                        <td class="text-nowrap"><code>{{ b.account_number }}</code></td>
+                        <td class="text-center text-nowrap">
                             {% if b.is_active %}
                                 <span class="badge rounded-pill bg-success bg-opacity-10 text-success px-3 py-1">Active</span>
                             {% else %}
-                                <span class="badge rounded-pill bg-secondary bg-opacity-10 text-secondary px-3 py-1">Inactive</span>
+                                <span class="badge rounded-pill px-3 py-1" style="background-color: var(--stm-surface-alt); color: var(--stm-muted);">Inactive</span>
                             {% endif %}
                         </td>
-                        <td class="text-end text-success fw-bold">₦{{ b.total_inflow|intcomma }}</td>
+                        <td class="text-end text-success fw-bold text-nowrap">&#8358;{{ b.total_inflow|intcomma }}</td>
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="5" class="text-center text-muted py-4">No school bank accounts added yet.</td>
+                        <td colspan="5" class="text-center py-4" style="color: var(--stm-muted);">No school bank accounts added yet.</td>
                     </tr>
                     {% endfor %}
                 </tbody>

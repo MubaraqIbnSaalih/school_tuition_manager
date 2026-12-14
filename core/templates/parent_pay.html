@@ -1,51 +1,62 @@
 {% extends "base.html" %}
-{% load humanize %}
+{% load humanize static %}
 
-{% block title %}Parent Fee Payment Portal{% endblock %}
+{% block title %}Parent Fee Payment Portal — TAMS{% endblock %}
 
 {% block content %}
-<div class="card border-0 mb-4" style="background: linear-gradient(125deg, #0f172a 0%, #1e3a8a 65%, #065f46 100%); color: #ffffff;">
-    <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
-        <div>
-            <span class="badge rounded-pill bg-white bg-opacity-15 text-white mb-2 px-3 py-1">
-                Parent Self-Service Checkout
-            </span>
-            <h2 class="mb-1 fw-bold text-white">Pay School Fees Online</h2>
-            <p class="mb-0 small text-white text-opacity-75">
-                Look up your child's invoices, adjust optional fees, pay at least the 50% minimum deposit, and get instant receipting
-            </p>
+<div class="card border-0 mb-4 tams-hero-gradient">
+    <div class="card-body p-3 p-md-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div class="d-flex align-items-center gap-3">
+            <div class="school-crest-frame" style="width: 56px; height: 56px; border-radius: 12px;">
+                {% if active_school and active_school.logo %}
+                    <img src="{{ active_school.logo.url }}" alt="{{ active_school.name }} crest" data-fallback="{% static 'images/matrix_bolt_college_crest.png' %}" onerror="if (this.dataset.fallback && this.src !== this.dataset.fallback) { this.src = this.dataset.fallback; }">
+                {% elif school and school.logo %}
+                    <img src="{{ school.logo.url }}" alt="{{ school.name }} crest" data-fallback="{% static 'images/matrix_bolt_college_crest.png' %}" onerror="if (this.dataset.fallback && this.src !== this.dataset.fallback) { this.src = this.dataset.fallback; }">
+                {% else %}
+                    <img src="{% static 'images/matrix_bolt_college_crest.png' %}" alt="School crest">
+                {% endif %}
+            </div>
+            <div>
+                <span class="badge rounded-pill mb-2 px-3 py-1 text-white" style="background-color: rgba(var(--school-secondary-rgb), 0.92);">
+                    Parent Self-Service Checkout
+                </span>
+                <h2 class="mb-1 fw-bold text-white">Pay School Fees Online</h2>
+                <p class="mb-0 small text-white text-opacity-75">
+                    Look up your child's invoices, adjust optional fees, pay at least the 50% minimum deposit, and get instant receipting.
+                </p>
+            </div>
         </div>
         {% if active_term %}
         <div class="text-md-end">
             <div class="small text-white text-opacity-75">Current Billing Term</div>
-            <div class="fw-bold">{{ active_term }}</div>
+            <div class="fw-bold text-white">{{ active_term }}</div>
         </div>
         {% endif %}
     </div>
 </div>
 
 <!-- Step 1: Student Lookup -->
-<div class="card border-0 shadow-sm mb-4">
-    <div class="card-header bg-white py-3">
+<div class="card mb-4">
+    <div class="card-header p-3 p-md-4">
         <h5 class="mb-0 fw-bold">1. Find Student Record</h5>
     </div>
-    <div class="card-body p-4">
+    <div class="card-body p-3 p-md-4">
         <form method="post" action="{% url 'parent_payment_portal' %}" class="row g-3 align-items-end">
             {% csrf_token %}
             <input type="hidden" name="action" value="lookup">
-            <div class="col-md-5">
-                <label class="form-label small fw-semibold">Student Admission Number</label>
+            <div class="col-12 col-md-5">
+                <label class="form-label small fw-semibold" style="color: var(--stm-muted);">Student Admission Number</label>
                 <input
                     type="text"
                     name="admission_number"
                     value="{{ admission_number }}"
                     class="form-control"
-                    placeholder="e.g. BCA/2025/001"
+                    placeholder="e.g. MBC/2026/001"
                     required
                 >
             </div>
-            <div class="col-md-5">
-                <label class="form-label small fw-semibold">Student Surname or Guardian Phone</label>
+            <div class="col-12 col-md-5">
+                <label class="form-label small fw-semibold" style="color: var(--stm-muted);">Student Surname or Guardian Phone</label>
                 <input
                     type="text"
                     name="verify_value"
@@ -55,8 +66,8 @@
                     required
                 >
             </div>
-            <div class="col-md-2">
-                <button type="submit" class="btn btn-primary fw-semibold w-100">Find Invoice</button>
+            <div class="col-12 col-md-2">
+                <button type="submit" class="btn fw-semibold w-100 text-white" style="background-color: var(--school-primary); border-color: var(--school-primary);">Find Invoice</button>
             </div>
         </form>
     </div>
@@ -64,31 +75,31 @@
 
 {% if student and portal_data %}
 <!-- Step 2: Student Summary & Fee Selection -->
-<div class="card border-0 shadow-sm mb-4">
-    <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+<div class="card mb-4">
+    <div class="card-header p-3 p-md-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div>
             <h5 class="mb-0 fw-bold">
                 {{ student.first_name }} {{ student.middle_name }} {{ student.last_name }}
-                <span class="badge bg-light text-dark border ms-2">{{ student.admission_number }}</span>
+                <span class="badge ms-2" style="background-color: var(--stm-surface); color: var(--stm-ink); border: 1px solid var(--stm-border);">{{ student.admission_number }}</span>
             </h5>
-            <small class="text-muted">Class: {{ student.class_level.name }} &bull; Guardian: {{ student.guardian.name|default:"—" }}</small>
+            <small style="color: var(--stm-muted);">Class: {{ student.class_level.name }} &bull; Guardian: {{ student.guardian.name|default:"—" }}</small>
         </div>
-        <div class="text-end tabular-nums">
-            <div class="small text-muted">Total Open Balance</div>
+        <div class="text-md-end tabular-nums">
+            <div class="small" style="color: var(--stm-muted);">Total Open Balance</div>
             {% if portal_data.total_open_balance > 0 %}
-                <div class="fs-5 fw-bold text-danger">₦{{ portal_data.total_open_balance|floatformat:2|intcomma }}</div>
+                <div class="fs-5 fw-bold text-danger">&#8358;{{ portal_data.total_open_balance|floatformat:2|intcomma }}</div>
             {% else %}
-                <div class="fs-5 fw-bold text-success">₦0.00</div>
+                <div class="fs-5 fw-bold text-success">&#8358;0.00</div>
                 {% if has_term_invoices %}
-                    <span class="badge bg-success bg-opacity-15 text-success">All Assigned Fees Cleared</span>
+                    <span class="badge bg-success bg-opacity-25 text-success">All Assigned Fees Cleared</span>
                 {% else %}
-                    <span class="badge bg-secondary bg-opacity-15 text-secondary">No Open Invoices Billed</span>
+                    <span class="badge bg-secondary bg-opacity-25" style="color: var(--stm-muted);">No Open Invoices Billed</span>
                 {% endif %}
             {% endif %}
         </div>
     </div>
 
-    <div class="card-body p-4">
+    <div class="card-body p-3 p-md-4">
         <form method="post" action="{% url 'parent_payment_portal' %}" id="parentCheckoutForm">
             {% csrf_token %}
             <input type="hidden" name="action" value="checkout">
@@ -98,7 +109,7 @@
             <h6 class="fw-bold mb-3">2. Review Assigned Fees (Uncheck Optional Fees You Are Not Paying Now)</h6>
             <div class="table-responsive tabular-nums mb-4">
                 <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light">
+                    <thead>
                         <tr>
                             <th style="width: 50px;">Pay</th>
                             <th>Invoice</th>
@@ -124,26 +135,26 @@
                                     <input type="hidden" name="selected_fee_ids" value="{{ row.fee.id }}">
                                 {% endif %}
                             </td>
-                            <td><code>{{ row.fee.invoice_number }}</code></td>
-                            <td class="fw-semibold">{{ row.fee.category.name }}</td>
-                            <td>
+                            <td class="text-nowrap"><code>{{ row.fee.invoice_number }}</code></td>
+                            <td class="fw-semibold text-nowrap">{{ row.fee.category.name }}</td>
+                            <td class="text-nowrap">
                                 {% if row.is_optional %}
-                                    <span class="badge bg-info bg-opacity-10 text-info">Optional</span>
+                                    <span class="badge" style="background-color: var(--school-secondary-soft); color: var(--school-secondary);">Optional</span>
                                 {% else %}
-                                    <span class="badge bg-primary bg-opacity-10 text-primary">Compulsory</span>
+                                    <span class="badge" style="background-color: var(--school-primary-soft); color: var(--stm-ink);">Compulsory</span>
                                 {% endif %}
                             </td>
-                            <td class="text-end fw-bold">₦{{ row.balance|floatformat:2|intcomma }}</td>
+                            <td class="text-end fw-bold text-nowrap">&#8358;{{ row.balance|floatformat:2|intcomma }}</td>
                         </tr>
                         {% empty %}
                         <tr>
                             <td colspan="5" class="text-center py-4">
                                 {% if has_term_invoices %}
-                                    <div class="text-success fw-semibold">All assigned fees for this term have been paid in full (₦0.00 balance).</div>
-                                    <div class="small text-muted mt-1">If you still want to add an optional fee below, you can select it in Step 3.</div>
+                                    <div class="text-success fw-semibold">All assigned fees for this term have been paid in full (&#8358;0.00 balance).</div>
+                                    <div class="small mt-1" style="color: var(--stm-muted);">If you still want to add an optional fee below, you can select it in Step 3.</div>
                                 {% else %}
-                                    <div class="text-muted fw-semibold">No open billed fees for this term yet.</div>
-                                    <div class="small text-muted mt-1">You can still select optional fees below if needed.</div>
+                                    <div class="fw-semibold" style="color: var(--stm-muted);">No open billed fees for this term yet.</div>
+                                    <div class="small mt-1" style="color: var(--stm-muted);">You can still select optional fees below if needed.</div>
                                 {% endif %}
                             </td>
                         </tr>
@@ -156,11 +167,11 @@
             <h6 class="fw-bold mb-3">3. Add Optional Fees (Syncs to School Ledger Upon Payment)</h6>
             <div class="table-responsive tabular-nums mb-4">
                 <table class="table table-bordered align-middle mb-0">
-                    <thead class="table-light">
+                    <thead>
                         <tr>
                             <th style="width: 50px;">Add</th>
                             <th>Optional Fee Category</th>
-                            <th style="width: 240px;" class="text-end">Amount (₦)</th>
+                            <th style="width: 240px;" class="text-end">Amount (&#8358;)</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -186,8 +197,8 @@
                                     value="{{ opt.suggested_amount|floatformat:2 }}"
                                     class="form-control text-end parent-opt-amt"
                                 >
-                                <div class="small text-muted text-end mt-1" id="optAmtFormatted{{ opt.category.id }}">
-                                    ₦{{ opt.suggested_amount|floatformat:2|intcomma }}
+                                <div class="small text-end mt-1" style="color: var(--stm-muted);" id="optAmtFormatted{{ opt.category.id }}">
+                                    &#8358;{{ opt.suggested_amount|floatformat:2|intcomma }}
                                 </div>
                             </td>
                         </tr>
@@ -198,17 +209,17 @@
             {% endif %}
 
             <!-- Checkout Amount & Minimum Deposit Guidance -->
-            <div class="row g-3 p-3 mb-4 rounded-3 bg-light border tabular-nums">
-                <div class="col-md-4">
-                    <div class="small text-muted">Selected Total</div>
-                    <div class="fs-5 fw-bold text-dark" id="selectedTotalDisplay">₦0.00</div>
+            <div class="row g-3 p-3 mb-4 rounded-3 tabular-nums" style="background-color: var(--stm-surface-alt); border: 1px solid var(--stm-border);">
+                <div class="col-12 col-md-4">
+                    <div class="small" style="color: var(--stm-muted);">Selected Total</div>
+                    <div class="fs-5 fw-bold" id="selectedTotalDisplay">&#8358;0.00</div>
                 </div>
-                <div class="col-md-4">
-                    <div class="small text-muted">Minimum Required Deposit (50%)</div>
-                    <div class="fs-5 fw-bold text-primary" id="minDepositDisplay">₦0.00</div>
+                <div class="col-12 col-md-4">
+                    <div class="small" style="color: var(--stm-muted);">Minimum Required Deposit (50%)</div>
+                    <div class="fs-5 fw-bold" style="color: var(--school-secondary);" id="minDepositDisplay">&#8358;0.00</div>
                 </div>
-                <div class="col-md-4">
-                    <label class="form-label small fw-semibold text-muted">Amount to Pay Now (₦)</label>
+                <div class="col-12 col-md-4">
+                    <label class="form-label small fw-semibold" style="color: var(--stm-muted);">Amount to Pay Now (&#8358;)</label>
                     <input
                         type="number"
                         step="0.01"
@@ -218,13 +229,13 @@
                         class="form-control fw-bold"
                         required
                     >
-                    <div class="small fw-semibold text-success mt-1" id="checkoutAmountFormatted">₦0.00</div>
+                    <div class="small fw-semibold text-success mt-1" id="checkoutAmountFormatted">&#8358;0.00</div>
                 </div>
             </div>
 
             <div class="row g-3 mb-4">
-                <div class="col-md-6">
-                    <label class="form-label small fw-semibold">Payer Name</label>
+                <div class="col-12 col-md-6">
+                    <label class="form-label small fw-semibold" style="color: var(--stm-muted);">Payer Name</label>
                     <input
                         type="text"
                         name="payer_name"
@@ -233,8 +244,8 @@
                         placeholder="Parent / Guardian Full Name"
                     >
                 </div>
-                <div class="col-md-6">
-                    <label class="form-label small fw-semibold">Receipt Email (For Paystack)</label>
+                <div class="col-12 col-md-6">
+                    <label class="form-label small fw-semibold" style="color: var(--stm-muted);">Receipt Email (For Paystack)</label>
                     <input
                         type="email"
                         name="email"
@@ -270,7 +281,7 @@
     if (!totalDisp || !minDisp || !amtInput) return;
 
     function fmt(n) {
-        return "₦" + n.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        return "\u20A6" + n.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
 
     function updateFormattedAmount() {

@@ -1,16 +1,26 @@
 {% extends "base.html" %}
-{% block title %}Report Cards — ResultDesk{% endblock %}
+{% block title %}Report Cards — TAMS{% endblock %}
 
 {% block content %}
-<div class="mb-4">
-    <h2 class="fw-bold mb-1">Student Report Cards</h2>
-    <p class="text-muted mb-0">Select a class arm and term to open Mid-Term or Terminal report cards.</p>
+<!-- Merged Header Band -->
+<div class="card border-0 mb-4 tams-hero-gradient">
+    <div class="card-body p-3 p-md-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <span class="badge rounded-pill mb-2 px-3 py-1 text-white" style="background-color: rgba(var(--school-secondary-rgb), 0.92);">
+                Academic Desk &bull; {{ selected_term|default:"Current Term" }}
+            </span>
+            <h2 class="fw-bold mb-1 text-white">Report Cards</h2>
+            <p class="mb-0 small text-white text-opacity-75">
+                Select a class arm and term to open Mid-Term or Terminal report cards.
+            </p>
+        </div>
+    </div>
 </div>
 
 <div class="card mb-4">
-    <div class="card-body">
+    <div class="card-body p-3 p-md-4">
         <form method="GET" class="row g-3 align-items-end">
-            <div class="col-md-6">
+            <div class="col-12 col-md-6">
                 <label class="form-label small fw-semibold">Term</label>
                 <select name="term" class="form-select" onchange="this.form.submit()">
                     {% for t in ordered_terms %}
@@ -20,7 +30,7 @@
                     {% endfor %}
                 </select>
             </div>
-            <div class="col-md-6">
+            <div class="col-12 col-md-6">
                 <label class="form-label small fw-semibold">Class Arm</label>
                 <select name="class_level" class="form-select" onchange="this.form.submit()">
                     {% for c in class_levels %}
@@ -35,12 +45,15 @@
 </div>
 
 <div class="card">
-    <div class="card-header bg-white">
-        {{ selected_class.name|default:"Class" }} — {{ selected_term|default:"Term" }}
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span>{{ selected_class.name|default:"Class" }} &mdash; {{ selected_term|default:"Term" }}</span>
+        <span class="badge" style="background-color: var(--stm-surface-alt); color: var(--stm-muted); border: 1px solid var(--stm-border);">
+            {{ students|length }} Student{{ students|length|pluralize }}
+        </span>
     </div>
     <div class="card-body p-0">
         <div class="table-responsive">
-            <table class="table table-hover mb-0">
+            <table class="table table-hover align-middle mb-0">
                 <thead>
                     <tr>
                         <th>#</th>
@@ -52,20 +65,22 @@
                 <tbody>
                     {% for st in students %}
                     <tr>
-                        <td class="tabular-nums">{{ forloop.counter }}</td>
-                        <td class="tabular-nums text-muted">{{ st.admission_number }}</td>
-                        <td class="fw-semibold">{{ st.first_name }} {{ st.last_name }}</td>
-                        <td class="text-end">
+                        <td class="tabular-nums" style="color: var(--stm-muted);">{{ forloop.counter }}</td>
+                        <td class="tabular-nums small text-nowrap" style="color: var(--stm-muted);">{{ st.admission_number }}</td>
+                        <td class="fw-semibold text-nowrap">{{ st.first_name }} {{ st.last_name }}</td>
+                        <td class="text-end text-nowrap">
                             {% if selected_term %}
                             <a
                                 href="{% url 'student_report_card' st.id %}?term={{ selected_term.id }}&mode=midterm"
-                                class="btn btn-sm btn-outline-secondary me-1"
+                                class="btn btn-sm me-1"
+                                style="border: 1px solid var(--stm-border); color: var(--stm-ink);"
                             >
                                 Mid-Term
                             </a>
                             <a
                                 href="{% url 'student_report_card' st.id %}?term={{ selected_term.id }}&mode=terminal"
-                                class="btn btn-sm btn-primary"
+                                class="btn btn-sm text-white fw-semibold"
+                                style="background-color: var(--school-primary);"
                             >
                                 Terminal Report
                             </a>
@@ -74,7 +89,7 @@
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="4" class="text-center text-muted py-4">No active students found in this class.</td>
+                        <td colspan="4" class="text-center py-4" style="color: var(--stm-muted);">No active students found in this class.</td>
                     </tr>
                     {% endfor %}
                 </tbody>

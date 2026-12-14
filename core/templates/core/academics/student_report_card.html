@@ -1,45 +1,314 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Report Card — {{ student.first_name }} {{ student.last_name }} | TAMS{% endblock %}
 
-{% block content %}
+{% block extra_head %}
 <style>
     @page {
         size: A4 portrait;
         margin: 5.5mm;
     }
+
+    /* Crisp white A4 paper sheet on both light & dark screen themes */
+    .tams-sheet {
+        background: #ffffff !important;
+        color: #0f172a !important;
+        border: 1px solid #cbd5e1;
+        border-radius: 14px;
+        box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.35);
+        overflow: hidden;
+        max-width: 980px;
+        margin: 0 auto;
+    }
+
+    /* School-Branded Header Banner */
+    .tams-header-band {
+        background-color: var(--school-primary);
+        background-image:
+            linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+            linear-gradient(
+                135deg,
+                #090d16 0%,
+                var(--school-primary) 62%,
+                color-mix(in srgb, var(--school-primary) 68%, #000000) 100%
+            );
+        background-size: 20px 20px, 20px 20px, 100% 100%;
+        color: #ffffff;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        padding: 16px 20px;
+        border-bottom: 4px solid var(--school-secondary);
+    }
+
+    .tams-crest-box {
+        width: 54px;
+        height: 54px;
+        border-radius: 12px;
+        background: #ffffff;
+        padding: 4px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        border: 2px solid var(--school-secondary);
+    }
+    .tams-crest-box img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        display: block;
+    }
+
+    .tams-sheet-body {
+        padding: 14px 20px 18px 20px;
+        background: transparent;
+        color: #0f172a;
+    }
+
+    /* Glaring, crisp diagonal watermark over the report sheet */
+    .tams-sheet .tams-watermark-layer {
+        z-index: 6 !important;
+        opacity: 0.14 !important;
+        transform: rotate(-30deg) scale(1.1) !important;
+    }
+    .tams-sheet .tams-watermark-layer img {
+        width: 240px !important;
+        height: 240px !important;
+        opacity: 0.9;
+    }
+    .tams-sheet .tams-watermark-text {
+        color: var(--school-primary, #1F5E34) !important;
+        font-size: 2.35rem !important;
+        font-weight: 900 !important;
+        letter-spacing: 0.12em !important;
+    }
+
+    .tams-title-banner {
+        background: color-mix(in srgb, var(--school-primary) 10%, #f8fafc);
+        color: var(--school-primary);
+        border: 1px solid color-mix(in srgb, var(--school-primary) 28%, #cbd5e1);
+        border-left: 4px solid var(--school-secondary);
+        text-align: center;
+        padding: 6px 10px;
+        border-radius: 8px;
+        margin-bottom: 10px;
+        letter-spacing: 0.04em;
+    }
+
+    .tams-student-strip {
+        background: rgba(248, 250, 252, 0.86);
+        border: 1px solid #cbd5e1;
+        border-left: 4px solid var(--school-primary);
+        border-radius: 8px;
+        padding: 8px 12px;
+        margin-bottom: 10px;
+        color: #0f172a;
+    }
+
+    .tams-table {
+        border-color: #cbd5e1 !important;
+        color: #0f172a !important;
+    }
+    .tams-table thead th {
+        background: var(--school-primary) !important;
+        color: #ffffff !important;
+        font-size: 0.71rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        padding: 6px 8px;
+        border-color: color-mix(in srgb, var(--school-primary) 75%, #ffffff) !important;
+        border-bottom: 2px solid var(--school-secondary) !important;
+    }
+    .tams-table tbody td {
+        padding: 5px 8px;
+        border-color: #e2e8f0 !important;
+        background: rgba(255, 255, 255, 0.72) !important;
+        color: #0f172a !important;
+        font-size: 0.85rem;
+    }
+    .tams-table tbody tr:nth-child(even) td {
+        background: color-mix(in srgb, var(--school-primary) 3%, rgba(255, 255, 255, 0.72)) !important;
+    }
+    .tams-table tfoot td {
+        background: color-mix(in srgb, var(--school-primary) 9%, #f8fafc) !important;
+        color: #0f172a !important;
+        border-color: #cbd5e1 !important;
+        padding: 6px 8px;
+    }
+
+    .tams-summary-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+        gap: 6px;
+        background: rgba(248, 250, 252, 0.86);
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        padding: 8px 10px;
+        margin-bottom: 10px;
+    }
+    .tams-summary-cell {
+        background: rgba(255, 255, 255, 0.86);
+        border: 1px solid #e2e8f0;
+        border-top: 2.5px solid var(--school-primary);
+        border-radius: 6px;
+        padding: 5px 8px;
+    }
+    .tams-summary-cell.accent-secondary {
+        border-top-color: var(--school-secondary);
+    }
+    .tams-summary-label {
+        font-size: 0.65rem;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #64748b;
+        font-weight: 700;
+    }
+    .tams-summary-val {
+        font-size: 0.86rem;
+        font-weight: 700;
+        color: #0f172a;
+    }
+
+    .tams-insight-strip {
+        background: color-mix(in srgb, var(--school-primary) 6%, rgba(255, 255, 255, 0.86));
+        border: 1px solid color-mix(in srgb, var(--school-primary) 26%, #cbd5e1);
+        border-left: 4px solid var(--school-primary);
+        border-radius: 8px;
+        padding: 9px 12px;
+        margin-bottom: 10px;
+        font-size: 0.88rem;
+        line-height: 1.4;
+        color: #0f172a;
+    }
+    .tams-insight-divider {
+        border-top: 1px solid color-mix(in srgb, var(--school-primary) 22%, #cbd5e1);
+        margin-top: 6px;
+        padding-top: 6px;
+    }
+
+    .tams-analytics-card {
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        padding: 8px 10px;
+        background: rgba(255, 255, 255, 0.86);
+        color: #0f172a;
+        height: 100%;
+    }
+    .tams-analytics-card.side-panel {
+        background: rgba(248, 250, 252, 0.86);
+    }
+    .tams-chart-canvas {
+        width: 100%;
+        height: 112px;
+        display: block;
+    }
+
+    .tams-remark-box {
+        border: 1px solid #cbd5e1;
+        border-left: 3px solid var(--school-secondary);
+        border-radius: 8px;
+        padding: 8px 10px;
+        background: rgba(248, 250, 252, 0.86);
+        color: #0f172a;
+        height: 100%;
+    }
+    .tams-remark-input {
+        background: #ffffff !important;
+        color: #0f172a !important;
+        border: 1px solid #cbd5e1 !important;
+    }
+
+    .tams-grading-box {
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        padding: 6px 10px;
+        margin-bottom: 10px;
+        background: rgba(248, 250, 252, 0.86);
+        color: #0f172a;
+    }
+
+    .tams-sig-line {
+        border-top: 1px solid var(--school-primary);
+        padding-top: 4px;
+        font-weight: 600;
+    }
+
+    .tams-sheet-footer-bar {
+        background: var(--school-primary);
+        border-top: 2px solid var(--school-secondary);
+        color: rgba(255, 255, 255, 0.92);
+        font-size: 0.68rem;
+        text-align: center;
+        padding: 6px 12px;
+    }
+
+    .tams-btn-primary {
+        background-color: var(--school-primary);
+        color: #ffffff;
+        border: 1px solid var(--school-primary);
+    }
+    .tams-btn-secondary {
+        background-color: var(--school-secondary);
+        color: #ffffff;
+        border: 1px solid var(--school-secondary);
+    }
+    .tams-btn-outline {
+        background-color: transparent;
+        color: var(--stm-ink);
+        border: 1px solid var(--stm-border);
+    }
+    .tams-btn-outline-primary {
+        background-color: transparent;
+        color: var(--stm-ink);
+        border: 1px solid var(--school-primary);
+    }
+
     @media print {
         body {
             background: #ffffff !important;
+            color: #0f172a !important;
             font-size: 8.8px !important;
             line-height: 1.2 !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
         }
-        nav, aside, header, footer, .sidebar, .navbar, .topbar, .d-print-none {
+        .no-print,
+        .d-print-none,
+        .tams-sheet-footer-bar {
             display: none !important;
-        }
-        .main-content, .content-wrapper, .container, .container-fluid {
-            margin: 0 !important;
-            padding: 0 !important;
-            width: 100% !important;
-            max-width: 100% !important;
         }
         .tams-sheet {
             box-shadow: none !important;
-            border: 1.25px solid #0f172a !important;
+            border: 1.25px solid var(--school-primary) !important;
             border-radius: 0 !important;
-            padding: 6px 8px !important;
+            max-width: 100% !important;
+        }
+        .tams-sheet .tams-watermark-layer {
+            z-index: 6 !important;
+            opacity: 0.14 !important;
         }
         .tams-header-band {
-            padding-bottom: 6px !important;
+            padding: 8px 12px !important;
+        }
+        .tams-sheet-body {
+            padding: 6px 10px 8px 10px !important;
         }
         .tams-title-banner {
             padding: 4px 8px !important;
-            margin: 5px 0 !important;
+            margin: 4px 0 5px 0 !important;
         }
         .tams-student-strip {
             padding: 5px 8px !important;
             margin-bottom: 6px !important;
         }
-        .tams-table th, .tams-table td {
+        .tams-table thead th,
+        .tams-table tbody td,
+        .tams-table tfoot td {
             padding: 2px 5px !important;
             font-size: 8.4px !important;
             line-height: 1.18 !important;
@@ -94,8 +363,9 @@
         }
 
         /* Automatic density scaling for 11–14 subjects */
-        .tams-sheet.subj-count-med .tams-table th,
-        .tams-sheet.subj-count-med .tams-table td {
+        .tams-sheet.subj-count-med .tams-table thead th,
+        .tams-sheet.subj-count-med .tams-table tbody td,
+        .tams-sheet.subj-count-med .tams-table tfoot td {
             padding: 1.6px 4px !important;
             font-size: 8px !important;
             line-height: 1.14 !important;
@@ -105,19 +375,20 @@
         }
 
         /* Automatic density scaling for 15–20+ subjects */
-        .tams-sheet.subj-count-high {
-            padding: 5px 7px !important;
+        .tams-sheet.subj-count-high .tams-sheet-body {
+            padding: 5px 8px !important;
         }
         .tams-sheet.subj-count-high .tams-title-banner {
             padding: 3px 6px !important;
-            margin: 4px 0 !important;
+            margin: 3px 0 4px 0 !important;
         }
         .tams-sheet.subj-count-high .tams-student-strip {
             padding: 4px 7px !important;
             margin-bottom: 5px !important;
         }
-        .tams-sheet.subj-count-high .tams-table th,
-        .tams-sheet.subj-count-high .tams-table td {
+        .tams-sheet.subj-count-high .tams-table thead th,
+        .tams-sheet.subj-count-high .tams-table tbody td,
+        .tams-sheet.subj-count-high .tams-table tfoot td {
             padding: 1.2px 4px !important;
             font-size: 7.5px !important;
             line-height: 1.1 !important;
@@ -146,105 +417,15 @@
             font-size: 7.8px !important;
         }
     }
-
-    .tams-sheet {
-        background: #ffffff;
-        border: 1px solid #cbd5e1;
-        border-radius: 16px;
-        box-shadow: 0 10px 28px -12px rgba(15, 23, 42, 0.12);
-        padding: 18px 20px;
-    }
-    .tams-header-band {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: space-between;
-        align-items: center;
-        gap: 12px;
-        padding-bottom: 10px;
-        border-bottom: 2px solid #0f172a;
-    }
-    .tams-title-banner {
-        background: #0f172a;
-        color: #ffffff;
-        text-align: center;
-        padding: 6px 10px;
-        border-radius: 8px;
-        margin: 10px 0;
-        letter-spacing: 0.04em;
-    }
-    .tams-student-strip {
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
-        border-left: 4px solid #1d4ed8;
-        border-radius: 8px;
-        padding: 8px 12px;
-        margin-bottom: 10px;
-    }
-    .tams-table thead th {
-        background: #f1f5f9 !important;
-        color: #0f172a !important;
-        font-size: 0.72rem;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        padding: 6px 8px;
-        border-color: #cbd5e1 !important;
-    }
-    .tams-table tbody td {
-        padding: 5px 8px;
-        border-color: #e2e8f0 !important;
-        font-size: 0.86rem;
-    }
-    .tams-summary-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
-        gap: 6px;
-        background: #f8fafc;
-        border: 1px solid #cbd5e1;
-        border-radius: 8px;
-        padding: 8px 10px;
-        margin-bottom: 10px;
-    }
-    .tams-summary-cell {
-        background: #ffffff;
-        border: 1px solid #e2e8f0;
-        border-radius: 6px;
-        padding: 5px 8px;
-    }
-    .tams-summary-label {
-        font-size: 0.68rem;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        color: #64748b;
-        font-weight: 700;
-    }
-    .tams-summary-val {
-        font-size: 0.88rem;
-        font-weight: 700;
-        color: #0f172a;
-    }
-    .tams-insight-strip {
-        background: #f8fafc;
-        border: 1px solid #cbd5e1;
-        border-left: 4px solid #059669;
-        border-radius: 8px;
-        padding: 9px 12px;
-        margin-bottom: 10px;
-        font-size: 0.9rem;
-        line-height: 1.42;
-        color: #0f172a;
-    }
-    .tams-chart-canvas {
-        width: 100%;
-        height: 112px;
-        display: block;
-    }
 </style>
+{% endblock %}
 
+{% block content %}
 <!-- Screen Action Bar (Hidden on Print) -->
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 d-print-none">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 no-print" style="max-width: 980px; margin: 0 auto;">
     <div>
         <a href="{% url 'report_card_lookup' %}{% if selected_term %}?term={{ selected_term.id }}{% endif %}" class="btn btn-sm btn-outline-secondary mb-1">
-            &larr; Back to Class List
+            &larr; Back to Report Cards
         </a>
         <h2 class="fw-bold mb-0">{{ student.first_name }} {{ student.last_name }}</h2>
     </div>
@@ -252,21 +433,21 @@
         {% if selected_term %}
         <a
             href="?term={{ selected_term.id }}&mode=midterm"
-            class="btn btn-sm {% if mode == 'midterm' %}btn-dark{% else %}btn-outline-dark{% endif %}"
+            class="btn btn-sm fw-semibold {% if mode == 'midterm' %}tams-btn-secondary{% else %}tams-btn-outline{% endif %}"
         >
             Mid-Term
         </a>
         <a
             href="?term={{ selected_term.id }}&mode=terminal"
-            class="btn btn-sm {% if mode == 'terminal' %}btn-primary{% else %}btn-outline-primary{% endif %}"
+            class="btn btn-sm fw-semibold {% if mode == 'terminal' %}tams-btn-primary{% else %}tams-btn-outline{% endif %}"
         >
             Terminal
         </a>
         {% endif %}
-        <a href="{% url 'student_transcript' student.id %}" class="btn btn-sm btn-outline-success">
-            Full Transcript
+        <a href="{% url 'student_transcript' student.id %}" class="btn btn-sm tams-btn-outline-primary">
+            Transcripts
         </a>
-        <button type="button" class="btn btn-sm btn-success" onclick="window.print()">
+        <button type="button" class="btn btn-sm fw-semibold tams-btn-primary" onclick="window.print()">
             Print / Save PDF
         </button>
     </div>
@@ -274,335 +455,361 @@
 
 {% if report %}
 {% with subj_total=report.score_rows|length %}
-<div class="tams-sheet {% if subj_total >= 15 %}subj-count-high{% elif subj_total >= 11 %}subj-count-med{% endif %}">
+<div class="tams-sheet tams-watermark-container {% if subj_total >= 15 %}subj-count-high{% elif subj_total >= 11 %}subj-count-med{% endif %}">
+    <div class="tams-watermark-layer" aria-hidden="true">
+        {% if school and school.logo %}
+            <img src="{{ school.logo.url }}" alt="" data-fallback="{% static 'images/matrix_bolt_college_crest.png' %}" onerror="if (this.dataset.fallback && this.src !== this.dataset.fallback) { this.src = this.dataset.fallback; }">
+        {% else %}
+            <img src="{% static 'images/matrix_bolt_college_crest.png' %}" alt="">
+        {% endif %}
+        <div class="tams-watermark-text">{{ school.name|default:"Matrix Bolt College" }}</div>
+    </div>
 
-    <!-- 1. Modern School Letterhead & Result Title -->
-    <div class="tams-header-band">
-        <div class="d-flex align-items-center gap-3">
-            {% if school and school.logo %}
-                <img src="{{ school.logo.url }}" alt="{{ school.name }}" height="52" class="rounded border p-1 bg-white">
-            {% endif %}
-            <div>
-                <h4 class="fw-bold text-uppercase mb-0">{{ school.name|default:"SCHOOL REPORT SHEET" }}</h4>
-                {% if school.motto %}
-                    <div class="fst-italic small text-muted">{{ school.motto }}</div>
-                {% endif %}
-            </div>
-        </div>
-        <div class="text-md-end small text-muted">
-            {% if school.address %}<div>{{ school.address }}</div>{% endif %}
-            {% if school.phone or school.email %}
+    <div class="tams-watermark-content">
+        <!-- 1. School-Branded Letterhead & Result Title -->
+        <div class="tams-header-band">
+            <div class="d-flex align-items-center gap-3">
+                <div class="tams-crest-box">
+                    {% if school and school.logo %}
+                        <img src="{{ school.logo.url }}" alt="{{ school.name }} crest" onerror="this.style.display='none'">
+                    {% else %}
+                        <img src="{% static 'images/matrix_bolt_college_crest.png' %}" alt="School crest" onerror="this.style.display='none'">
+                    {% endif %}
+                </div>
                 <div>
-                    {% if school.phone %}<span>Tel: {{ school.phone }}</span>{% endif %}
-                    {% if school.phone and school.email %} &bull; {% endif %}
-                    {% if school.email %}<span>{{ school.email }}</span>{% endif %}
+                    <h4 class="fw-bold text-uppercase mb-0 text-white">{{ school.name|default:"SCHOOL REPORT SHEET" }}</h4>
+                    {% if school.motto %}
+                        <div class="fst-italic small text-white-50">{{ school.motto }}</div>
+                    {% endif %}
                 </div>
-            {% endif %}
-            {% if school.website %}<div>{{ school.website }}</div>{% endif %}
-        </div>
-    </div>
-
-    <div class="tams-title-banner">
-        <div class="fw-bold text-uppercase small">
-            {% if mode == "midterm" %}MID-TERM PROGRESS REPORT{% else %}TERMINAL RESULT SHEET{% endif %}
-            &mdash; {{ report.term.name|upper }}
-            {% if report.term.session %} &bull; {{ report.term.session }} SESSION{% endif %}
-        </div>
-    </div>
-
-    <!-- 2. Student Identity Strip -->
-    <div class="tams-student-strip small">
-        <div class="row g-2 align-items-center">
-            <div class="col-md-4">
-                <span class="text-muted text-uppercase fw-semibold" style="font-size: 0.72rem;">Student Name:</span>
-                <span class="fw-bold text-uppercase ms-1">{{ student.first_name }} {{ student.middle_name }} {{ student.last_name }}</span>
             </div>
-            <div class="col-md-3">
-                <span class="text-muted text-uppercase fw-semibold" style="font-size: 0.72rem;">Adm. No.:</span>
-                <span class="fw-semibold tabular-nums ms-1">{{ student.admission_number }}</span>
-            </div>
-            <div class="col-md-3">
-                <span class="text-muted text-uppercase fw-semibold" style="font-size: 0.72rem;">Class:</span>
-                <span class="fw-semibold ms-1">{{ student.class_level.name|default:"—" }}</span>
-            </div>
-            <div class="col-md-2 text-md-end">
-                <span class="text-muted text-uppercase fw-semibold" style="font-size: 0.72rem;">Gender:</span>
-                <span class="fw-semibold ms-1">{% if student.gender == "M" %}Male{% elif student.gender == "F" %}Female{% else %}—{% endif %}</span>
-            </div>
-        </div>
-    </div>
-
-    <!-- 3. Subject Scores Table (with S/N) -->
-    <div class="table-responsive mb-2">
-        <table class="table table-bordered tams-table align-middle mb-0">
-            <thead>
-                <tr>
-                    <th class="text-center" style="width: 38px;">S/N</th>
-                    <th>Subject</th>
-                    {% if mode == "midterm" %}
-                        <th class="text-center">CA</th>
-                    {% else %}
-                        <th class="text-center">1st CA ({{ report.scheme.max_ca1|floatformat:0 }})</th>
-                        <th class="text-center">2nd CA ({{ report.scheme.max_ca2|floatformat:0 }})</th>
-                        <th class="text-center">Exam ({{ report.scheme.max_exam|floatformat:0 }})</th>
-                    {% endif %}
-                    <th class="text-center">Total</th>
-                    <th class="text-center">%</th>
-                    <th class="text-center">Grade</th>
-                    <th class="text-center">GP</th>
-                    <th>Remark</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for row in report.score_rows %}
-                <tr>
-                    <td class="text-center tabular-nums text-muted">{{ forloop.counter }}</td>
-                    <td class="fw-semibold subj-name-cell">{{ row.subject.name }}</td>
-                    {% if mode == "midterm" %}
-                        <td class="text-center tabular-nums">{{ row.obtained }}</td>
-                    {% else %}
-                        <td class="text-center tabular-nums">{{ row.ca1|default:"—" }}</td>
-                        <td class="text-center tabular-nums">{{ row.ca2|default:"—" }}</td>
-                        <td class="text-center tabular-nums">{{ row.exam|default:"—" }}</td>
-                    {% endif %}
-                    <td class="text-center tabular-nums fw-bold">{{ row.obtained }}</td>
-                    <td class="text-center tabular-nums">{{ row.percentage }}%</td>
-                    <td class="text-center fw-bold {% if row.grade == 'F9' %}text-danger{% endif %}">{{ row.grade }}</td>
-                    <td class="text-center tabular-nums">{{ row.grade_point }}</td>
-                    <td class="small">{{ row.remark }}</td>
-                </tr>
-                {% empty %}
-                <tr>
-                    <td colspan="10" class="text-center text-muted py-2">No subject scores recorded for this term.</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-            <tfoot class="table-light fw-bold small">
-                <tr>
-                    {% if mode == "midterm" %}
-                        <td colspan="3" class="text-end text-uppercase">Totals:</td>
-                    {% else %}
-                        <td colspan="5" class="text-end text-uppercase">Totals:</td>
-                    {% endif %}
-                    <td class="text-center tabular-nums">{{ report.total_obtained }}/{{ report.total_obtainable }}</td>
-                    <td class="text-center tabular-nums">{{ report.overall_percentage }}%</td>
-                    <td class="text-center" id="summaryGradeCell">&nbsp;</td>
-                    <td class="text-center tabular-nums" id="summaryGpCell" data-gpa="{{ report.term_gpa }}">{{ report.term_gpa }}</td>
-                    <td class="small" id="summaryRemarkCell"></td>
-                </tr>
-            </tfoot>
-        </table>
-    </div>
-
-    <!-- 4. Overall Performance & Attendance Summary Strip -->
-    <div class="tams-summary-grid tabular-nums">
-        <div class="tams-summary-cell">
-            <div class="tams-summary-label">Subjects</div>
-            <div class="tams-summary-val">{{ subj_total }}</div>
-        </div>
-        <div class="tams-summary-cell">
-            <div class="tams-summary-label">Marks Obtainable</div>
-            <div class="tams-summary-val">{{ report.total_obtainable }}</div>
-        </div>
-        <div class="tams-summary-cell">
-            <div class="tams-summary-label">Marks Obtained</div>
-            <div class="tams-summary-val">{{ report.total_obtained }}</div>
-        </div>
-        <div class="tams-summary-cell">
-            <div class="tams-summary-label">Average</div>
-            <div class="tams-summary-val">{{ report.overall_percentage }}%</div>
-        </div>
-        <div class="tams-summary-cell">
-            <div class="tams-summary-label">
-                {% if school.show_cgpa_on_reports|default:True %}GPA / CGPA{% else %}Term GPA{% endif %}
-            </div>
-            <div class="tams-summary-val text-primary">
-                {{ report.term_gpa }}{% if school.show_cgpa_on_reports|default:True %} / {{ report.cgpa }}{% endif %}
-            </div>
-        </div>
-        <div class="tams-summary-cell">
-            <div class="tams-summary-label">Position</div>
-            <div class="tams-summary-val">{{ report.class_position_label }} <span class="text-muted fw-normal small">of {{ report.class_roll_count }}</span></div>
-        </div>
-        <div class="tams-summary-cell">
-            <div class="tams-summary-label">Times School Opened</div>
-            <div class="tams-summary-val">{{ report.attendance.units_obtainable|floatformat:0 }}</div>
-        </div>
-        <div class="tams-summary-cell">
-            <div class="tams-summary-label">Times Present</div>
-            <div class="tams-summary-val text-success">{{ report.attendance.units_obtained|floatformat:0 }}</div>
-        </div>
-        <div class="tams-summary-cell">
-            <div class="tams-summary-label">Times Absent</div>
-            <div class="tams-summary-val {% if report.attendance.units_absent %}text-danger{% endif %}">{{ report.attendance.units_absent|floatformat:0 }}</div>
-        </div>
-    </div>
-
-    <!-- 5. Result Insight & Track Guidance (Toggleable) -->
-    {% if school.show_gpa_insights|default:True and report.result_insight.message or school.show_stream_guidance|default:True and report.track_guidance %}
-    <div class="tams-insight-strip">
-        {% if school.show_gpa_insights|default:True and report.result_insight.message %}
-            <div class="d-flex flex-wrap align-items-baseline gap-2">
-                <strong>Result Insight:</strong>
-                {% if report.result_insight.verdict %}
-                    <span class="badge bg-{{ report.result_insight.tone|default:'primary' }}">{{ report.result_insight.verdict }}</span>
+            <div class="text-md-end small text-white-50">
+                {% if school.address %}<div>{{ school.address }}</div>{% endif %}
+                {% if school.phone or school.email %}
+                    <div>
+                        {% if school.phone %}<span>Tel: {{ school.phone }}</span>{% endif %}
+                        {% if school.phone and school.email %} &bull; {% endif %}
+                        {% if school.email %}<span>{{ school.email }}</span>{% endif %}
+                    </div>
                 {% endif %}
-                <span>{{ report.result_insight.message }}</span>
-            </div>
-        {% endif %}
-        {% if school.show_stream_guidance|default:True and report.track_guidance %}
-            <div class="{% if school.show_gpa_insights|default:True and report.result_insight.message %}border-top mt-1 pt-1{% endif %}">
-                <strong>Track Guidance:</strong>
-                <span class="fw-semibold">{{ report.track_guidance.title }}.</span>
-                <span>{{ report.track_guidance.detail }}</span>
-            </div>
-        {% endif %}
-    </div>
-    {% endif %}
-
-    <!-- 6. Compact Visual Chart + Strengths & Support Needs -->
-    <div class="row g-2 mb-2 tams-analytics-row">
-        <div class="col-lg-7 tams-analytics-left">
-            <div class="border rounded p-2 bg-white h-100">
-                <div class="d-flex justify-content-between align-items-center mb-1">
-                    <span class="fw-bold small text-uppercase">Subject Score vs. Class Avg &amp; Top</span>
-                    <span class="small text-muted">
-                        <span class="badge bg-primary">&nbsp;</span> Student &nbsp;
-                        <span class="badge bg-secondary">&nbsp;</span> Avg &nbsp;
-                        <span class="badge bg-success">&nbsp;</span> Top
-                    </span>
-                </div>
-                <canvas
-                    id="subjectComparisonChart"
-                    class="tams-chart-canvas"
-                    data-series='[{% for row in report.score_rows %}{"label":"{{ row.subject.code|default:row.subject.name|truncatechars:10|escapejs }}","student":{{ row.percentage|default:0 }},"avg":{{ row.class_average|default:row.percentage|default:0 }},"top":{{ row.class_highest|default:row.percentage|default:0 }}}{% if not forloop.last %},{% endif %}{% endfor %}]'
-                ></canvas>
+                {% if school.website %}<div>{{ school.website }}</div>{% endif %}
             </div>
         </div>
-        <div class="col-lg-5 tams-analytics-right">
-            <div class="border rounded p-2 bg-light h-100 small">
-                <div class="mb-1">
-                    <div class="fw-bold text-success text-uppercase" style="font-size: 0.72rem;">Strongest Subjects</div>
-                    {% for item in report.strengths %}
-                        <div class="text-truncate">{{ item.subject.name }} (<strong>{{ item.percentage }}%</strong>)</div>
-                    {% empty %}
-                        <div class="text-muted">—</div>
-                    {% endfor %}
-                </div>
-                <div class="pt-1 border-top">
-                    <div class="fw-bold text-danger text-uppercase" style="font-size: 0.72rem;">Needs Support (&lt;50%)</div>
-                    {% for item in report.weaknesses %}
-                        <div class="text-truncate">{{ item.subject.name }} (<strong>{{ item.percentage }}%</strong>)</div>
-                    {% empty %}
-                        <div class="text-muted">None below 50%</div>
-                    {% endfor %}
+
+        <div class="tams-sheet-body">
+            <div class="tams-title-banner">
+                <div class="fw-bold text-uppercase small">
+                    {% if mode == "midterm" %}MID-TERM PROGRESS REPORT{% else %}TERMINAL RESULT SHEET{% endif %}
+                    &mdash; {{ report.term.name|upper }}
+                    {% if report.term.session %} &bull; {{ report.term.session }} SESSION{% endif %}
                 </div>
             </div>
-        </div>
-    </div>
 
-    <!-- 7. Editable Remarks & Resumption Date -->
-    <form method="POST" id="remarksForm" class="mb-2">
-        {% csrf_token %}
-        <div class="row g-2">
-            <div class="col-md-5">
-                <div class="p-2 border rounded bg-light h-100">
-                    <div class="d-flex justify-content-between align-items-center mb-1">
-                        <label class="form-label small fw-bold text-uppercase mb-0">Class Teacher's Comment</label>
-                        {% if report.auto_class_teacher_remark %}
-                        <button type="button" class="btn btn-link btn-sm p-0 small d-print-none" onclick="applyAutoRemark('ct')">
-                            Auto-fill
-                        </button>
-                        {% endif %}
+            <!-- 2. Student Identity Strip -->
+            <div class="tams-student-strip small">
+                <div class="row g-2 align-items-center">
+                    <div class="col-12 col-md-4">
+                        <span class="text-muted text-uppercase fw-semibold" style="font-size: 0.72rem;">Student Name:</span>
+                        <span class="fw-bold text-uppercase ms-1">{{ student.first_name }} {{ student.middle_name }} {{ student.last_name }}</span>
                     </div>
-                    <textarea
-                        id="id_class_teacher_remark"
-                        name="class_teacher_remark"
-                        rows="2"
-                        class="form-control form-control-sm tams-remark-input"
-                        data-auto="{{ report.auto_class_teacher_remark|escape }}"
-                        placeholder="Class teacher comment..."
-                    >{{ report.effective_class_teacher_remark }}</textarea>
-                </div>
-            </div>
-            <div class="col-md-5">
-                <div class="p-2 border rounded bg-light h-100">
-                    <div class="d-flex justify-content-between align-items-center mb-1">
-                        <label class="form-label small fw-bold text-uppercase mb-0">Principal's Comment</label>
-                        {% if report.auto_principal_remark %}
-                        <button type="button" class="btn btn-link btn-sm p-0 small d-print-none" onclick="applyAutoRemark('pr')">
-                            Auto-fill
-                        </button>
-                        {% endif %}
+                    <div class="col-6 col-md-3">
+                        <span class="text-muted text-uppercase fw-semibold" style="font-size: 0.72rem;">Adm. No.:</span>
+                        <span class="fw-semibold tabular-nums ms-1">{{ student.admission_number }}</span>
                     </div>
-                    <textarea
-                        id="id_principal_remark"
-                        name="principal_remark"
-                        rows="2"
-                        class="form-control form-control-sm tams-remark-input"
-                        data-auto="{{ report.auto_principal_remark|escape }}"
-                        placeholder="Principal's comment..."
-                    >{{ report.effective_principal_remark }}</textarea>
+                    <div class="col-6 col-md-3">
+                        <span class="text-muted text-uppercase fw-semibold" style="font-size: 0.72rem;">Class:</span>
+                        <span class="fw-semibold ms-1">{{ student.class_level.name|default:"—" }}</span>
+                    </div>
+                    <div class="col-12 col-md-2 text-md-end">
+                        <span class="text-muted text-uppercase fw-semibold" style="font-size: 0.72rem;">Gender:</span>
+                        <span class="fw-semibold ms-1">{% if student.gender == "M" %}Male{% elif student.gender == "F" %}Female{% else %}—{% endif %}</span>
+                    </div>
                 </div>
             </div>
-            <div class="col-md-2 d-print-none">
-                <div class="p-2 border rounded bg-light h-100">
-                    <label class="form-label small fw-bold text-uppercase mb-1">Next Term Begins</label>
-                    <input
-                        type="date"
-                        name="next_term_begins"
-                        value="{% if report.next_term_begins %}{{ report.next_term_begins|date:'Y-m-d'|default:report.next_term_begins }}{% endif %}"
-                        class="form-control form-control-sm"
-                    >
+
+            <!-- 3. Overall Performance & Attendance Summary Strip -->
+            <div class="tams-summary-grid tabular-nums">
+                <div class="tams-summary-cell">
+                    <div class="tams-summary-label">Subjects</div>
+                    <div class="tams-summary-val">{{ subj_total }}</div>
+                </div>
+                <div class="tams-summary-cell">
+                    <div class="tams-summary-label">Marks Obtainable</div>
+                    <div class="tams-summary-val">{{ report.total_obtainable }}</div>
+                </div>
+                <div class="tams-summary-cell">
+                    <div class="tams-summary-label">Marks Obtained</div>
+                    <div class="tams-summary-val">{{ report.total_obtained }}</div>
+                </div>
+                <div class="tams-summary-cell accent-secondary">
+                    <div class="tams-summary-label">Average</div>
+                    <div class="tams-summary-val">{{ report.overall_percentage }}%</div>
+                </div>
+                <div class="tams-summary-cell accent-secondary">
+                    <div class="tams-summary-label">
+                        {% if school.show_cgpa_on_reports|default:True %}GPA / CGPA{% else %}Term GPA{% endif %}
+                    </div>
+                    <div class="tams-summary-val" style="color: var(--school-primary);">
+                        {{ report.term_gpa }}{% if school.show_cgpa_on_reports|default:True %} / {{ report.cgpa }}{% endif %}
+                    </div>
+                </div>
+                <div class="tams-summary-cell">
+                    <div class="tams-summary-label">Position</div>
+                    <div class="tams-summary-val">{{ report.class_position_label }} <span class="text-muted fw-normal small">of {{ report.class_roll_count }}</span></div>
+                </div>
+                <div class="tams-summary-cell">
+                    <div class="tams-summary-label">Times School Opened</div>
+                    <div class="tams-summary-val">{{ report.attendance.units_obtainable|floatformat:0 }}</div>
+                </div>
+                <div class="tams-summary-cell">
+                    <div class="tams-summary-label">Times Present</div>
+                    <div class="tams-summary-val" style="color: var(--school-primary);">{{ report.attendance.units_obtained|floatformat:0 }}</div>
+                </div>
+                <div class="tams-summary-cell">
+                    <div class="tams-summary-label">Times Absent</div>
+                    <div class="tams-summary-val {% if report.attendance.units_absent %}text-danger{% endif %}">{{ report.attendance.units_absent|floatformat:0 }}</div>
+                </div>
+            </div>
+
+            <!-- 4. Subject Scores Table (with S/N) -->
+            <div class="table-responsive mb-2">
+                <table class="table table-bordered tams-table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th class="text-center" style="width: 38px;">S/N</th>
+                            <th>Subject</th>
+                            {% if mode == "midterm" %}
+                                <th class="text-center">CA</th>
+                            {% else %}
+                                <th class="text-center">1st CA ({{ report.scheme.max_ca1|floatformat:0 }})</th>
+                                <th class="text-center">2nd CA ({{ report.scheme.max_ca2|floatformat:0 }})</th>
+                                <th class="text-center">Exam ({{ report.scheme.max_exam|floatformat:0 }})</th>
+                            {% endif %}
+                            <th class="text-center">Total</th>
+                            <th class="text-center">%</th>
+                            <th class="text-center">Grade</th>
+                            <th class="text-center">GP</th>
+                            <th>Remark</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in report.score_rows %}
+                        <tr>
+                            <td class="text-center tabular-nums text-muted">{{ forloop.counter }}</td>
+                            <td class="fw-semibold subj-name-cell">{{ row.subject.name }}</td>
+                            {% if mode == "midterm" %}
+                                <td class="text-center tabular-nums">{{ row.obtained }}</td>
+                            {% else %}
+                                <td class="text-center tabular-nums">{{ row.ca1|default:"—" }}</td>
+                                <td class="text-center tabular-nums">{{ row.ca2|default:"—" }}</td>
+                                <td class="text-center tabular-nums">{{ row.exam|default:"—" }}</td>
+                            {% endif %}
+                            <td class="text-center tabular-nums fw-bold">{{ row.obtained }}</td>
+                            <td class="text-center tabular-nums">{{ row.percentage }}%</td>
+                            <td class="text-center fw-bold {% if row.grade == 'F9' %}text-danger{% endif %}">{{ row.grade }}</td>
+                            <td class="text-center tabular-nums">{{ row.grade_point }}</td>
+                            <td class="small">{{ row.remark }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="10" class="text-center text-muted py-2">No subject scores recorded for this term.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                    <tfoot class="fw-bold small">
+                        <tr>
+                            {% if mode == "midterm" %}
+                                <td colspan="3" class="text-end text-uppercase">Totals:</td>
+                            {% else %}
+                                <td colspan="5" class="text-end text-uppercase">Totals:</td>
+                            {% endif %}
+                            <td class="text-center tabular-nums">{{ report.total_obtained }}/{{ report.total_obtainable }}</td>
+                            <td class="text-center tabular-nums">{{ report.overall_percentage }}%</td>
+                            <td class="text-center" id="summaryGradeCell">&nbsp;</td>
+                            <td class="text-center tabular-nums" id="summaryGpCell" data-gpa="{{ report.term_gpa }}">{{ report.term_gpa }}</td>
+                            <td class="small" id="summaryRemarkCell"></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+
+            <!-- 5. Result Insight & Track Guidance (Toggleable) -->
+            {% if school.show_gpa_insights|default:True and report.result_insight.message or school.show_stream_guidance|default:True and report.track_guidance %}
+            <div class="tams-insight-strip">
+                {% if school.show_gpa_insights|default:True and report.result_insight.message %}
+                    <div class="d-flex flex-wrap align-items-baseline gap-2">
+                        <strong style="color: var(--school-primary);">Result Insight:</strong>
+                        {% if report.result_insight.verdict %}
+                            <span class="badge tams-btn-primary">{{ report.result_insight.verdict }}</span>
+                        {% endif %}
+                        <span>{{ report.result_insight.message }}</span>
+                    </div>
+                {% endif %}
+                {% if school.show_stream_guidance|default:True and report.track_guidance %}
+                    <div class="{% if school.show_gpa_insights|default:True and report.result_insight.message %}tams-insight-divider{% endif %}">
+                        <strong style="color: var(--school-secondary);">Track Guidance:</strong>
+                        <span class="fw-semibold">{{ report.track_guidance.title }}.</span>
+                        <span>{{ report.track_guidance.detail }}</span>
+                    </div>
+                {% endif %}
+            </div>
+            {% endif %}
+
+            <!-- 6. Compact Visual Chart + Strengths & Support Needs -->
+            <div class="row g-2 mb-2 tams-analytics-row">
+                <div class="col-12 col-lg-7 tams-analytics-left">
+                    <div class="tams-analytics-card">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="fw-bold small text-uppercase">Subject Score vs. Class Avg &amp; Top</span>
+                            <span class="small text-muted">
+                                <span class="badge tams-btn-primary">&nbsp;</span> Student &nbsp;
+                                <span class="badge bg-secondary">&nbsp;</span> Avg &nbsp;
+                                <span class="badge tams-btn-secondary">&nbsp;</span> Top
+                            </span>
+                        </div>
+                        <canvas id="subjectComparisonChart" class="tams-chart-canvas"></canvas>
+                        <div id="subjectChartPayload" class="d-none">
+                            {% for row in report.score_rows %}
+                                <span
+                                    data-label="{{ row.subject.code|default:row.subject.name|truncatechars:10 }}"
+                                    data-student="{{ row.percentage|default:0 }}"
+                                    data-avg="{{ row.class_average|default:row.percentage|default:0 }}"
+                                    data-top="{{ row.class_highest|default:row.percentage|default:0 }}"
+                                ></span>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+                <div class="col-12 col-lg-5 tams-analytics-right">
+                    <div class="tams-analytics-card side-panel small">
+                        <div class="mb-1">
+                            <div class="fw-bold text-uppercase" style="font-size: 0.72rem; color: var(--school-primary);">Strongest Subjects</div>
+                            {% for item in report.strengths %}
+                                <div class="text-truncate">{{ item.subject.name }} (<strong>{{ item.percentage }}%</strong>)</div>
+                            {% empty %}
+                                <div class="text-muted">—</div>
+                            {% endfor %}
+                        </div>
+                        <div class="pt-1 border-top">
+                            <div class="fw-bold text-danger text-uppercase" style="font-size: 0.72rem;">Needs Support (&lt;50%)</div>
+                            {% for item in report.weaknesses %}
+                                <div class="text-truncate">{{ item.subject.name }} (<strong>{{ item.percentage }}%</strong>)</div>
+                            {% empty %}
+                                <div class="text-muted">None below 50%</div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 7. Editable Remarks & Resumption Date -->
+            <form method="POST" id="remarksForm" class="mb-2">
+                {% csrf_token %}
+                <div class="row g-2">
+                    <div class="col-12 col-md-5">
+                        <div class="tams-remark-box">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label class="form-label small fw-bold text-uppercase mb-0">Class Teacher's Comment</label>
+                                {% if report.auto_class_teacher_remark %}
+                                <button type="button" class="btn btn-link btn-sm p-0 small no-print" style="color: var(--school-primary);" onclick="applyAutoRemark('ct')">
+                                    Auto-fill
+                                </button>
+                                {% endif %}
+                            </div>
+                            <textarea
+                                id="id_class_teacher_remark"
+                                name="class_teacher_remark"
+                                rows="2"
+                                class="form-control form-control-sm tams-remark-input"
+                                data-auto="{{ report.auto_class_teacher_remark }}"
+                                placeholder="Class teacher comment..."
+                            >{{ report.effective_class_teacher_remark }}</textarea>
+                        </div>
+                    </div>
+                    <div class="col-12 col-md-5">
+                        <div class="tams-remark-box">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label class="form-label small fw-bold text-uppercase mb-0">Principal's Comment</label>
+                                {% if report.auto_principal_remark %}
+                                <button type="button" class="btn btn-link btn-sm p-0 small no-print" style="color: var(--school-primary);" onclick="applyAutoRemark('pr')">
+                                    Auto-fill
+                                </button>
+                                {% endif %}
+                            </div>
+                            <textarea
+                                id="id_principal_remark"
+                                name="principal_remark"
+                                rows="2"
+                                class="form-control form-control-sm tams-remark-input"
+                                data-auto="{{ report.auto_principal_remark }}"
+                                placeholder="Principal's comment..."
+                            >{{ report.effective_principal_remark }}</textarea>
+                        </div>
+                    </div>
+                    <div class="col-12 col-md-2 no-print">
+                        <div class="tams-remark-box">
+                            <label class="form-label small fw-bold text-uppercase mb-1">Next Term Begins</label>
+                            <input
+                                type="date"
+                                name="next_term_begins"
+                                value="{% if report.next_term_begins %}{{ report.next_term_begins|date:'Y-m-d'|default:report.next_term_begins }}{% endif %}"
+                                class="form-control form-control-sm tams-remark-input"
+                            >
+                        </div>
+                    </div>
+                </div>
+                <div class="mt-2 no-print d-flex gap-2">
+                    <button type="submit" class="btn btn-sm fw-semibold tams-btn-primary">
+                        Save Remarks &amp; Resumption Date
+                    </button>
+                </div>
+            </form>
+
+            <!-- 8. Grading Key & Assessment Note -->
+            <div class="tams-grading-box small">
+                <div class="d-flex flex-wrap gap-2 tabular-nums mb-1">
+                    <span><strong>A1:</strong> 75–100 (5.0)</span>
+                    <span><strong>B2:</strong> 70–74 (4.5)</span>
+                    <span><strong>B3:</strong> 65–69 (4.0)</span>
+                    <span><strong>C4:</strong> 60–64 (3.5)</span>
+                    <span><strong>C5:</strong> 55–59 (3.0)</span>
+                    <span><strong>C6:</strong> 50–54 (2.5)</span>
+                    <span><strong>D7:</strong> 45–49 (2.0)</span>
+                    <span><strong>E8:</strong> 40–44 (1.0)</span>
+                    <span><strong>F9:</strong> 0–39 (0.0)</span>
+                </div>
+                <div class="text-muted border-top pt-1" style="font-size: 0.78rem;">
+                    <strong>Assessment Note:</strong> Percentage shows the overall mark average across all subjects, while Grade Point Average (GPA) reflects steady passing performance across every subject.
+                </div>
+            </div>
+
+            <div class="row g-3 pt-2 mt-1 small text-center align-items-end">
+                <div class="col-4">
+                    <div class="tams-sig-line">Class Teacher's Signature &amp; Date</div>
+                </div>
+                <div class="col-4">
+                    <div class="tams-sig-line">Principal's Signature, Stamp &amp; Date</div>
+                </div>
+                <div class="col-4">
+                    <div class="tams-sig-line">
+                        School Reopens:
+                        <strong>
+                            {% if report.next_term_begins %}
+                                {{ report.next_term_begins|date:"jS F, Y"|default:report.next_term_begins }}
+                            {% else %}
+                                _______________
+                            {% endif %}
+                        </strong>
+                    </div>
                 </div>
             </div>
         </div>
-        <div class="mt-2 d-print-none d-flex gap-2">
-            <button type="submit" class="btn btn-sm btn-primary">Save Remarks &amp; Resumption Date</button>
-        </div>
-    </form>
 
-    <!-- 8. Grading Key & Assessment Note -->
-    <div class="border rounded px-2 py-1 mb-2 bg-light small">
-        <div class="d-flex flex-wrap gap-2 tabular-nums mb-1">
-            <span><strong>A1:</strong> 75–100 (5.0)</span>
-            <span><strong>B2:</strong> 70–74 (4.5)</span>
-            <span><strong>B3:</strong> 65–69 (4.0)</span>
-            <span><strong>C4:</strong> 60–64 (3.5)</span>
-            <span><strong>C5:</strong> 55–59 (3.0)</span>
-            <span><strong>C6:</strong> 50–54 (2.5)</span>
-            <span><strong>D7:</strong> 45–49 (2.0)</span>
-            <span><strong>E8:</strong> 40–44 (1.0)</span>
-            <span><strong>F9:</strong> 0–39 (0.0)</span>
-        </div>
-        <div class="text-muted border-top pt-1" style="font-size: 0.78rem;">
-            <strong>Assessment Note:</strong> Percentage shows the overall mark average across all subjects, while Grade Point Average (GPA) reflects steady passing performance across every subject.
+        <div class="tams-sheet-footer-bar no-print">
+            {{ school.name|default:"School" }} Academic Record System &bull; Verification Code: {{ student.admission_number }}-{{ report.term.id }} &bull; Powered by TAMS
         </div>
     </div>
-
-    <div class="row g-3 pt-2 mt-1 small text-center align-items-end">
-        <div class="col-4">
-            <div class="border-top border-dark pt-1">Class Teacher's Signature &amp; Date</div>
-        </div>
-        <div class="col-4">
-            <div class="border-top border-dark pt-1">Principal's Signature, Stamp &amp; Date</div>
-        </div>
-        <div class="col-4">
-            <div class="border-top border-dark pt-1">
-                School Reopens:
-                <strong>
-                    {% if report.next_term_begins %}
-                        {{ report.next_term_begins|date:"jS F, Y"|default:report.next_term_begins }}
-                    {% else %}
-                        _______________
-                    {% endif %}
-                </strong>
-            </div>
-        </div>
-    </div>
-
 </div>
-{% endwith %}
 
 <script>
     function applyAutoRemark(kind) {
@@ -620,6 +827,7 @@
         var remEl = document.getElementById("summaryRemarkCell");
         if (gpEl && remEl) {
             var gpaVal = parseFloat(gpEl.getAttribute("data-gpa") || "0");
+            if (isNaN(gpaVal)) gpaVal = 0;
             var remText = "Fail";
             if (gpaVal >= 4.5) {
                 remText = "Excellent";
@@ -634,15 +842,24 @@
         }
 
         var canvas = document.getElementById("subjectComparisonChart");
-        if (!canvas) return;
+        var payload = document.getElementById("subjectChartPayload");
+        if (!canvas || !payload) return;
 
-        var rawData = canvas.getAttribute("data-series") || "[]";
         var series = [];
-        try {
-            series = JSON.parse(rawData);
-        } catch (err) {
-            series = [];
+        var items = payload.querySelectorAll("span");
+        for (var k = 0; k < items.length; k++) {
+            var node = items[k];
+            series.push({
+                label: node.getAttribute("data-label") || "",
+                student: node.getAttribute("data-student") || 0,
+                avg: node.getAttribute("data-avg") || 0,
+                top: node.getAttribute("data-top") || 0
+            });
         }
+
+        var rootStyles = getComputedStyle(document.documentElement);
+        var schoolPrimary = (rootStyles.getPropertyValue("--school-primary") || "#1F5E34").trim();
+        var schoolSecondary = (rootStyles.getPropertyValue("--school-secondary") || "#E06016").trim();
 
         function drawChart() {
             if (!series.length) return;
@@ -664,9 +881,9 @@
             var plotW = w - padL - padR;
             var plotH = h - padT - padB;
 
-            ctx.strokeStyle = "#e5e7eb";
+            ctx.strokeStyle = "#e2e8f0";
             ctx.lineWidth = 1;
-            ctx.fillStyle = "#6b7280";
+            ctx.fillStyle = "#64748b";
             ctx.font = "9px sans-serif";
             ctx.textAlign = "right";
 
@@ -686,23 +903,26 @@
             for (var i = 0; i < series.length; i++) {
                 var item = series[i];
                 var gx = padL + i * groupW + groupW / 2;
-                var sVal = Math.max(0, Math.min(100, Number(item.student || 0)));
-                var aVal = Math.max(0, Math.min(100, Number(item.avg || 0)));
-                var tVal = Math.max(0, Math.min(100, Number(item.top || 0)));
+                var rawS = Number(item.student);
+                var rawA = Number(item.avg);
+                var rawT = Number(item.top);
+                var sVal = Math.max(0, Math.min(100, isNaN(rawS) ? 0 : rawS));
+                var aVal = Math.max(0, Math.min(100, isNaN(rawA) ? 0 : rawA));
+                var tVal = Math.max(0, Math.min(100, isNaN(rawT) ? 0 : rawT));
 
                 var sH = (sVal / 100) * plotH;
-                ctx.fillStyle = sVal >= 75 ? "#198754" : (sVal >= 50 ? "#0d6efd" : "#dc3545");
+                ctx.fillStyle = sVal >= 50 ? schoolPrimary : "#dc3545";
                 ctx.fillRect(gx - barW * 1.5, padT + plotH - sH, barW, sH);
 
                 var aH = (aVal / 100) * plotH;
-                ctx.fillStyle = "#9ca3af";
+                ctx.fillStyle = "#94a3b8";
                 ctx.fillRect(gx - barW * 0.5, padT + plotH - aH, barW, aH);
 
                 var tH = (tVal / 100) * plotH;
-                ctx.fillStyle = "#20c997";
+                ctx.fillStyle = schoolSecondary;
                 ctx.fillRect(gx + barW * 0.5, padT + plotH - tH, barW, tH);
 
-                ctx.fillStyle = "#374151";
+                ctx.fillStyle = "#334155";
                 ctx.fillText(String(item.label || ""), gx, h - 5);
             }
         }
@@ -712,5 +932,6 @@
         window.addEventListener("beforeprint", drawChart);
     })();
 </script>
+{% endwith %}
 {% endif %}
 {% endblock %}

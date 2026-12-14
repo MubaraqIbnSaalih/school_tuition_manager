@@ -11,9 +11,11 @@ from openpyxl.utils import get_column_letter
 
 ZERO = Decimal("0.00")
 
-# Palette matching the MB / STM theme (Navy, Slate, Emerald, Amber, Soft Tint)
-NAVY_FILL = PatternFill("solid", fgColor="0F172A")
-SUBHEADER_FILL = PatternFill("solid", fgColor="1E3A8A")
+# Default neutral/theme palette (overridden dynamically per school where applicable)
+DEFAULT_PRIMARY_HEX = "1F5E34"
+DEFAULT_SECONDARY_HEX = "E06016"
+SLATE_DARK_HEX = "0F172A"
+
 SECTION_FILL = PatternFill("solid", fgColor="E2E8F0")
 ZEBRA_FILL = PatternFill("solid", fgColor="F8FAFC")
 TOTAL_FILL = PatternFill("solid", fgColor="ECFDF5")
@@ -22,24 +24,50 @@ ROLLOVER_FILL = PatternFill(start_color="FEF3C7", end_color="FEF3C7", fill_type=
 KPI_LABEL_FILL = PatternFill("solid", fgColor="F1F5F9")
 
 WHITE_BOLD = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
-TITLE_FONT = Font(name="Calibri", size=16, bold=True, color="FFFFFF")
-SUBTITLE_FONT = Font(name="Calibri", size=10, italic=True, color="E2E8F0")
+TITLE_FONT = Font(name="Calibri", size=15, bold=True, color="FFFFFF")
+SUBTITLE_FONT = Font(name="Calibri", size=10, italic=True, color="F1F5F9")
 BODY_FONT = Font(name="Calibri", size=10, bold=False, color="0F172A")
 BOLD_FONT = Font(name="Calibri", size=10, bold=True, color="0F172A")
 SUCCESS_BOLD = Font(name="Calibri", size=10, bold=True, color="047857")
 DANGER_BOLD = Font(name="Calibri", size=10, bold=True, color="B91C1C")
 KPI_VALUE_FONT = Font(name="Calibri", size=12, bold=True, color="0F172A")
+FOOTER_FONT = Font(name="Calibri", size=8, italic=True, color="64748B")
 
 THIN_GRAY = Side(border_style="thin", color="CBD5E1")
-MED_NAVY = Side(border_style="medium", color="0F172A")
+MED_DARK = Side(border_style="medium", color="0F172A")
 DOUBLE_BOTTOM = Side(border_style="double", color="0F172A")
 
 CELL_BORDER = Border(left=THIN_GRAY, right=THIN_GRAY, top=THIN_GRAY, bottom=THIN_GRAY)
 TOTAL_BORDER = Border(top=THIN_GRAY, bottom=DOUBLE_BOTTOM, left=THIN_GRAY, right=THIN_GRAY)
-HEADER_BORDER = Border(left=THIN_GRAY, right=THIN_GRAY, top=MED_NAVY, bottom=MED_NAVY)
+HEADER_BORDER = Border(left=THIN_GRAY, right=THIN_GRAY, top=MED_DARK, bottom=MED_DARK)
 
 NAIRA_FMT = "₦#,##0.00"
 INT_FMT = "#,##0"
+
+
+def _clean_hex(hex_color: str | None, fallback: str) -> str:
+    cleaned = (hex_color or "").strip().lstrip("#")
+    if len(cleaned) == 3:
+        cleaned = "".join(ch * 2 for ch in cleaned)
+    if len(cleaned) == 6 and all(c in "0123456789abcdefABCDEF" for c in cleaned):
+        return cleaned.upper()
+    return fallback
+
+
+def _darken_hex(hex_6: str, factor: float = 0.72) -> str:
+    r = max(0, min(255, int(int(hex_6[0:2], 16) * factor)))
+    g = max(0, min(255, int(int(hex_6[2:4], 16) * factor)))
+    b = max(0, min(255, int(int(hex_6[4:6], 16) * factor)))
+    return f"{r:02X}{g:02X}{b:02X}"
+
+
+def _school_fills(school) -> tuple[PatternFill, PatternFill]:
+    primary_hex = _clean_hex(getattr(school, "primary_color", None), DEFAULT_PRIMARY_HEX)
+    banner_dark_hex = _darken_hex(primary_hex, factor=0.68)
+    return (
+        PatternFill("solid", fgColor=banner_dark_hex),
+        PatternFill("solid", fgColor=primary_hex),
+    )
 
 
 def _to_float(val):
@@ -50,17 +78,11 @@ def _to_float(val):
     return float(val)
 
 
-def _resolve_school_logo_path(school) -> str | None:
-    if school and getattr(school, "logo", None):
-        try:
-            if school.logo.path and os.path.exists(school.logo.path):
-                return school.logo.path
-        except Exception:
-            pass
+def _find_static_image(filename: str) -> str | None:
     candidates = [
-        os.path.join(settings.BASE_DIR, "static", "images", "mb_logo.png"),
-        os.path.join(settings.BASE_DIR, "core", "static", "images", "mb_logo.png"),
-        os.path.join(getattr(settings, "STATIC_ROOT", "") or "", "images", "mb_logo.png"),
+        os.path.join(settings.BASE_DIR, "static", "images", filename),
+        os.path.join(settings.BASE_DIR, "core", "static", "images", filename),
+        os.path.join(getattr(settings, "STATIC_ROOT", "") or "", "images", filename),
     ]
     for path in candidates:
         if path and os.path.exists(path):
@@ -68,14 +90,38 @@ def _resolve_school_logo_path(school) -> str | None:
     return None
 
 
-def _attach_excel_logo(ws, school, cell_ref: str = "A1", width_px: int = 44, height_px: int = 44):
+def _resolve_school_logo_path(school) -> str | None:
+    if school and getattr(school, "logo", None):
+        try:
+            if school.logo.path and os.path.exists(school.logo.path):
+                return school.logo.path
+        except Exception:
+            pass
+
+    school_name = (getattr(school, "name", "") or "").lower()
+    if "matrix bolt" in school_name:
+        crest = _find_static_image("matrix_bolt_college_crest.png")
+        if crest:
+            return crest
+
+    return _find_static_image("tams_logo.png")
+
+
+def _attach_excel_logo(ws, school, cell_ref: str = "A1", max_box_px: int = 44):
     logo_path = _resolve_school_logo_path(school)
     if not logo_path:
         return
     try:
         img = XLImage(logo_path)
-        img.width = width_px
-        img.height = height_px
+        orig_w = float(getattr(img, "width", 0) or max_box_px)
+        orig_h = float(getattr(img, "height", 0) or max_box_px)
+        if orig_w > 0 and orig_h > 0:
+            scale = min(max_box_px / orig_w, max_box_px / orig_h)
+            img.width = max(1, int(round(orig_w * scale)))
+            img.height = max(1, int(round(orig_h * scale)))
+        else:
+            img.width = max_box_px
+            img.height = max_box_px
         ws.add_image(img, cell_ref)
     except Exception:
         pass
@@ -83,24 +129,25 @@ def _attach_excel_logo(ws, school, cell_ref: str = "A1", width_px: int = 44, hei
 
 def _apply_banner(ws, max_col: int, title: str, school_name: str, subtitle: str, school=None):
     end_col_letter = get_column_letter(max_col)
+    dark_fill, primary_fill = _school_fills(school)
 
     ws.merge_cells(f"A1:{end_col_letter}1")
     ws["A1"] = f"{school_name.upper()} — {title.upper()}"
     ws["A1"].font = TITLE_FONT
-    ws["A1"].fill = NAVY_FILL
+    ws["A1"].fill = dark_fill
     ws["A1"].alignment = Alignment(horizontal="left", vertical="center", indent=7)
-    ws.row_dimensions[1].height = 34
+    ws.row_dimensions[1].height = 36
 
     ws.merge_cells(f"A2:{end_col_letter}2")
     generated_str = timezone.localtime(timezone.now()).strftime("%d %b %Y, %I:%M %p")
     ws["A2"] = f"{subtitle}   |   Generated: {generated_str}"
     ws["A2"].font = SUBTITLE_FONT
-    ws["A2"].fill = SUBHEADER_FILL
+    ws["A2"].fill = primary_fill
     ws["A2"].alignment = Alignment(horizontal="left", vertical="center", indent=7)
     ws.row_dimensions[2].height = 20
     ws.row_dimensions[3].height = 8
 
-    _attach_excel_logo(ws, school, cell_ref="A1", width_px=46, height_px=46)
+    _attach_excel_logo(ws, school, cell_ref="A1", max_box_px=46)
 
 
 def _add_kpi_strip(ws, kpis: list[tuple[str, object, str | None]]):
@@ -132,6 +179,18 @@ def _add_kpi_strip(ws, kpis: list[tuple[str, object, str | None]]):
 
 
 def _finalize_sheet(ws, min_width: int = 12, max_width: int = 44):
+    footer_row = ws.max_row + 2
+    end_col_letter = get_column_letter(max(1, ws.max_column))
+    ws.merge_cells(f"A{footer_row}:{end_col_letter}{footer_row}")
+    footer_cell = ws.cell(
+        row=footer_row,
+        column=1,
+        value="TAMS — Tuition & Academic Management for Schools  |  Created by Matrix Bolt Technologies",
+    )
+    footer_cell.font = FOOTER_FONT
+    footer_cell.alignment = Alignment(horizontal="right", vertical="center")
+    ws.row_dimensions[footer_row].height = 16
+
     ws.views.sheetView[0].showGridLines = True
     ws.page_setup.orientation = ws.ORIENTATION_LANDSCAPE
     ws.page_setup.paperSize = ws.PAPERSIZE_A4
@@ -142,7 +201,7 @@ def _finalize_sheet(ws, min_width: int = 12, max_width: int = 44):
     for col_idx in range(1, ws.max_column + 1):
         col_letter = get_column_letter(col_idx)
         longest = min_width
-        for row_idx in range(4, ws.max_row + 1):
+        for row_idx in range(4, ws.max_row):
             cell = ws.cell(row=row_idx, column=col_idx)
             if cell.coordinate in ws.merged_cells:
                 continue
@@ -181,9 +240,16 @@ def _safe_sheet_title(base_name: str, used_titles: set) -> str:
     return candidate
 
 
-def _style_data_table(ws, start_row: int, headers: list, rows: list, currency_cols: set = None):
+def _style_data_table(
+    ws,
+    start_row: int,
+    headers: list,
+    rows: list,
+    currency_cols: set = None,
+    school=None,
+):
     currency_cols = currency_cols or set()
-    header_fill = PatternFill(start_color="0F172A", end_color="0F172A", fill_type="solid")
+    header_fill, _ = _school_fills(school)
     header_font = Font(name="Calibri", color="FFFFFF", bold=True, size=10)
     zebra_fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
 
@@ -231,7 +297,6 @@ def build_debtors_workbook(school, grouped_sections: list, filters_summary: str 
     wb = Workbook()
     used_titles = set()
 
-    # --- Sheet 1: Cumulative ---
     ws_cum = wb.active
     ws_cum.title = _safe_sheet_title("Cumulative", used_titles)
 
@@ -297,6 +362,7 @@ def build_debtors_workbook(school, grouped_sections: list, filters_summary: str 
         headers=summary_headers,
         rows=summary_rows,
         currency_cols={4, 5},
+        school=school,
     )
 
     master_title_row = next_row + 2
@@ -354,10 +420,10 @@ def build_debtors_workbook(school, grouped_sections: list, filters_summary: str 
         headers=master_headers,
         rows=master_rows,
         currency_cols={8},
+        school=school,
     )
     _finalize_sheet(ws_cum)
 
-    # --- Sheets 2..N: One Sheet Per Class ---
     class_headers = [
         "Adm. No.",
         "Student Name",
@@ -420,6 +486,7 @@ def build_debtors_workbook(school, grouped_sections: list, filters_summary: str 
             headers=class_headers,
             rows=cls_rows,
             currency_cols={7},
+            school=school,
         )
         _finalize_sheet(ws_cls)
 
@@ -439,8 +506,9 @@ def build_class_report_workbook(
     wb = Workbook()
     ws = wb.active
     ws.title = _safe_sheet_title(class_level.name, set())
+    _, primary_fill = _school_fills(school)
 
-    school_name = school.name if school else "School Tuition Manager"
+    school_name = school.name if school else "TAMS School"
     _apply_banner(
         ws,
         max_col=8,
@@ -478,7 +546,7 @@ def build_class_report_workbook(
     for col_idx, h_text in enumerate(headers, start=1):
         cell = ws.cell(row=header_row, column=col_idx, value=h_text)
         cell.font = WHITE_BOLD
-        cell.fill = SUBHEADER_FILL
+        cell.fill = primary_fill
         cell.border = HEADER_BORDER
         cell.alignment = Alignment(
             horizontal="right" if col_idx in (5, 6, 7) else ("center" if col_idx == 8 else "left"),
@@ -552,8 +620,9 @@ def build_payments_workbook(school, payment_rows: list[dict], filters_summary: s
     wb = Workbook()
     ws = wb.active
     ws.title = "Payment Audit Log"
+    _, primary_fill = _school_fills(school)
 
-    school_name = school.name if school else "School Tuition Manager"
+    school_name = school.name if school else "TAMS School"
     active_total = sum(
         (_to_float(r["payment"].amount) for r in payment_rows if r["payment"].status == "ACTIVE"),
         0.0,
@@ -594,7 +663,7 @@ def build_payments_workbook(school, payment_rows: list[dict], filters_summary: s
     for col_idx, h_text in enumerate(headers, start=1):
         cell = ws.cell(row=header_row, column=col_idx, value=h_text)
         cell.font = WHITE_BOLD
-        cell.fill = SUBHEADER_FILL
+        cell.fill = primary_fill
         cell.border = HEADER_BORDER
         cell.alignment = Alignment(
             horizontal="right" if col_idx in (8, 9) else ("center" if col_idx == 7 else "left"),
@@ -656,6 +725,7 @@ def build_payments_workbook(school, payment_rows: list[dict], filters_summary: s
     _finalize_sheet(ws)
     return _workbook_to_bytes(wb)
 
+
 def build_ss1_placement_workbook(
     school,
     placement_data: dict,
@@ -664,6 +734,7 @@ def build_ss1_placement_workbook(
     wb = Workbook()
     ws = wb.active
     ws.title = _safe_sheet_title("SS1 Stream Placement", set())
+    _, primary_fill = _school_fills(school)
 
     school_name = school.name if school else "TAMS School"
     term_obj = placement_data.get("term")
@@ -706,7 +777,7 @@ def build_ss1_placement_workbook(
     for col_idx, h_text in enumerate(headers, start=1):
         cell = ws.cell(row=header_row, column=col_idx, value=h_text)
         cell.font = WHITE_BOLD
-        cell.fill = SUBHEADER_FILL
+        cell.fill = primary_fill
         cell.border = HEADER_BORDER
         cell.alignment = Alignment(
             horizontal="center" if col_idx in (4, 5) else "left",

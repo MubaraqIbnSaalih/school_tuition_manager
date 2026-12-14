@@ -1,45 +1,45 @@
 {% extends "base.html" %}
 {% load humanize %}
 
-{% block title %}Edit Fee — {{ fee.category.name }}{% endblock %}
+{% block title %}Edit Fee — {{ fee.category.name }} | TAMS{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center">
-    <div class="col-lg-6">
-        <div class="card border-0 mb-4" style="background: linear-gradient(125deg, #0f172a 0%, #1d4ed8 65%, #047857 100%); color: #ffffff;">
-            <div class="card-body p-4 d-flex justify-content-between align-items-center gap-2">
+    <div class="col-12 col-lg-6">
+        <div class="card border-0 mb-4 tams-hero-gradient">
+            <div class="card-body p-3 p-md-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div>
-                    <span class="badge rounded-pill bg-white bg-opacity-15 text-white mb-2 px-3 py-1">
+                    <span class="badge rounded-pill mb-2 px-3 py-1 text-white" style="background-color: rgba(var(--school-secondary-rgb), 0.92);">
                         {{ fee.invoice_number }}
                     </span>
                     <h3 class="mb-1 fw-bold text-white">Edit {{ fee.category.name }}</h3>
                     <p class="mb-0 small text-white text-opacity-75">
-                        Student: <strong>{{ fee.student.first_name }} {{ fee.student.last_name }}</strong> &bull; Term: <strong>{{ fee.term.name }}</strong>
+                        Student: <strong class="text-white">{{ fee.student.first_name }} {{ fee.student.last_name }}</strong> &bull; Term: <strong class="text-white">{{ fee.term.name }}</strong>
                     </p>
                 </div>
-                <a href="{% url 'student_detail' fee.student.id %}" class="btn btn-outline-light btn-sm">Back</a>
+                <a href="{% url 'student_detail' fee.student.id %}" class="btn btn-outline-light btn-sm fw-semibold">&larr; Back</a>
             </div>
         </div>
 
-        <div class="card border-0">
-            <div class="card-body p-4">
-                <form method="POST">
+        <div class="card">
+            <div class="card-body p-3 p-md-4">
+                <form method="POST" novalidate>
                     {% csrf_token %}
                     <div class="mb-3">
-                        <label class="form-label small fw-semibold text-muted">Billed Amount (₦)</label>
-                        <input type="text" name="amount" value="{{ fee.amount }}" class="form-control" required>
+                        <label class="form-label small fw-semibold">Billed Amount (&#8358;)</label>
+                        <input type="text" name="amount" value="{{ fee.amount }}" class="form-control tabular-nums" required>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label small fw-semibold text-muted">Scholarship / Discount (₦)</label>
-                        <input type="text" name="discount_amount" value="{{ fee.discount_amount }}" class="form-control">
+                        <label class="form-label small fw-semibold">Scholarship / Discount (&#8358;)</label>
+                        <input type="text" name="discount_amount" value="{{ fee.discount_amount }}" class="form-control tabular-nums">
                     </div>
                     <div class="mb-4">
-                        <label class="form-label small fw-semibold text-muted">Discount Reason</label>
+                        <label class="form-label small fw-semibold">Discount Reason</label>
                         <input type="text" name="discount_reason" value="{{ fee.discount_reason }}" class="form-control" placeholder="e.g. Sibling discount, Staff ward">
                     </div>
-                    <div class="d-flex justify-content-end gap-2">
+                    <div class="d-flex flex-wrap justify-content-end gap-2">
                         <a href="{% url 'student_detail' fee.student.id %}" class="btn btn-outline-secondary">Cancel</a>
-                        <button type="submit" class="btn btn-primary fw-semibold">Save Changes</button>
+                        <button type="submit" class="btn text-white fw-semibold" style="background-color: var(--school-primary);">Save Changes</button>
                     </div>
                 </form>
             </div>

@@ -1,62 +1,61 @@
 {% extends "base.html" %}
 
-{% block title %}Registration &amp; Term Roster — {{ selected_term }}{% endblock %}
+{% block title %}Registration &amp; Term Roster — {{ selected_term }} | TAMS{% endblock %}
 
 {% block content %}
-<div class="card border-0 mb-4" style="background: linear-gradient(125deg, #0f172a 0%, #1e3a8a 65%, #065f46 100%); color: #ffffff;">
-    <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+<div class="card border-0 mb-4 tams-hero-gradient">
+    <div class="card-body p-3 p-md-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
         <div>
             <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                <span class="badge rounded-pill bg-white bg-opacity-15 text-white px-3 py-1">
+                <span class="badge rounded-pill px-3 py-1 text-white" style="background-color: rgba(var(--school-secondary-rgb), 0.92);">
                     Current Session &amp; Term: {{ current_term|default:"Not Configured" }}
                 </span>
                 {% if selected_term %}
                     {% if is_term_registration_done %}
                         <span class="badge rounded-pill bg-success text-white px-3 py-1">
-                            ✓ {{ selected_term }} Registration Synced ({{ enrollments|length }} students)
+                            &#10003; {{ selected_term }} Registration Synced ({{ enrollments|length }} students)
                         </span>
                     {% else %}
                         <span class="badge rounded-pill bg-warning text-dark px-3 py-1">
-                            ⚠ {{ selected_term }} Registration Pending
+                            &#9888; {{ selected_term }} Registration Pending
                         </span>
                     {% endif %}
                 {% endif %}
             </div>
             <h2 class="mb-1 fw-bold text-white">
-                {% if selected_class_obj %}Registration — {{ selected_class_obj.name }}{% else %}Registration &amp; Term Roster{% endif %}
+                {% if selected_class_obj %}Registration &mdash; {{ selected_class_obj.name }}{% else %}Registration &amp; Term Roster{% endif %}
             </h2>
             <p class="mb-0 small text-white text-opacity-75">
-                Viewing roster for <strong>{{ selected_term|default:"—" }}</strong>. Run New Term Registration at the start of any term/session, register new intakes, or record mid-term withdrawals.
+                Viewing roster for <strong class="text-white">{{ selected_term|default:"—" }}</strong>. Run New Term Registration at the start of any term/session, register new intakes, or record mid-term withdrawals.
             </p>
         </div>
         <div class="d-flex flex-wrap gap-2">
             {% if can_manage_student_status and selected_term and has_previous_roster_to_import %}
                 <a href="{% url 'new_term_registration' %}?term_id={{ selected_term.id }}"
-                   class="btn {% if not is_term_registration_done %}btn-warning text-dark{% else %}btn-outline-light{% endif %} fw-semibold shadow-sm">
+                   class="btn btn-sm {% if not is_term_registration_done %}btn-warning text-dark{% else %}btn-outline-light{% endif %} fw-semibold">
                     {% if not is_term_registration_done %}Start New Term Registration{% else %}Sync / Update Term Registration{% endif %}
                 </a>
             {% endif %}
             {% if selected_class_obj %}
-                <a href="{% url 'register_student_class' selected_class_obj.id %}" class="btn btn-success fw-semibold shadow-sm">
+                <a href="{% url 'register_student_class' selected_class_obj.id %}" class="btn btn-sm btn-success fw-semibold">
                     + Register Student in {{ selected_class_obj.name }}
                 </a>
             {% else %}
-                <a href="{% url 'register_student_start' %}" class="btn btn-success fw-semibold shadow-sm">
+                <a href="{% url 'register_student_start' %}" class="btn btn-sm btn-success fw-semibold">
                     + Register New Student
                 </a>
             {% endif %}
             <a href="{% url 'export_student_roster_pdf' %}?term_id={{ selected_term.id|default:'' }}&class_id={{ class_filter }}&status={{ status_filter }}&q={{ query|urlencode }}"
-               class="btn btn-light text-dark fw-semibold">
+               class="btn btn-sm btn-light text-dark fw-semibold">
                 Download Roster PDF
             </a>
-            <a href="{% url 'dashboard' %}" class="btn btn-outline-light">
-                Dashboard
+            <a href="{% url 'dashboard' %}" class="btn btn-sm btn-outline-light fw-semibold">
+                &larr; Financial Dashboard
             </a>
         </div>
     </div>
 </div>
 
-<!-- New Term Registration Status Callout -->
 {% if selected_term and not is_term_registration_done and has_previous_roster_to_import %}
 <div class="alert alert-warning border-0 shadow-sm d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
     <div>
@@ -68,19 +67,18 @@
         </p>
     </div>
     {% if can_manage_student_status %}
-    <a href="{% url 'new_term_registration' %}?term_id={{ selected_term.id }}" class="btn btn-warning text-dark fw-bold shadow-sm">
+    <a href="{% url 'new_term_registration' %}?term_id={{ selected_term.id }}" class="btn btn-sm btn-warning text-dark fw-bold">
         New Term Registration &rarr;
     </a>
     {% endif %}
 </div>
 {% endif %}
 
-<!-- Period, Class & Enrollment Filter Bar -->
-<div class="card border-0 shadow-sm mb-4">
-    <div class="card-body">
+<div class="card mb-4">
+    <div class="card-body p-3 p-md-4">
         <form method="get" class="row g-3 align-items-end">
-            <div class="col-md-3">
-                <label class="form-label small fw-semibold text-muted">Term &amp; Session</label>
+            <div class="col-12 col-sm-6 col-md-3">
+                <label class="form-label small fw-semibold" style="color: var(--stm-muted);">Term &amp; Session</label>
                 <select name="term_id" class="form-select form-select-sm" onchange="this.form.submit()">
                     {% for t in terms %}
                         <option value="{{ t.id }}" {% if selected_term and t.id == selected_term.id %}selected{% endif %}>
@@ -90,8 +88,8 @@
                 </select>
             </div>
 
-            <div class="col-md-2">
-                <label class="form-label small fw-semibold text-muted">Class</label>
+            <div class="col-12 col-sm-6 col-md-2">
+                <label class="form-label small fw-semibold" style="color: var(--stm-muted);">Class</label>
                 <select name="class_id" class="form-select form-select-sm" onchange="this.form.submit()">
                     <option value="">All Classes ({{ enrollments|length }})</option>
                     {% for cls in classes %}
@@ -102,8 +100,8 @@
                 </select>
             </div>
 
-            <div class="col-md-2">
-                <label class="form-label small fw-semibold text-muted">Status</label>
+            <div class="col-12 col-sm-6 col-md-2">
+                <label class="form-label small fw-semibold" style="color: var(--stm-muted);">Status</label>
                 <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
                     <option value="">All Statuses</option>
                     {% for val, label in in_term_status_choices %}
@@ -114,26 +112,25 @@
                 </select>
             </div>
 
-            <div class="col-md-3">
-                <label class="form-label small fw-semibold text-muted">Search Name or Adm. No.</label>
+            <div class="col-12 col-sm-6 col-md-3">
+                <label class="form-label small fw-semibold" style="color: var(--stm-muted);">Search Name or Adm. No.</label>
                 <input
                     type="text"
                     name="q"
                     value="{{ query }}"
                     class="form-control form-control-sm"
-                    placeholder="e.g. BCA/2026/001 or Adebayo"
+                    placeholder="e.g. MBC/2026/001 or Adebayo"
                 >
             </div>
 
-            <div class="col-md-2 d-flex gap-2">
-                <button type="submit" class="btn btn-sm btn-primary fw-semibold flex-grow-1">Filter</button>
+            <div class="col-12 col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-sm fw-semibold flex-grow-1 text-white" style="background-color: var(--school-primary); border-color: var(--school-primary);">Filter</button>
                 <a href="{% url 'student_list' %}" class="btn btn-sm btn-outline-secondary">Reset</a>
             </div>
         </form>
     </div>
 </div>
 
-<!-- Hidden Single-Row Status Update Form -->
 <form method="post" id="singleStatusForm" class="d-none">
     {% csrf_token %}
     <input type="hidden" name="term_id" value="{{ selected_term.id|default:'' }}">
@@ -142,29 +139,28 @@
     <input type="hidden" name="new_status" id="singleNewStatusInput">
 </form>
 
-<!-- Batch Term Enrollment & Class Correction Form -->
 <form method="post" id="studentRosterForm">
     {% csrf_token %}
     <input type="hidden" name="term_id" value="{{ selected_term.id|default:'' }}">
 
     {% if can_manage_student_status and grouped_sections %}
-    <div class="card border-0 shadow-sm mb-4" style="border-left: 4px solid #1e3a8a !important;">
-        <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div class="card mb-4" style="border-left: 4px solid var(--school-secondary) !important;">
+        <div class="card-header p-3 p-md-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div>
                 <h6 class="mb-0 fw-bold">Mid-Term Roster Adjustments ({{ selected_term }})</h6>
-                <small class="text-muted">
+                <small style="color: var(--stm-muted);">
                     Use row dropdowns for individual mid-term withdrawals, or check students below to update status / adjust class placement in <strong>{{ selected_term }}</strong>.
                 </small>
             </div>
-            <span class="badge bg-primary bg-opacity-10 text-primary" id="rosterSelectedBadge">0 selected</span>
+            <span class="badge" style="background-color: var(--school-secondary-soft); color: var(--school-secondary);" id="rosterSelectedBadge">0 selected</span>
         </div>
-        <div class="card-body">
+        <div class="card-body p-3 p-md-4">
             <div class="row g-3 align-items-end">
-                <div class="col-lg-7">
-                    <div class="p-3 rounded-3 bg-light border">
-                        <div class="small fw-bold text-dark mb-2">A. Set Enrollment Status for Checked Students</div>
+                <div class="col-12 col-lg-7">
+                    <div class="p-3 rounded-3 h-100" style="background-color: var(--stm-surface-alt); border: 1px solid var(--stm-border);">
+                        <div class="small fw-bold mb-2">A. Set Enrollment Status for Checked Students</div>
                         <div class="row g-2 align-items-center">
-                            <div class="col-md-4">
+                            <div class="col-12 col-md-4">
                                 <select name="new_status" class="form-select form-select-sm">
                                     {% for val, label in in_term_status_choices %}
                                         <option value="{{ val }}" {% if val == "ACTIVE" %}selected{% endif %}>
@@ -173,15 +169,15 @@
                                     {% endfor %}
                                 </select>
                             </div>
-                            <div class="col-md-5">
+                            <div class="col-12 col-md-5">
                                 <div class="form-check">
                                     <input class="form-check-input" type="checkbox" name="bill_selected_term" value="1" id="billSelectedTermCheck">
-                                    <label class="form-check-label small text-muted" for="billSelectedTermCheck">
+                                    <label class="form-check-label small" style="color: var(--stm-muted);" for="billSelectedTermCheck">
                                         Also generate {{ selected_term.name }} bills (if Active)
                                     </label>
                                 </div>
                             </div>
-                            <div class="col-md-3">
+                            <div class="col-12 col-md-3">
                                 <button
                                     type="submit"
                                     name="roster_action"
@@ -195,11 +191,11 @@
                     </div>
                 </div>
 
-                <div class="col-lg-5">
-                    <div class="p-3 rounded-3 bg-light border">
-                        <div class="small fw-bold text-dark mb-2">B. Move Checked Students to Another Class</div>
+                <div class="col-12 col-lg-5">
+                    <div class="p-3 rounded-3 h-100" style="background-color: var(--stm-surface-alt); border: 1px solid var(--stm-border);">
+                        <div class="small fw-bold mb-2">B. Move Checked Students to Another Class</div>
                         <div class="row g-2 align-items-center">
-                            <div class="col-md-7">
+                            <div class="col-12 col-md-7">
                                 <select name="target_class_id" class="form-select form-select-sm">
                                     <option value="">-- Select Class --</option>
                                     {% for cls in classes %}
@@ -207,12 +203,13 @@
                                     {% endfor %}
                                 </select>
                             </div>
-                            <div class="col-md-5">
+                            <div class="col-12 col-md-5">
                                 <button
                                     type="submit"
                                     name="roster_action"
                                     value="promote_class"
-                                    class="btn btn-sm btn-primary fw-semibold w-100"
+                                    class="btn btn-sm fw-semibold w-100 text-white"
+                                    style="background-color: var(--school-primary); border-color: var(--school-primary);"
                                 >
                                     Move Selected
                                 </button>
@@ -225,28 +222,27 @@
     </div>
     {% endif %}
 
-    <!-- Class-Categorized Roster Cards for Selected Term -->
     {% for sec in grouped_sections %}
-    <div class="card border-0 shadow-sm mb-4">
-        <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div class="card mb-4">
+        <div class="card-header p-3 p-md-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div class="d-flex flex-wrap align-items-center gap-2">
                 <h5 class="mb-0 fw-bold">
                     {% if sec.class_level %}{{ sec.class_level.name }}{% else %}Unassigned Class{% endif %}
                 </h5>
-                <span class="badge bg-dark bg-opacity-10 text-dark">{{ sec.enrollments|length }} total</span>
-                <span class="badge bg-success bg-opacity-10 text-success">{{ sec.active_count }} Active</span>
+                <span class="badge tabular-nums" style="background-color: var(--stm-surface); color: var(--stm-ink); border: 1px solid var(--stm-border);">{{ sec.enrollments|length }} total</span>
+                <span class="badge bg-success bg-opacity-25 text-success tabular-nums">{{ sec.active_count }} Active</span>
                 {% if sec.withdrawn_count > 0 %}
-                    <span class="badge bg-danger bg-opacity-10 text-danger">{{ sec.withdrawn_count }} Withdrawn</span>
+                    <span class="badge bg-danger bg-opacity-25 text-danger tabular-nums">{{ sec.withdrawn_count }} Withdrawn</span>
                 {% endif %}
             </div>
 
             {% if sec.class_level %}
             <div class="d-flex flex-wrap gap-2">
                 <a href="{% url 'export_student_roster_pdf' %}?term_id={{ selected_term.id|default:'' }}&class_id={{ sec.class_level.id }}&status={{ status_filter }}&q={{ query|urlencode }}"
-                   class="btn btn-sm btn-outline-dark fw-semibold">
+                   class="btn btn-sm btn-outline-secondary fw-semibold">
                     PDF Roster ({{ sec.class_level.name }})
                 </a>
-                <a href="{% url 'class_detail' sec.class_level.id %}" class="btn btn-sm btn-outline-primary fw-semibold">
+                <a href="{% url 'class_detail' sec.class_level.id %}" class="btn btn-sm fw-semibold" style="border: 1px solid var(--school-primary); color: var(--stm-ink);">
                     Class Ledger
                 </a>
             </div>
@@ -254,9 +250,9 @@
         </div>
 
         <div class="card-body p-0">
-            <div class="table-responsive">
+            <div class="table-responsive tabular-nums">
                 <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light">
+                    <thead>
                         <tr>
                             <th style="width: 40px;">
                                 <input
@@ -288,14 +284,14 @@
                                     aria-label="Select {{ enr.student.first_name }} {{ enr.student.last_name }}"
                                 >
                             </td>
-                            <td class="text-muted">{{ forloop.counter }}</td>
-                            <td><code>{{ enr.student.admission_number }}</code></td>
-                            <td class="fw-semibold">
-                                <a href="{% url 'student_detail' enr.student.id %}?desk=registry" class="text-decoration-none text-dark">
+                            <td class="text-nowrap" style="color: var(--stm-muted);">{{ forloop.counter }}</td>
+                            <td class="text-nowrap"><code>{{ enr.student.admission_number }}</code></td>
+                            <td class="fw-semibold text-nowrap">
+                                <a href="{% url 'student_detail' enr.student.id %}?desk=registry" class="text-decoration-none">
                                     {{ enr.student.first_name }} {{ enr.student.middle_name }} {{ enr.student.last_name }}
                                 </a>
                             </td>
-                            <td>
+                            <td class="text-nowrap">
                                 {% if can_manage_student_status %}
                                     <select
                                         class="form-select form-select-sm d-inline-block w-auto fw-semibold {% if enr.status == 'ACTIVE' %}text-success border-success{% else %}text-danger border-danger{% endif %}"
@@ -317,23 +313,23 @@
                                     {% endif %}
                                 {% endif %}
                             </td>
-                            <td>
+                            <td class="text-nowrap">
                                 {% if enr.carried_from_term %}
-                                    <span class="badge bg-light text-dark border">
+                                    <span class="badge" style="background-color: var(--stm-surface-alt); color: var(--stm-ink); border: 1px solid var(--stm-border);">
                                         From {{ enr.carried_from_term.session.name }} {{ enr.carried_from_term.name }}
                                     </span>
                                 {% else %}
-                                    <span class="badge bg-success bg-opacity-10 text-success">New Intake</span>
+                                    <span class="badge bg-success bg-opacity-25 text-success">New Intake</span>
                                 {% endif %}
                             </td>
-                            <td>
+                            <td class="text-nowrap">
                                 {{ enr.student.guardian.name|default:"—" }}
                                 {% if enr.student.guardian.phone_number %}
-                                    <small class="text-muted">&bull; {{ enr.student.guardian.phone_number }}</small>
+                                    <small style="color: var(--stm-muted);">&bull; {{ enr.student.guardian.phone_number }}</small>
                                 {% endif %}
                             </td>
-                            <td class="text-end">
-                                <a href="{% url 'student_detail' enr.student.id %}?desk=registry" class="btn btn-sm btn-outline-primary">
+                            <td class="text-end text-nowrap">
+                                <a href="{% url 'student_detail' enr.student.id %}?desk=registry" class="btn btn-sm" style="border: 1px solid var(--school-primary); color: var(--stm-ink);">
                                     Open
                                 </a>
                             </td>
@@ -345,10 +341,10 @@
         </div>
     </div>
     {% empty %}
-    <div class="card border-0 shadow-sm">
-        <div class="card-body text-center py-5">
-            <h5 class="fw-bold text-dark mb-2">No Students Synced Yet for {{ selected_term|default:"This Term" }}</h5>
-            <p class="text-muted mb-3">
+    <div class="card">
+        <div class="card-body p-3 p-md-4 text-center py-5">
+            <h5 class="fw-bold mb-2">No Students Synced Yet for {{ selected_term|default:"This Term" }}</h5>
+            <p class="mb-3" style="color: var(--stm-muted);">
                 {% if has_previous_roster_to_import %}
                     Carry forward and confirm returning students from <strong>{{ prev_term }}</strong> first, or register a brand-new intake.
                 {% else %}
@@ -357,11 +353,11 @@
             </p>
             <div class="d-flex justify-content-center gap-2 flex-wrap">
                 {% if can_manage_student_status and selected_term and has_previous_roster_to_import %}
-                    <a href="{% url 'new_term_registration' %}?term_id={{ selected_term.id }}" class="btn btn-warning text-dark fw-semibold">
+                    <a href="{% url 'new_term_registration' %}?term_id={{ selected_term.id }}" class="btn btn-sm btn-warning text-dark fw-semibold">
                         Start New Term Registration
                     </a>
                 {% endif %}
-                <a href="{% url 'register_student_start' %}" class="btn btn-success fw-semibold">
+                <a href="{% url 'register_student_start' %}" class="btn btn-sm btn-success fw-semibold">
                     + Register New Student
                 </a>
             </div>

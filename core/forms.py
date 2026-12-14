@@ -1,5 +1,5 @@
-from django.db.models import Q
 from django import forms
+from django.db.models import Q
 
 from .models import (
     AcademicSession,
@@ -19,10 +19,50 @@ from .services import ZERO
 class SchoolForm(forms.ModelForm):
     class Meta:
         model = School
-        fields = ["name", "address"]
+        fields = [
+            "name",
+            "motto",
+            "address",
+            "phone_number",
+            "email",
+            "logo",
+            "primary_color",
+            "secondary_color",
+            "next_term_begins",
+            "show_cgpa_on_reports",
+            "show_gpa_insights",
+            "show_stream_guidance",
+            "enable_auto_remarks",
+        ]
         widgets = {
             "name": forms.TextInput(attrs={"class": "form-control"}),
+            "motto": forms.TextInput(
+                attrs={
+                    "class": "form-control",
+                    "placeholder": "e.g., Knowledge, Innovation & Integrity",
+                }
+            ),
             "address": forms.TextInput(attrs={"class": "form-control"}),
+            "phone_number": forms.TextInput(
+                attrs={"class": "form-control", "placeholder": "+234 ..."}
+            ),
+            "email": forms.EmailInput(
+                attrs={"class": "form-control", "placeholder": "info@school.edu.ng"}
+            ),
+            "logo": forms.ClearableFileInput(attrs={"class": "form-control", "accept": "image/*"}),
+            "primary_color": forms.TextInput(
+                attrs={"class": "form-control form-control-color", "type": "color"}
+            ),
+            "secondary_color": forms.TextInput(
+                attrs={"class": "form-control form-control-color", "type": "color"}
+            ),
+            "next_term_begins": forms.DateInput(
+                attrs={"class": "form-control", "type": "date"}
+            ),
+            "show_cgpa_on_reports": forms.CheckboxInput(attrs={"class": "form-check-input"}),
+            "show_gpa_insights": forms.CheckboxInput(attrs={"class": "form-check-input"}),
+            "show_stream_guidance": forms.CheckboxInput(attrs={"class": "form-check-input"}),
+            "enable_auto_remarks": forms.CheckboxInput(attrs={"class": "form-check-input"}),
         }
 
 
@@ -40,10 +80,12 @@ class AcademicSessionForm(forms.ModelForm):
 class TermForm(forms.ModelForm):
     class Meta:
         model = Term
-        fields = ["session", "name"]
+        fields = ["session", "name", "term_commenced", "next_term_begins"]
         widgets = {
             "session": forms.Select(attrs={"class": "form-select"}),
             "name": forms.Select(attrs={"class": "form-select"}),
+            "term_commenced": forms.DateInput(attrs={"class": "form-control", "type": "date"}),
+            "next_term_begins": forms.DateInput(attrs={"class": "form-control", "type": "date"}),
         }
 
 
@@ -122,6 +164,7 @@ class StudentForm(forms.ModelForm):
             "first_name",
             "middle_name",
             "last_name",
+            "gender",
             "class_level",
             "status",
         ]
@@ -130,6 +173,7 @@ class StudentForm(forms.ModelForm):
             "first_name": forms.TextInput(attrs={"class": "form-control"}),
             "middle_name": forms.TextInput(attrs={"class": "form-control"}),
             "last_name": forms.TextInput(attrs={"class": "form-control"}),
+            "gender": forms.Select(attrs={"class": "form-select"}),
             "class_level": forms.Select(attrs={"class": "form-select"}),
             "status": forms.Select(attrs={"class": "form-select"}),
         }

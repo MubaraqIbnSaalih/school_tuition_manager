@@ -1,52 +1,51 @@
 {% extends "base.html" %}
 {% load humanize %}
 
-{% block title %}{{ student.first_name }} {{ student.last_name }} — Student Ledger{% endblock %}
+{% block title %}{{ student.first_name }} {{ student.last_name }} — Student Ledger | TAMS{% endblock %}
 
 {% block content %}
-<div class="card border-0 mb-4" style="background: linear-gradient(125deg, #0f172a 0%, #1e3a8a 65%, #065f46 100%); color: #ffffff;">
-    <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+<div class="card border-0 mb-4 tams-hero-gradient">
+    <div class="card-body p-3 p-md-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
         <div>
-            <span class="badge rounded-pill bg-white bg-opacity-15 text-white mb-2 px-3 py-1">
+            <span class="badge rounded-pill mb-2 px-3 py-1 text-white" style="background-color: rgba(var(--school-secondary-rgb), 0.92);">
                 Adm. No.: {{ student.admission_number }}
             </span>
             <h2 class="mb-1 fw-bold text-white">{{ student.first_name }} {{ student.middle_name }} {{ student.last_name }}</h2>
             <p class="mb-0 small text-white text-opacity-75">
-                Class: <strong>{{ student.class_level.name }}</strong> &bull;
-                Guardian: <strong>{{ student.guardian.name|default:"—" }}</strong>
+                Class: <strong class="text-white">{{ student.class_level.name }}</strong> &bull;
+                Guardian: <strong class="text-white">{{ student.guardian.name|default:"—" }}</strong>
                 {% if student.guardian.phone_number %} ({{ student.guardian.phone_number }}){% endif %}
             </p>
         </div>
         <div class="d-flex flex-wrap gap-2">
-            <a href="{% url 'assign_fee' student.id %}" class="btn btn-light text-dark fw-semibold">
+            <a href="{% url 'assign_fee' student.id %}" class="btn btn-sm btn-light text-dark fw-semibold">
                 + Assign Fee
             </a>
-            <a href="{% url 'class_detail' student.class_level.id %}" class="btn btn-outline-light">
-                Back to {{ student.class_level.name }}
+            <a href="{% url 'class_detail' student.class_level.id %}" class="btn btn-sm btn-outline-light fw-semibold">
+                &larr; Back to {{ student.class_level.name }}
             </a>
         </div>
     </div>
 </div>
 
-<!-- Enrollment Status Bar (Active / Withdrawn / Graduated) -->
-<div class="card border-0 shadow-sm mb-4">
-    <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+<div class="card mb-4">
+    <div class="card-body p-3 p-md-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
         <div>
-            <span class="text-muted small text-uppercase fw-semibold d-block">Enrollment Status</span>
+            <span class="small text-uppercase fw-semibold d-block" style="color: var(--stm-muted);">Enrollment Status</span>
             {% if student.status == "ACTIVE" %}
                 <span class="badge bg-success fs-6 mt-1">Active</span>
-                <span class="text-muted small ms-2">Included in new term billing &amp; balance rollovers</span>
+                <span class="small ms-2" style="color: var(--stm-muted);">Included in new term billing &amp; balance rollovers</span>
             {% elif student.status == "WITHDRAWN" %}
                 <span class="badge bg-danger fs-6 mt-1">Withdrawn</span>
-                <span class="text-muted small ms-2">Excluded from future invoices &amp; rollovers; historical ledger preserved</span>
+                <span class="small ms-2" style="color: var(--stm-muted);">Excluded from future invoices &amp; rollovers; historical ledger preserved</span>
             {% else %}
                 <span class="badge bg-secondary fs-6 mt-1">Graduated</span>
-                <span class="text-muted small ms-2">Alumni record; excluded from future invoices &amp; rollovers</span>
+                <span class="small ms-2" style="color: var(--stm-muted);">Alumni record; excluded from future invoices &amp; rollovers</span>
             {% endif %}
         </div>
 
         {% if can_manage_student_status %}
-        <form method="post" action="{% url 'update_student_status' student.id %}" class="d-flex align-items-center gap-2">
+        <form method="post" action="{% url 'update_student_status' student.id %}" class="d-flex flex-wrap align-items-center gap-2">
             {% csrf_token %}
             <select name="status" class="form-select form-select-sm" style="min-width: 170px;" aria-label="Enrollment Status">
                 {% for value, label in status_choices %}
@@ -55,47 +54,45 @@
                     </option>
                 {% endfor %}
             </select>
-            <button type="submit" class="btn btn-sm btn-primary fw-semibold">Save Status</button>
+            <button type="submit" class="btn btn-sm fw-semibold text-white" style="background-color: var(--school-primary); border-color: var(--school-primary);">Save Status</button>
         </form>
         {% else %}
-        <span class="badge bg-light text-muted border">
+        <span class="badge" style="background-color: var(--stm-surface-alt); color: var(--stm-muted); border: 1px solid var(--stm-border);">
             Sign in as Bursar or Registrar to change status
         </span>
         {% endif %}
     </div>
 </div>
 
-<!-- KPI Summary Cards -->
 <div class="row g-3 mb-4 tabular-nums">
-    <div class="col-md-4">
-        <div class="card border-0 h-100" style="border-left: 4px solid #2563eb !important;">
-            <div class="card-body">
-                <div class="text-muted small fw-semibold text-uppercase">Total Net Fees</div>
-                <div class="fs-4 fw-bold text-dark mt-1">₦{{ total_owed|intcomma }}</div>
+    <div class="col-12 col-md-4">
+        <div class="card h-100" style="border-left: 4px solid var(--school-primary) !important;">
+            <div class="card-body p-3 p-md-4">
+                <div class="small fw-semibold text-uppercase" style="color: var(--stm-muted);">Total Net Fees</div>
+                <div class="fs-4 fw-bold mt-1">&#8358;{{ total_owed|intcomma }}</div>
             </div>
         </div>
     </div>
-    <div class="col-md-4">
-        <div class="card border-0 h-100" style="border-left: 4px solid #059669 !important;">
-            <div class="card-body">
-                <div class="text-muted small fw-semibold text-uppercase">Total Paid</div>
-                <div class="fs-4 fw-bold text-success mt-1">₦{{ total_paid|intcomma }}</div>
+    <div class="col-12 col-md-4">
+        <div class="card h-100" style="border-left: 4px solid #10b981 !important;">
+            <div class="card-body p-3 p-md-4">
+                <div class="small fw-semibold text-uppercase" style="color: var(--stm-muted);">Total Paid</div>
+                <div class="fs-4 fw-bold text-success mt-1">&#8358;{{ total_paid|intcomma }}</div>
             </div>
         </div>
     </div>
-    <div class="col-md-4">
-        <div class="card border-0 h-100" style="border-left: 4px solid #dc2626 !important;">
-            <div class="card-body">
-                <div class="text-muted small fw-semibold text-uppercase">Outstanding Balance</div>
-                <div class="fs-4 fw-bold text-danger mt-1">₦{{ outstanding_balance|intcomma }}</div>
+    <div class="col-12 col-md-4">
+        <div class="card h-100" style="border-left: 4px solid #ef4444 !important;">
+            <div class="card-body p-3 p-md-4">
+                <div class="small fw-semibold text-uppercase" style="color: var(--stm-muted);">Outstanding Balance</div>
+                <div class="fs-4 fw-bold text-danger mt-1">&#8358;{{ outstanding_balance|intcomma }}</div>
             </div>
         </div>
     </div>
 </div>
 
-<!-- Fee Breakdown Ledger -->
-<div class="card border-0 mb-4">
-    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+<div class="card mb-4">
+    <div class="card-header p-3 p-md-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
         <h5 class="mb-0 fw-bold">Fee Breakdown &amp; Invoices</h5>
         {% if outstanding_balance <= 0 and total_owed > 0 %}
             <span class="badge rounded-pill bg-success px-3 py-2">Cleared</span>
@@ -120,22 +117,22 @@
                 <tbody>
                     {% for fee in fees %}
                     <tr>
-                        <td><code class="text-primary">{{ fee.invoice_number }}</code></td>
-                        <td class="fw-semibold">
+                        <td class="text-nowrap"><code>{{ fee.invoice_number }}</code></td>
+                        <td class="fw-semibold text-nowrap">
                             {{ fee.category.name }}
                             {% if fee.discount_reason %}
-                                <br><small class="text-muted">{{ fee.discount_reason }}</small>
+                                <br><small style="color: var(--stm-muted);">{{ fee.discount_reason }}</small>
                             {% endif %}
                         </td>
-                        <td>{{ fee.term.name }}</td>
-                        <td class="text-end">₦{{ fee.amount|intcomma }}</td>
-                        <td class="text-end text-muted">₦{{ fee.discount_amount|intcomma }}</td>
-                        <td class="text-end fw-semibold">₦{{ fee.net_amount|intcomma }}</td>
-                        <td class="text-end text-success fw-medium">₦{{ fee.paid|intcomma }}</td>
-                        <td class="text-end {% if fee.balance > 0 %}text-danger fw-bold{% else %}text-muted{% endif %}">
-                            ₦{{ fee.balance|intcomma }}
+                        <td class="text-nowrap">{{ fee.term.name }}</td>
+                        <td class="text-end text-nowrap">&#8358;{{ fee.amount|intcomma }}</td>
+                        <td class="text-end text-nowrap" style="color: var(--stm-muted);">&#8358;{{ fee.discount_amount|intcomma }}</td>
+                        <td class="text-end fw-semibold text-nowrap">&#8358;{{ fee.net_amount|intcomma }}</td>
+                        <td class="text-end text-success fw-medium text-nowrap">&#8358;{{ fee.paid|intcomma }}</td>
+                        <td class="text-end text-nowrap {% if fee.balance > 0 %}text-danger fw-bold{% else %}{% endif %}" {% if fee.balance <= 0 %}style="color: var(--stm-muted);"{% endif %}>
+                            &#8358;{{ fee.balance|intcomma }}
                         </td>
-                        <td class="text-end">
+                        <td class="text-end text-nowrap">
                             <a href="{% url 'edit_student_fee' fee.id %}" class="btn btn-sm btn-outline-secondary">
                                 Edit
                             </a>
@@ -143,7 +140,7 @@
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="9" class="text-center text-muted py-4">No fees assigned to this student yet.</td>
+                        <td colspan="9" class="text-center py-4" style="color: var(--stm-muted);">No fees assigned to this student yet.</td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -152,18 +149,17 @@
     </div>
 </div>
 
-<!-- Online Checkout via Paystack -->
 {% if can_manage_finance and outstanding_balance > 0 %}
-<div class="card border-0 shadow-sm mb-4" style="border-left: 4px solid #0d6efd !important;">
-    <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+<div class="card mb-4" style="border-left: 4px solid var(--school-secondary) !important;">
+    <div class="card-body p-3 p-md-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
         <div>
-            <span class="badge bg-primary bg-opacity-10 text-primary fw-semibold mb-1">Online Payment</span>
+            <span class="badge fw-semibold mb-1" style="background-color: var(--school-secondary-soft); color: var(--school-secondary);">Online Payment</span>
             <h5 class="mb-1 fw-bold">Pay Online via Paystack</h5>
-            <p class="mb-0 small text-muted">
+            <p class="mb-0 small" style="color: var(--stm-muted);">
                 Launch Paystack Checkout (Card, Bank Transfer, or USSD) and auto-verify back to the student ledger.
             </p>
         </div>
-        <button type="button" class="btn btn-primary fw-semibold px-4" data-bs-toggle="modal" data-bs-target="#paystackModal">
+        <button type="button" class="btn btn-sm fw-semibold px-4 text-white" style="background-color: var(--school-secondary); border-color: var(--school-secondary);" data-bs-toggle="modal" data-bs-target="#paystackModal">
             Pay with Paystack
         </button>
     </div>
@@ -171,33 +167,33 @@
 
 <div class="modal fade" id="paystackModal" tabindex="-1" aria-labelledby="paystackModalLabel" aria-hidden="true">
     <div class="modal-dialog">
-        <div class="modal-content">
+        <div class="modal-content" style="background-color: var(--stm-surface); color: var(--stm-ink); border: 1px solid var(--stm-border);">
             <form method="post" action="{% url 'paystack_initialize' student.id %}">
                 {% csrf_token %}
-                <div class="modal-header">
+                <div class="modal-header" style="border-bottom-color: var(--stm-border);">
                     <h5 class="modal-title fw-bold" id="paystackModalLabel">
-                        Paystack Checkout — {{ student.first_name }} {{ student.last_name }}
+                        Paystack Checkout &mdash; {{ student.first_name }} {{ student.last_name }}
                     </h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
-                <div class="modal-body">
+                <div class="modal-body tabular-nums">
                     <div class="mb-3">
                         <label for="psInvoiceSelect" class="form-label small fw-semibold">Target Fee / Invoice (Optional)</label>
                         <select name="student_fee_id" id="psInvoiceSelect" class="form-select">
                             <option value="" data-balance="{{ outstanding_balance }}">
-                                Auto-allocate oldest open balance (Total Due: ₦{{ outstanding_balance|intcomma }})
+                                Auto-allocate oldest open balance (Total Due: &#8358;{{ outstanding_balance|intcomma }})
                             </option>
                             {% for fee in fees %}
                                 {% if fee.balance > 0 %}
                                     <option value="{{ fee.id }}" data-balance="{{ fee.balance }}">
-                                        {{ fee.invoice_number }} — {{ fee.category.name }} ({{ fee.term.name }}) [Bal: ₦{{ fee.balance|intcomma }}]
+                                        {{ fee.invoice_number }} &mdash; {{ fee.category.name }} ({{ fee.term.name }}) [Bal: &#8358;{{ fee.balance|intcomma }}]
                                     </option>
                                 {% endif %}
                             {% endfor %}
                         </select>
                     </div>
                     <div class="mb-3">
-                        <label for="psAmountInput" class="form-label small fw-semibold">Amount (₦)</label>
+                        <label for="psAmountInput" class="form-label small fw-semibold">Amount (&#8358;)</label>
                         <input
                             type="text"
                             name="amount"
@@ -230,9 +226,9 @@
                         >
                     </div>
                 </div>
-                <div class="modal-footer">
+                <div class="modal-footer" style="border-top-color: var(--stm-border);">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary fw-semibold">Continue to Paystack</button>
+                    <button type="submit" class="btn fw-semibold text-white" style="background-color: var(--school-primary); border-color: var(--school-primary);">Continue to Paystack</button>
                 </div>
             </form>
         </div>
@@ -240,33 +236,32 @@
 </div>
 {% endif %}
 
-<!-- Record Payment & Exact Allocation -->
 {% if can_manage_finance and outstanding_balance > 0 %}
-<div class="card border-0" style="border-left: 4px solid #059669 !important;">
-    <div class="card-header bg-white">
+<div class="card" style="border-left: 4px solid #10b981 !important;">
+    <div class="card-header p-3 p-md-4">
         <h5 class="mb-0 fw-bold">Record Payment &amp; Exact Fee Allocation</h5>
     </div>
-    <div class="card-body p-4">
-        <form method="POST" action="{% url 'record_student_payment' student.id %}" id="studentPaymentForm">
+    <div class="card-body p-3 p-md-4">
+        <form method="POST" action="{% url 'record_student_payment' student.id %}" id="studentPaymentForm" novalidate>
             {% csrf_token %}
             <div class="row g-3 mb-4">
-                <div class="col-md-3">
-                    <label class="form-label small fw-semibold text-muted">Total Amount Received (₦)</label>
+                <div class="col-12 col-sm-6 col-md-3">
+                    <label class="form-label small fw-semibold" style="color: var(--stm-muted);">Total Amount Received (&#8358;)</label>
                     <input
                         type="text"
                         name="total_amount"
                         id="totalAmountInput"
-                        class="form-control fw-bold"
+                        class="form-control fw-bold tabular-nums"
                         placeholder="e.g. 90,000"
                         required
                     >
                 </div>
-                <div class="col-md-3">
-                    <label class="form-label small fw-semibold text-muted">Payer Name (Optional)</label>
+                <div class="col-12 col-sm-6 col-md-3">
+                    <label class="form-label small fw-semibold" style="color: var(--stm-muted);">Payer Name (Optional)</label>
                     <input type="text" name="payer_name" class="form-control" placeholder="e.g. Parent / Guardian">
                 </div>
-                <div class="col-md-3">
-                    <label class="form-label small fw-semibold text-muted">Payment Method</label>
+                <div class="col-12 col-sm-6 col-md-3">
+                    <label class="form-label small fw-semibold" style="color: var(--stm-muted);">Payment Method</label>
                     <select name="payment_method" class="form-select">
                         <option value="Bank Transfer">Bank Transfer</option>
                         <option value="Cash">Cash</option>
@@ -274,8 +269,8 @@
                         <option value="Paystack">Paystack</option>
                     </select>
                 </div>
-                <div class="col-md-3">
-                    <label class="form-label small fw-semibold text-muted">Receiving Bank (Transfers)</label>
+                <div class="col-12 col-sm-6 col-md-3">
+                    <label class="form-label small fw-semibold" style="color: var(--stm-muted);">Receiving Bank (Transfers)</label>
                     <select name="bank_account" class="form-select">
                         <option value="">-- None / Cash or POS --</option>
                         {% for bank in bank_accounts %}
@@ -285,19 +280,18 @@
                 </div>
             </div>
 
-            <!-- Live Allocation Reconciliation Strip -->
-            <div class="row g-2 p-3 mb-4 rounded-3 bg-light border text-center tabular-nums">
+            <div class="row g-2 p-3 mb-4 rounded-3 text-center tabular-nums" style="background-color: var(--stm-surface-alt); border: 1px solid var(--stm-border);">
                 <div class="col-4">
-                    <div class="small text-muted fw-semibold">Received</div>
-                    <div class="fs-5 fw-bold text-dark" id="summaryReceived">₦0.00</div>
+                    <div class="small fw-semibold" style="color: var(--stm-muted);">Received</div>
+                    <div class="fs-5 fw-bold" id="summaryReceived">&#8358;0.00</div>
                 </div>
                 <div class="col-4">
-                    <div class="small text-muted fw-semibold">Allocated</div>
-                    <div class="fs-5 fw-bold text-success" id="summaryAllocated">₦0.00</div>
+                    <div class="small fw-semibold" style="color: var(--stm-muted);">Allocated</div>
+                    <div class="fs-5 fw-bold text-success" id="summaryAllocated">&#8358;0.00</div>
                 </div>
                 <div class="col-4">
-                    <div class="small text-muted fw-semibold">Difference</div>
-                    <div class="fs-5 fw-bold text-danger" id="summaryDiff">₦0.00</div>
+                    <div class="small fw-semibold" style="color: var(--stm-muted);">Difference</div>
+                    <div class="fs-5 fw-bold text-danger" id="summaryDiff">&#8358;0.00</div>
                 </div>
             </div>
 
@@ -308,17 +302,17 @@
                             <th>Open Fee Category</th>
                             <th>Term</th>
                             <th class="text-end">Remaining Balance</th>
-                            <th class="text-end" style="width: 220px;">Amount to Allocate (₦)</th>
+                            <th class="text-end" style="width: 220px;">Amount to Allocate (&#8358;)</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for fee in fees %}
                             {% if fee.balance > 0 %}
                             <tr>
-                                <td class="fw-semibold">{{ fee.category.name }}</td>
-                                <td>{{ fee.term.name }}</td>
-                                <td class="text-end text-danger fw-bold">₦{{ fee.balance|intcomma }}</td>
-                                <td>
+                                <td class="fw-semibold text-nowrap">{{ fee.category.name }}</td>
+                                <td class="text-nowrap">{{ fee.term.name }}</td>
+                                <td class="text-end text-danger fw-bold text-nowrap">&#8358;{{ fee.balance|intcomma }}</td>
+                                <td class="text-nowrap">
                                     <input
                                         type="text"
                                         name="fee_{{ fee.id }}"
@@ -335,7 +329,7 @@
             </div>
 
             <div class="mb-3">
-                <label class="form-label small fw-semibold text-muted">Remarks / Notes (Optional)</label>
+                <label class="form-label small fw-semibold" style="color: var(--stm-muted);">Remarks / Notes (Optional)</label>
                 <input type="text" name="notes" class="form-control" placeholder="Optional receipt remark">
             </div>
 
@@ -375,7 +369,7 @@
     }
 
     function fmt(num) {
-        return "₦" + num.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        return "\u20A6" + num.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
 
     function recalculate() {

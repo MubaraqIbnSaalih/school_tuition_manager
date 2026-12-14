@@ -3,20 +3,21 @@ import hmac
 import json
 import re
 from decimal import Decimal, InvalidOperation
-from django.core.exceptions import ValidationError
-from django.urls import reverse
-from django.views.decorators.http import require_GET, require_POST
+
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.http import HttpResponse, HttpResponseBadRequest, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_POST
-from .workspace_guards import require_registry_access
+from django.views.decorators.http import require_GET, require_POST
+
 from .excel_exports import (
     build_class_report_workbook,
     build_debtors_workbook,
@@ -34,7 +35,6 @@ from .forms import (
     StudentForm,
     TermForm,
 )
-from django.utils import timezone
 from .models import (
     AcademicSession,
     BankAccount,
@@ -60,6 +60,7 @@ from .models import (
 )
 from .services import (
     ZERO,
+    PaystackServiceError,
     auto_rollover_for_new_term,
     get_bank_account_inflows,
     get_category_breakdown,
@@ -73,8 +74,11 @@ from .services import (
     get_scoped_class_student_details,
     get_student_fee_balance,
     get_student_fee_paid_total,
+    get_student_portal_fee_items,
     get_term_session_breakdown,
+    initialize_paystack_transaction,
     issue_inventory_to_student,
+    kobo_to_naira,
     preview_new_term_registration,
     process_paystack_charge_success,
     resolve_scope_terms,
@@ -83,13 +87,10 @@ from .services import (
     user_can_manage_finance,
     user_can_manage_student_status,
     user_can_void_payments,
-    void_payment,
-    PaystackServiceError,
-    initialize_paystack_transaction,
-    kobo_to_naira,
     verify_paystack_transaction,
-    get_student_portal_fee_items,
+    void_payment,
 )
+from .workspace_guards import require_registry_access
 
 
 def _xlsx_response(content: bytes, filename: str) -> HttpResponse:
@@ -237,7 +238,7 @@ def dashboard(request):
 @login_required
 def add_school(request):
     if request.method == "POST":
-        form = SchoolForm(request.POST)
+        form = SchoolForm(request.POST, request.FILES)
         if form.is_valid():
             form.save()
             return redirect("dashboard")
@@ -313,14 +314,16 @@ def class_detail(request, class_id):
             with transaction.atomic():
                 invoices_created = 0
                 for st in selected_students:
-                    st.status = new_status
-                    st.save(update_fields=["status"])
                     if target_enr_term:
                         TermEnrollment.objects.update_or_create(
                             student=st,
                             term=target_enr_term,
                             defaults={"class_level": class_level, "status": new_status},
                         )
+                        sync_student_latest_snapshot(st)
+                    else:
+                        st.status = new_status
+                        st.save(update_fields=["status"])
 
                     if new_status == Student.STATUS_ACTIVE and bill_term:
                         structures = FeeStructure.objects.filter(class_level=class_level, term=bill_term)
@@ -359,15 +362,17 @@ def class_detail(request, class_id):
             target_enr_term = active_term or current_term
             with transaction.atomic():
                 for st in selected_students:
-                    st.class_level = target_class
-                    st.status = Student.STATUS_ACTIVE
-                    st.save(update_fields=["class_level", "status"])
                     if target_enr_term:
                         TermEnrollment.objects.update_or_create(
                             student=st,
                             term=target_enr_term,
                             defaults={"class_level": target_class, "status": Student.STATUS_ACTIVE},
                         )
+                        sync_student_latest_snapshot(st)
+                    else:
+                        st.class_level = target_class
+                        st.status = Student.STATUS_ACTIVE
+                        st.save(update_fields=["class_level", "status"])
 
             messages.success(
                 request,
@@ -433,7 +438,11 @@ def class_detail(request, class_id):
     class_outstanding = class_expected - class_collected
     class_rate = float(class_collected / class_expected * 100) if class_expected > ZERO else 0.0
 
-    categories = FeeCategory.objects.all()
+    categories = (
+        FeeCategory.objects.filter(school=school).order_by("name")
+        if school
+        else FeeCategory.objects.order_by("name")
+    )
     context = {
         "class_level": class_level,
         "all_classes": all_classes,
@@ -459,6 +468,7 @@ def class_detail(request, class_id):
 @login_required
 def export_class_students(request, class_id):
     class_level = get_object_or_404(ClassLevel, id=class_id)
+    school = class_level.school or School.objects.first()
     students = Student.objects.filter(class_level=class_level).prefetch_related(
         "fees__category", "fees__allocations__payment"
     )
@@ -511,7 +521,7 @@ def export_class_students(request, class_id):
 
     try:
         xlsx_bytes = build_class_report_workbook(
-            school=School.objects.first(),
+            school=school,
             class_level=class_level,
             students=filtered_students,
             expected=total_expected,
@@ -527,6 +537,7 @@ def export_class_students(request, class_id):
 
 
 @login_required
+@require_registry_access
 def register_student_start(request):
     classes = ClassLevel.objects.all()
     return render(request, "register_student_start.html", {"classes": classes})
@@ -558,6 +569,7 @@ def _build_registration_curriculum_map(school: School | None) -> dict:
 
 
 @login_required
+@require_registry_access
 def register_student(request, class_id=None):
     preset_class = None
     if class_id:
@@ -610,7 +622,6 @@ def register_student(request, class_id=None):
                     )
                     sync_student_latest_snapshot(student)
 
-                # Register selected subjects (compulsory + chosen electives) for this student
                 if selected_subject_ids:
                     valid_subjects = Subject.objects.filter(id__in=selected_subject_ids)
                     if effective_school:
@@ -666,7 +677,9 @@ def register_student(request, class_id=None):
         },
     )
 
+
 @login_required
+@require_registry_access
 def student_list(request):
     school = School.objects.first()
     terms = get_ordered_terms(school=school)
@@ -685,7 +698,6 @@ def student_list(request):
     if not selected_term:
         selected_term = current_term
 
-    # Bootstrap legacy DB ONLY if TermEnrollment has never been initialized at all for this school
     if selected_term and not TermEnrollment.objects.filter(term__session__school=school).exists():
         existing_students = Student.objects.filter(class_level__school=school).select_related("class_level")
         for st in existing_students:
@@ -709,7 +721,6 @@ def student_list(request):
     if request.method == "POST":
         action = (request.POST.get("roster_action") or "").strip()
 
-        # 1. Single-student mid-term status update (Active / Withdrawn)
         if action == "single_status":
             if not can_manage_status:
                 messages.error(request, "You do not have permission to change student enrollment status.")
@@ -747,7 +758,6 @@ def student_list(request):
             messages.error(request, "No valid students selected for this term.")
             return redirect(request.get_full_path())
 
-        # 2. Batch Enrollment Status Update for Selected Term (+ optional billing)
         if action == "set_status":
             if not can_manage_status:
                 messages.error(request, "You do not have permission to change student enrollment status.")
@@ -789,7 +799,6 @@ def student_list(request):
             messages.success(request, msg)
             return redirect(request.get_full_path())
 
-        # 3. Move / Promote Checked Students Between Classes in Selected Term
         elif action == "promote_class":
             if not can_manage_status:
                 messages.error(request, "You do not have permission to promote or move students between classes.")
@@ -895,6 +904,7 @@ def student_list(request):
 
 
 @login_required
+@require_registry_access
 def new_term_registration(request):
     school = School.objects.first()
     if not user_can_manage_student_status(request.user):
@@ -983,6 +993,7 @@ def new_term_registration(request):
                         term=target_term,
                         carried_from_term=prev_term,
                     ).delete()
+                    sync_student_latest_snapshot(st)
 
         msg = (
             f"New Term Registration completed for {target_term}: "
@@ -1027,6 +1038,7 @@ def new_term_registration(request):
 
 
 @login_required
+@require_registry_access
 def export_student_roster_pdf(request):
     school = School.objects.first()
     terms = get_ordered_terms(school=school)
@@ -1137,8 +1149,6 @@ def update_student_status(request, student_id):
         return redirect("student_detail", student_id=student.id)
 
     if student.status != new_status:
-        student.status = new_status
-        student.save(update_fields=["status"])
         cur_term = get_current_term(school=student.class_level.school if student.class_level else None)
         if cur_term and student.class_level:
             TermEnrollment.objects.update_or_create(
@@ -1146,6 +1156,10 @@ def update_student_status(request, student_id):
                 term=cur_term,
                 defaults={"class_level": student.class_level, "status": new_status},
             )
+            sync_student_latest_snapshot(student)
+        else:
+            student.status = new_status
+            student.save(update_fields=["status"])
         messages.success(
             request,
             f"Updated {student.first_name} {student.last_name}'s status to {student.get_status_display()}.",
@@ -1305,7 +1319,10 @@ def payment_list(request):
 def export_payments_csv(request):
     qs, query, method_filter, status_filter, bank_filter = _get_filtered_payments(request)
     rows = []
+    resolved_school = None
     for p in qs:
+        if not resolved_school and p.guardian and p.guardian.school:
+            resolved_school = p.guardian.school
         students = sorted(
             {
                 f"{a.student_fee.student.first_name} {a.student_fee.student.last_name}"
@@ -1326,7 +1343,7 @@ def export_payments_csv(request):
     )
     try:
         xlsx_bytes = build_payments_workbook(
-            school=School.objects.first(),
+            school=resolved_school or School.objects.first(),
             payment_rows=rows,
             filters_summary=filters_desc,
         )
@@ -1969,7 +1986,7 @@ def generate_invoices(request, class_id):
 def print_class_bills(request, class_id):
     class_level = get_object_or_404(ClassLevel, id=class_id)
     students = Student.objects.filter(class_level=class_level).prefetch_related("fees__category", "fees__term")
-    school = School.objects.first()
+    school = class_level.school or School.objects.first()
 
     context = {
         "class_level": class_level,
@@ -1978,96 +1995,6 @@ def print_class_bills(request, class_id):
     }
     return render(request, "print_class_bills.html", context)
 
-@login_required
-def export_class_students(request, class_id):
-    import openpyxl
-    from django.http import HttpResponse
-
-    class_level = get_object_or_404(ClassLevel, id=class_id)
-    school = class_level.school or School.objects.first()
-    terms = get_ordered_terms(school=school)
-    current_term = get_current_term(school=school)
-
-    term_param = (request.GET.get("term_id") or "").strip()
-    active_term = (
-        next((t for t in terms if t.id == int(term_param)), None)
-        if term_param.isdigit()
-        else current_term
-    ) or current_term
-
-    filter_category = request.GET.get("filter_category")
-    filter_status = request.GET.get("filter_status")
-    filter_enrollment = request.GET.get("filter_enrollment")
-
-    students = (
-        Student.objects.filter(class_level=class_level)
-        .prefetch_related("fees__category", "fees__term", "fees__allocations__payment")
-        .order_by("first_name", "last_name")
-    )
-
-    wb = openpyxl.Workbook()
-    ws = wb.active
-    ws.title = class_level.name[:31]
-
-    headers = [
-        "Adm. No.",
-        "Full Name",
-        "Enrollment Status",
-        f"Billed ({active_term.name if active_term else 'Term'})",
-        "Paid",
-        "Balance",
-        "Payment Status",
-    ]
-    ws.append(headers)
-
-    for student in students:
-        if filter_enrollment in {choice[0] for choice in Student.STATUS_CHOICES}:
-            if student.status != filter_enrollment:
-                continue
-
-        scoped_fees = [
-            fee for fee in student.fees.all() if (not active_term or fee.term_id == active_term.id)
-        ]
-        total_owed = sum((fee.net_amount for fee in scoped_fees), ZERO)
-        total_paid = sum((get_student_fee_paid_total(fee) for fee in scoped_fees), ZERO)
-        balance = total_owed - total_paid
-
-        if total_owed == ZERO:
-            pay_status = "No Fees"
-        elif balance <= ZERO:
-            pay_status = "Cleared"
-        elif total_paid > ZERO:
-            pay_status = "Partial"
-        else:
-            pay_status = "Owing"
-
-        if filter_status == "owing" and balance <= ZERO:
-            continue
-        if filter_status == "cleared" and (balance > ZERO or total_owed == ZERO):
-            continue
-        if filter_category and not any(fee.category.name == filter_category for fee in scoped_fees):
-            continue
-
-        full_name = " ".join(
-            p for p in [student.first_name, student.middle_name, student.last_name] if p
-        )
-        ws.append([
-            student.admission_number,
-            full_name,
-            student.get_status_display(),
-            float(total_owed),
-            float(total_paid),
-            float(balance),
-            pay_status,
-        ])
-
-    response = HttpResponse(
-        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    )
-    safe_class = class_level.name.replace(" ", "_").lower()
-    response["Content-Disposition"] = f'attachment; filename="{safe_class}_students.xlsx"'
-    wb.save(response)
-    return response
 
 # --- Paystack Checkout Initialization & Callback Verification ---
 def _default_payer_email(student: Student, submitted_email: str = "") -> str:
@@ -2190,6 +2117,7 @@ def paystack_verify_callback(request):
     if is_staff_finance and student_id:
         return redirect("student_detail", student_id=student_id)
     return redirect("parent_payment_portal")
+
 
 def _lookup_student_for_parent(admission_number: str, verify_value: str):
     adm = (admission_number or "").strip()
@@ -2369,6 +2297,7 @@ def parent_payment_portal(request):
 
     return render(request, "parent_pay.html", base_context)
 
+
 @login_required
 def desk_home(request):
     school = School.objects.first()
@@ -2473,6 +2402,7 @@ def registry_settings(request):
             "classes": classes,
         },
     )
+
 
 @login_required
 @require_registry_access
