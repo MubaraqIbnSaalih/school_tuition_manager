@@ -59,6 +59,7 @@ urlpatterns = [
 
     # --- ResultDesk: Academics, Attendance, 5.0 GPA & Transcripts ---
     path("academics/", academic_views.academics_home, name="academics_home"),
+    path("academics/intelligence/", academic_views.academic_intelligence, name="academic_intelligence"),
     path("academics/staff-hub/", academic_views.academic_staff_hub, name="academic_staff_hub"),
     path("academics/attendance/", academic_views.attendance_register, name="attendance_register"),
     path("academics/scores/", academic_views.score_entry, name="score_entry"),

@@ -77,8 +77,11 @@ def require_academics_access(view_func):
     """Exclusive to Academic staff (Teachers, Head Teacher, Viewer), Owner, and Superuser."""
     @wraps(view_func)
     def _wrapped(request, *args, **kwargs):
-        school = School.objects.first()
         role = get_effective_role(request.user)
+        profile = getattr(request.user, "staff_profile", None) or getattr(request.user, "staffprofile", None)
+        school = getattr(profile, "school", None)
+        if school is None and request.user.is_superuser:
+            school = School.objects.first()
         is_owner = bool(request.user.is_superuser or role == StaffProfile.ROLE_OWNER)
 
         if school and not school.enable_academics_module:
@@ -91,6 +94,7 @@ def require_academics_access(view_func):
             StaffProfile.ROLE_TEACHER,
             StaffProfile.ROLE_HEAD_TEACHER,
             StaffProfile.ROLE_VIEWER,
+            StaffProfile.ROLE_REGISTRAR,
         }
         if not (is_owner or role in allowed_academic_roles):
             messages.error(request, "Access denied: Academic Desk is restricted to Academic staff and School Owners.")

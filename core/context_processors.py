@@ -2,6 +2,7 @@ from .academic_services import (
     can_override_academics,
     can_view_broadsheets_and_reports,
     get_academic_role,
+    get_user_academic_scope,
 )
 from .models import School, StaffProfile
 from .services import (
@@ -126,6 +127,7 @@ def workspace_context(request):
             StaffProfile.ROLE_HEAD_TEACHER,
             StaffProfile.ROLE_TEACHER,
             StaffProfile.ROLE_VIEWER,
+            StaffProfile.ROLE_REGISTRAR,
         )
     )
 
@@ -161,7 +163,17 @@ def workspace_context(request):
 
     can_switch_workspace = is_owner
 
+    scope_term = next(
+        (t for t in ordered_terms if str(t.id) == str(request.GET.get("term"))),
+        current_term,
+    )
+    academic_scope = get_user_academic_scope(user, school, term=scope_term) if can_academics else {}
+
     context = {
+        "ws_is_academic_admin": academic_scope.get("is_academic_admin", False),
+        "ws_is_class_teacher": academic_scope.get("is_class_teacher", False),
+        "ws_is_subject_teacher": academic_scope.get("is_subject_teacher", False),
+        "ws_is_school_viewer": academic_scope.get("is_school_viewer", False),
         "ws_role": effective_role,
         "ws_academic_role": academic_role,
         "ws_active_desk": active_workspace,

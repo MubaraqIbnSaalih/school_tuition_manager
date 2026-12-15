@@ -665,13 +665,26 @@
                 {% if active_workspace == "academics" %}
                     <div class="sidebar-section-label">Academic Desk</div>
                     <a href="{% url 'academics_home' %}" class="{% if url_name == 'academics_home' %}active{% endif %}">Academic Overview</a>
-                    <a href="{% url 'attendance_register' %}" class="{% if url_name == 'attendance_register' %}active{% endif %}">Attendance Register</a>
-                    <a href="{% url 'score_entry' %}" class="{% if url_name == 'score_entry' %}active{% endif %}">Score Entry</a>
-                    <a href="{% url 'academic_preview' %}" class="{% if url_name == 'academic_preview' %}active{% endif %}">Weekly Register &amp; Score Preview</a>
-                    {% if staff_role != "TEACHER" %}
-                        <a href="{% url 'broadsheet_view' %}" class="{% if url_name == 'broadsheet_view' or url_name == 'subject_broadsheet_view' %}active{% endif %}">Broadsheets</a>
+                    {% if ws_is_academic_admin or ws_is_class_teacher or ws_is_subject_teacher %}
+                        <a href="{% url 'academic_intelligence' %}" class="{% if url_name == 'academic_intelligence' %}active{% endif %}">Academic Intelligence</a>
+                    {% endif %}
+                    {% if ws_is_class_teacher or ws_is_academic_admin %}
+                        <a href="{% url 'attendance_register' %}" class="{% if url_name == 'attendance_register' %}active{% endif %}">Attendance Register</a>
+                        <a href="{% url 'academic_preview' %}" class="{% if url_name == 'academic_preview' %}active{% endif %}">Weekly Register &amp; Score Preview</a>
+                        <a href="{% url 'broadsheet_view' %}" class="{% if url_name == 'broadsheet_view' %}active{% endif %}">Class Broadsheet</a>
                         <a href="{% url 'report_card_lookup' %}" class="{% if url_name == 'report_card_lookup' or url_name == 'student_report_card' %}active{% endif %}">Report Cards</a>
+                    {% endif %}
+                    {% if ws_is_school_viewer %}
+                        <a href="{% url 'report_card_lookup' %}" class="{% if url_name == 'report_card_lookup' or url_name == 'student_report_card' %}active{% endif %}">Report Cards (View Only)</a>
+                        <a href="{% url 'transcript_lookup' %}" class="{% if url_name == 'transcript_lookup' or url_name == 'student_transcript' %}active{% endif %}">Transcripts (View Only)</a>
+                    {% elif ws_is_academic_admin %}
                         <a href="{% url 'transcript_lookup' %}" class="{% if url_name == 'transcript_lookup' or url_name == 'student_transcript' %}active{% endif %}">Transcripts</a>
+                    {% endif %}
+                    {% if ws_is_subject_teacher or ws_is_academic_admin %}
+                        <a href="{% url 'score_entry' %}" class="{% if url_name == 'score_entry' %}active{% endif %}">Score Entry</a>
+                        <a href="{% url 'subject_broadsheet_view' %}" class="{% if url_name == 'subject_broadsheet_view' %}active{% endif %}">Subject Broadsheet</a>
+                    {% endif %}
+                    {% if ws_is_academic_admin %}
                         <a href="{% url 'ss1_stream_placement' %}" class="{% if url_name == 'ss1_stream_placement' %}active{% endif %}">SS 1 Placement</a>
                     {% endif %}
                 {% elif active_workspace == "registry" %}

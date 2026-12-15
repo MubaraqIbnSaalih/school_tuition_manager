@@ -892,3 +892,59 @@ class ClassSubject(models.Model):
         scope = str(self.term) if self.term else "All Terms"
         kind = "Compulsory" if self.is_compulsory else "Elective"
         return f"{self.class_level.name} — {self.subject.name} ({kind}, {scope})"
+
+class AcademicIntervention(models.Model):
+    """A teacher-owned follow-up record for a student's identified learning need."""
+
+    STATUS_OPEN = "OPEN"
+    STATUS_IN_PROGRESS = "IN_PROGRESS"
+    STATUS_COMPLETED = "COMPLETED"
+    STATUS_CHOICES = (
+        (STATUS_OPEN, "Open"),
+        (STATUS_IN_PROGRESS, "In Progress"),
+        (STATUS_COMPLETED, "Completed"),
+    )
+
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="academic_interventions")
+    student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="academic_interventions")
+    term = models.ForeignKey(Term, on_delete=models.CASCADE, related_name="academic_interventions")
+    subject = models.ForeignKey(Subject, on_delete=models.SET_NULL, null=True, blank=True, related_name="academic_interventions")
+    concern = models.TextField()
+    action_plan = models.TextField()
+    assigned_to = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="assigned_academic_interventions"
+    )
+    review_date = models.DateField(null=True, blank=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_OPEN)
+    outcome = models.TextField(blank=True, default="")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="created_academic_interventions"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["status", "review_date", "-updated_at"]
+        indexes = [
+            models.Index(fields=["school", "term", "status"], name="acad_int_school_term_status"),
+        ]
+
+    def clean(self):
+        super().clean()
+        student_school_ids = set()
+        if self.student_id:
+            if self.student.class_level_id:
+                student_school_ids.add(self.student.class_level.school_id)
+            if self.student.guardian_id:
+                student_school_ids.add(self.student.guardian.school_id)
+        if self.school_id and student_school_ids and self.school_id not in student_school_ids:
+            raise ValidationError("The student does not belong to this school.")
+        if self.subject_id and self.subject.school_id != self.school_id:
+            raise ValidationError("The selected subject belongs to another school.")
+        if self.term_id and self.term.session.school_id != self.school_id:
+            raise ValidationError("The selected term belongs to another school.")
+
+    def __str__(self):
+        return f"{self.student} — {self.term} ({self.get_status_display()})"

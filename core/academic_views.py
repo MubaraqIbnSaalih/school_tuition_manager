@@ -5,6 +5,7 @@ import json
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q
 from django.http import HttpResponse
@@ -22,6 +23,8 @@ from .academic_services import (
     can_manage_attendance,
     can_override_academics,
     can_view_broadsheets_and_reports,
+    can_view_student_report,
+    get_student_term_class_level,
     can_view_subject_broadsheet,
     get_academic_role,
     get_assessment_scheme,
@@ -32,6 +35,7 @@ from .academic_services import (
 )
 from .excel_exports import build_ss1_placement_workbook
 from .models import (
+    AcademicIntervention,
     AssessmentScheme,
     ClassLevel,
     ClassSubject,
@@ -57,9 +61,9 @@ User = get_user_model()
 
 def _get_school(request) -> School | None:
     profile = getattr(request.user, "staff_profile", None) or getattr(request.user, "staffprofile", None)
-    if profile and profile.school:
+    if profile:
         return profile.school
-    return School.objects.first()
+    return School.objects.first() if request.user.is_superuser else None
 
 
 def _get_selected_term(request, school: School | None) -> Term | None:
@@ -756,6 +760,9 @@ def attendance_register(request):
     ordered_terms = list(get_ordered_terms(school=school))
     selected_term = _get_selected_term(request, school)
     scope = get_user_academic_scope(request.user, school, term=selected_term)
+    if not (scope["is_academic_admin"] or scope["is_class_teacher"]):
+        messages.error(request, "Attendance is available only to assigned class teachers and academic administrators.")
+        return redirect("academics_home")
 
     if scope["is_academic_admin"]:
         accessible_classes = (
@@ -1111,7 +1118,15 @@ def academic_preview(request):
     school = _get_school(request)
     ordered_terms = list(get_ordered_terms(school=school))
     selected_term = _get_selected_term(request, school)
-    accessible_classes = list(_get_accessible_class_levels(request.user, school, selected_term))
+    scope = get_user_academic_scope(request.user, school, term=selected_term)
+    if not (scope["is_academic_admin"] or scope["is_class_teacher"]):
+        messages.error(request, "The weekly register is available to class teachers and academic administrators.")
+        return redirect("academics_home")
+    accessible_classes = (
+        list(ClassLevel.objects.filter(school=school).order_by("name"))
+        if scope["is_academic_admin"]
+        else sorted(scope["managed_classes"], key=lambda c: c.name)
+    )
 
     class_id = request.GET.get("class_level")
     selected_class = (
@@ -1191,7 +1206,7 @@ def broadsheet_view(request):
 
     class_levels = (
         (list(ClassLevel.objects.filter(school=school).order_by("name")) if school else [])
-        if scope["is_academic_admin"]
+        if scope["is_academic_admin"] or scope.get("role") == StaffProfile.ROLE_VIEWER
         else sorted(scope["managed_classes"], key=lambda c: c.name)
     )
 
@@ -1235,38 +1250,45 @@ def subject_broadsheet_view(request):
     selected_term = _get_selected_term(request, school)
     scope = get_user_academic_scope(request.user, school, term=selected_term)
 
-    all_classes = scope["all_classes"]
-    all_subjects = scope["all_subjects"]
+    if scope["is_academic_admin"]:
+        all_classes = list(ClassLevel.objects.filter(school=school).order_by("name")) if school else []
+        subject_pool = list(Subject.objects.filter(school=school, is_active=True).order_by("name")) if school else []
+        allowed_pairs = None
+    else:
+        # This page is specifically for subject teachers. A class-teacher
+        # assignment alone must never expose every subject in that class.
+        allowed_pairs = scope.get("allowed_subject_pairs") or set()
+        class_ids = {class_id for class_id, _ in allowed_pairs}
+        subject_ids = {subject_id for _, subject_id in allowed_pairs}
+        all_classes = list(ClassLevel.objects.filter(id__in=class_ids, school=school).order_by("name"))
+        subject_pool = list(Subject.objects.filter(id__in=subject_ids, school=school, is_active=True).order_by("name"))
 
-    class_id = request.GET.get("class_level")
-    selected_class = (
-        next((c for c in all_classes if str(c.id) == str(class_id)), None)
-        or (all_classes[0] if all_classes else None)
-    )
-
-    subject_id = request.GET.get("subject")
-    selected_subject = (
-        next((s for s in all_subjects if str(s.id) == str(subject_id)), None)
-        or (all_subjects[0] if all_subjects else None)
-    )
-
-    mode = "midterm" if request.GET.get("mode") == "midterm" else "terminal"
-
-    if selected_class and selected_subject and not can_view_subject_broadsheet(
-        request.user, school, selected_subject, selected_class, term=selected_term
-    ):
-        messages.error(
-            request,
-            "You do not have permission to view this subject broadsheet for this class.",
-        )
+    if not all_classes or not subject_pool:
+        messages.info(request, "No subject-broadsheet assignments are available for your account in this term.")
         return redirect("academics_home")
 
+    class_id = request.GET.get("class_level")
+    selected_class = next((c for c in all_classes if str(c.id) == str(class_id)), None)
+    if selected_class is None:
+        selected_class = all_classes[0]
+
+    if allowed_pairs is None:
+        all_subjects = subject_pool
+    else:
+        allowed_subject_ids = {sid for cid, sid in allowed_pairs if cid == selected_class.id}
+        all_subjects = [subject for subject in subject_pool if subject.id in allowed_subject_ids]
+
+    subject_id = request.GET.get("subject")
+    selected_subject = next((s for s in all_subjects if str(s.id) == str(subject_id)), None)
+    if selected_subject is None and all_subjects:
+        selected_subject = all_subjects[0]
+
+    mode = "midterm" if request.GET.get("mode") == "midterm" else "terminal"
     broadsheet = (
         build_subject_broadsheet(selected_subject, selected_class, selected_term, mode=mode)
         if (selected_class and selected_subject and selected_term)
         else None
     )
-
     subject_teacher = broadsheet.get("subject_teacher") if broadsheet else None
 
     return render(
@@ -1292,17 +1314,16 @@ def subject_broadsheet_view(request):
 @login_required
 @require_academics_access
 def report_card_lookup(request):
-    if not can_view_broadsheets_and_reports(request.user):
-        messages.error(request, "You do not have permission to view report cards.")
-        return redirect("academics_home")
-
     school = _get_school(request)
     ordered_terms = list(get_ordered_terms(school=school))
     selected_term = _get_selected_term(request, school)
     scope = get_user_academic_scope(request.user, school, term=selected_term)
+    if not (scope["is_academic_admin"] or scope["is_class_teacher"] or scope.get("role") == StaffProfile.ROLE_VIEWER):
+        messages.error(request, "You do not have permission to view report cards.")
+        return redirect("academics_home")
     class_levels = (
         (list(ClassLevel.objects.filter(school=school).order_by("name")) if school else [])
-        if scope["is_academic_admin"]
+        if (scope["is_academic_admin"] or scope.get("is_school_viewer"))
         else sorted(scope["managed_classes"], key=lambda c: c.name)
     )
 
@@ -1333,17 +1354,40 @@ def report_card_lookup(request):
 @login_required
 @require_academics_access
 def student_report_card(request, student_id):
-    if not can_view_broadsheets_and_reports(request.user):
-        messages.error(request, "You do not have permission to view report cards.")
+    school = _get_school(request)
+    if not school:
+        messages.error(request, "No school is assigned to this account.")
         return redirect("academics_home")
 
-    student = get_object_or_404(Student, id=student_id)
-    school = _get_school(request)
+    student = get_object_or_404(
+        Student.objects.filter(
+            Q(class_level__school=school)
+            | Q(guardian__school=school)
+            | Q(enrollments__class_level__school=school)
+        ).distinct(),
+        id=student_id,
+    )
     ordered_terms = list(get_ordered_terms(school=school))
     selected_term = _get_selected_term(request, school)
+    scope = get_user_academic_scope(request.user, school, term=selected_term)
+    if not (scope["is_academic_admin"] or scope["is_class_teacher"] or scope.get("role") == StaffProfile.ROLE_VIEWER):
+        messages.error(request, "You do not have permission to view report cards.")
+        return redirect("academics_home")
     mode = "midterm" if request.GET.get("mode") == "midterm" else "terminal"
 
+    if selected_term and not can_view_student_report(request.user, school, student, selected_term):
+        messages.error(request, "You do not have permission to view this student's report for the selected term.")
+        return redirect("report_card_lookup")
+
     if request.method == "POST" and selected_term:
+        scope = get_user_academic_scope(request.user, school, term=selected_term)
+        if scope.get("role") == StaffProfile.ROLE_VIEWER:
+            messages.error(request, "View-only accounts cannot edit report remarks.")
+            return redirect(f"{request.path}?term={selected_term.id}&mode={mode}")
+        if not can_view_student_report(request.user, school, student, selected_term):
+            messages.error(request, "You do not have permission to edit this student's report.")
+            return redirect("report_card_lookup")
+
         ct_remark = (request.POST.get("class_teacher_remark") or "").strip()
         pr_remark = (request.POST.get("principal_remark") or "").strip()
         next_term_raw = (request.POST.get("next_term_begins") or "").strip()
@@ -1384,12 +1428,16 @@ def student_report_card(request, student_id):
     if report and selected_term and not report.get("next_term_begins"):
         report["next_term_begins"] = request.session.get(f"next_term_begins_{selected_term.id}", "")
 
+    report_class_level = (
+        get_student_term_class_level(student, term=selected_term) if selected_term else student.class_level
+    )
     return render(
         request,
         "core/academics/student_report_card.html",
         {
             "school": school,
             "student": student,
+            "report_class_level": report_class_level,
             "ordered_terms": ordered_terms,
             "selected_term": selected_term,
             "mode": mode,
@@ -1407,7 +1455,10 @@ def transcript_lookup(request):
 
     school = _get_school(request)
     query = (request.GET.get("q") or "").strip()
-    students = Student.objects.filter(class_level__school=school) if school else Student.objects.all()
+    students = (
+        Student.objects.filter(Q(class_level__school=school) | Q(guardian__school=school)).distinct()
+        if school else Student.objects.none()
+    )
     if query:
         students = students.filter(
             Q(first_name__icontains=query)
@@ -1434,17 +1485,228 @@ def student_transcript(request, student_id):
         messages.error(request, "You do not have permission to view transcripts.")
         return redirect("academics_home")
 
-    student = get_object_or_404(Student, id=student_id)
+    school = _get_school(request)
+    if not school:
+        messages.error(request, "No school is assigned to this account.")
+        return redirect("academics_home")
+
+    student = get_object_or_404(
+        Student.objects.filter(
+            Q(class_level__school=school)
+            | Q(guardian__school=school)
+            | Q(enrollments__class_level__school=school)
+        ).distinct(),
+        id=student_id,
+    )
     transcript = build_student_cumulative_transcript(student)
 
     return render(
         request,
         "core/academics/student_transcript.html",
         {
+            "school": school,
             "student": student,
             "transcript": transcript,
         },
     )
+
+
+@login_required
+@require_academics_access
+def academic_intelligence(request):
+    school = _get_school(request)
+    term = _get_selected_term(request, school)
+    scope = get_user_academic_scope(request.user, school, term=term)
+    if not (scope["is_academic_admin"] or scope["is_class_teacher"] or scope["is_subject_teacher"]):
+        messages.error(request, "Academic Intelligence is available to assigned teachers and academic administrators.")
+        return redirect("academics_home")
+
+    pairs = scope.get("allowed_subject_pairs") or set()
+    if scope["is_academic_admin"]:
+        classes = list(ClassLevel.objects.filter(school=school).order_by("name"))
+        subject_pool = list(Subject.objects.filter(school=school, is_active=True).order_by("name"))
+    else:
+        class_ids = scope["managed_class_ids"] | {cid for cid, _ in pairs}
+        classes = list(ClassLevel.objects.filter(school=school, id__in=class_ids).order_by("name"))
+        subject_pool = list(Subject.objects.filter(school=school, id__in={sid for _, sid in pairs}, is_active=True).order_by("name"))
+
+    class_id = request.GET.get("class_level") or request.POST.get("class_level_id")
+    is_school_wide_view = bool(scope["is_academic_admin"] and class_id == "all")
+    selected_class = None if is_school_wide_view else (
+        next((c for c in classes if str(c.id) == str(class_id)), None) or (classes[0] if classes else None)
+    )
+    subjects = subject_pool if scope["is_academic_admin"] else [s for s in subject_pool if selected_class and (selected_class.id, s.id) in pairs]
+    if is_school_wide_view and school:
+        students = list(Student.objects.filter(
+            Q(class_level__school=school) | Q(guardian__school=school), status=Student.STATUS_ACTIVE
+        ).distinct().order_by("class_level__name", "first_name", "last_name"))
+    else:
+        students = _get_students_for_class_term(selected_class, term) if selected_class and term else []
+    if scope["is_academic_admin"]:
+        responsible_staff = User.objects.filter(staff_profile__school=school, is_active=True)
+    else:
+        staff_ids = set()
+        if selected_class and selected_class.id in scope["managed_class_ids"]:
+            staff_ids.update(ClassTeacherAssignment.objects.filter(
+                school=school, class_level=selected_class, is_active=True
+            ).filter(Q(term=term) | Q(term__isnull=True)).values_list("teacher_id", flat=True))
+        if selected_class:
+            assigned_subject_ids = {sid for cid, sid in pairs if cid == selected_class.id}
+            staff_ids.update(SubjectTeacherAssignment.objects.filter(
+                school=school, class_level=selected_class, subject_id__in=assigned_subject_ids, is_active=True
+            ).filter(Q(term=term) | Q(term__isnull=True)).values_list("teacher_id", flat=True))
+        responsible_staff = User.objects.filter(id__in=staff_ids, is_active=True)
+
+    visible_interventions = AcademicIntervention.objects.filter(school=school, term=term) if school and term else AcademicIntervention.objects.none()
+    if not scope["is_academic_admin"]:
+        access_q = Q(pk__in=[])
+        if selected_class and selected_class.id in scope["managed_class_ids"]:
+            access_q |= Q(student__in=students)
+        for cid, sid in pairs:
+            if selected_class and cid == selected_class.id:
+                access_q |= Q(student__in=students, subject_id=sid)
+        visible_interventions = visible_interventions.filter(access_q)
+
+    if request.method == "POST" and selected_class and term:
+        if request.POST.get("action") == "update_intervention":
+            intervention_id = request.POST.get("intervention_id", "")
+            intervention = visible_interventions.filter(
+                id=intervention_id, student__in=students
+            ).first() if intervention_id.isdigit() else None
+            if intervention:
+                status = request.POST.get("status", intervention.status)
+                if status in dict(AcademicIntervention.STATUS_CHOICES):
+                    intervention.status = status
+                intervention.outcome = (request.POST.get("outcome") or "").strip()
+                intervention.save(update_fields=["status", "outcome", "updated_at"])
+                messages.success(request, "Intervention follow-up updated.")
+            else:
+                messages.error(request, "That intervention is outside your assigned scope.")
+            return redirect(f"{request.path}?term={term.id}&class_level={selected_class.id}")
+
+        student = next((st for st in students if str(st.id) == request.POST.get("student_id")), None)
+        subject = next((sub for sub in subjects if str(sub.id) == request.POST.get("subject_id")), None)
+        class_scope = scope["is_academic_admin"] or selected_class.id in scope["managed_class_ids"]
+        subject_scope = scope["is_academic_admin"] or bool(subject and (selected_class.id, subject.id) in pairs)
+        concern = (request.POST.get("concern") or "").strip()
+        action_plan = (request.POST.get("action_plan") or "").strip()
+        if not student or not concern or not action_plan:
+            messages.error(request, "Choose a student and complete both the concern and action plan.")
+        elif request.POST.get("subject_id") and not subject_scope:
+            messages.error(request, "You are not assigned to that subject in this class.")
+        elif not request.POST.get("subject_id") and not class_scope:
+            messages.error(request, "Subject teachers must link an intervention to an assigned subject.")
+        else:
+            review_raw = (request.POST.get("review_date") or "").strip()
+            try:
+                review_date = datetime.strptime(review_raw, "%Y-%m-%d").date() if review_raw else None
+            except ValueError:
+                review_date = None
+            assigned_id = request.POST.get("assigned_to")
+            assigned_to = responsible_staff.filter(
+                id=assigned_id
+            ).first() if assigned_id and assigned_id.isdigit() else None
+            intervention = AcademicIntervention(
+                school=school, student=student, term=term, subject=subject,
+                concern=concern, action_plan=action_plan, review_date=review_date,
+                assigned_to=assigned_to, created_by=request.user,
+            )
+            try:
+                intervention.full_clean()
+                intervention.save()
+                messages.success(request, "Academic intervention recorded.")
+            except ValidationError as exc:
+                messages.error(request, " ".join(exc.messages))
+        return redirect(f"{request.path}?term={term.id}&class_level={selected_class.id}")
+
+    # Calculate only from completed assessment components; blanks are never treated as zero.
+    class_level_view = scope["is_academic_admin"] or scope["is_class_teacher"]
+    allowed_subject_ids = {sid for cid, sid in pairs if selected_class and cid == selected_class.id}
+    complete_count = incomplete_count = support_count = 0
+    average_values = []
+    subject_stats = {}
+    student_analytics = []
+    class_stats = {}
+    for student in students:
+        report = build_student_term_report(student, term)
+        if not report:
+            continue
+        if class_level_view:
+            if report.get("results_complete"):
+                complete_count += 1
+                if report.get("overall_percentage") is not None:
+                    average_values.append(report["overall_percentage"])
+                    below_support = int(report["overall_percentage"] < Decimal("50.00"))
+                    support_count += below_support
+                    student_analytics.append({
+                        "student": student, "percentage": report["overall_percentage"],
+                        "gpa": report.get("term_gpa"),
+                        "insight": report.get("result_insight", {}).get("verdict", ""),
+                    })
+                    class_level = report.get("class_level")
+                    if class_level:
+                        stat = class_stats.setdefault(class_level.id, {
+                            "class_level": class_level, "total": Decimal("0"), "count": 0, "support_count": 0,
+                        })
+                        stat["total"] += report["overall_percentage"]
+                        stat["count"] += 1
+                        stat["support_count"] += below_support
+            else:
+                incomplete_count += 1
+        rows = report.get("score_rows", [])
+        pending = report.get("pending_subjects", [])
+        if not class_level_view:
+            rows = [row for row in rows if row.get("subject") and row["subject"].id in allowed_subject_ids]
+            pending = [item for item in pending if item.get("subject") and item["subject"].id in allowed_subject_ids]
+            complete_count += len(rows)
+            incomplete_count += len(pending)
+        for row in rows:
+            subject = row.get("subject")
+            if not subject:
+                continue
+            stat = subject_stats.setdefault(subject.id, {"subject": subject, "total": Decimal("0"), "count": 0, "below_credit": 0})
+            pct = Decimal(str(row.get("percentage") or 0))
+            stat["total"] += pct
+            stat["count"] += 1
+            stat["below_credit"] += int(pct < Decimal("50.00"))
+            if not class_level_view:
+                average_values.append(pct)
+                support_count += int(pct < Decimal("50.00"))
+        if not class_level_view:
+            visible_pcts = [Decimal(str(row.get("percentage") or 0)) for row in rows]
+            if visible_pcts:
+                student_analytics.append({
+                    "student": student,
+                    "percentage": (sum(visible_pcts, Decimal("0")) / len(visible_pcts)).quantize(Decimal("0.01")),
+                    "subject_count": len(visible_pcts),
+                })
+
+    subject_analytics = list(subject_stats.values())
+    for stat in subject_analytics:
+        stat["average"] = (stat["total"] / stat["count"]).quantize(Decimal("0.01"))
+    subject_analytics.sort(key=lambda item: item["average"])
+    average = (sum(average_values, Decimal("0")) / len(average_values)).quantize(Decimal("0.01")) if average_values else None
+    class_analytics = list(class_stats.values()) if is_school_wide_view else []
+    for stat in class_analytics:
+        stat["average"] = (stat["total"] / stat["count"]).quantize(Decimal("0.01")) if stat["count"] else None
+    class_analytics.sort(key=lambda item: item["average"] or Decimal("0"))
+
+    interventions = visible_interventions.filter(student__in=students).select_related("student", "subject", "assigned_to", "created_by").order_by("status", "review_date", "-updated_at")
+    return render(request, "core/academics/academic_intelligence.html", {
+        "ordered_terms": get_ordered_terms(school=school), "selected_term": term,
+        "class_options": classes, "selected_class": selected_class, "subjects": subjects,
+        "is_school_wide_view": is_school_wide_view,
+        "students": students, "complete_count": complete_count,
+        "incomplete_count": incomplete_count, "support_count": support_count,
+        "average_percentage": average, "subject_analytics": subject_analytics,
+        "student_analytics": student_analytics, "class_analytics": class_analytics,
+        "interventions": interventions,
+        "staff_members": responsible_staff.order_by("first_name", "username"),
+        "intervention_statuses": AcademicIntervention.STATUS_CHOICES,
+        "can_record_class_intervention": bool(selected_class and (scope["is_academic_admin"] or selected_class.id in scope["managed_class_ids"])),
+        "can_record_intervention": bool(selected_class and (scope["is_academic_admin"] or scope["is_class_teacher"] or subjects)),
+        "class_level_view": class_level_view,
+    })
 
 
 @login_required

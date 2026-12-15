@@ -93,39 +93,44 @@
                 <div class="small tabular-nums text-white-50">Admission No: {{ student.admission_number }}</div>
                 <div class="mt-2">
                     <span class="badge fs-6 tabular-nums text-white" style="background-color: var(--school-secondary);">
-                        Cumulative CGPA: {{ transcript.final_cgpa }} / 5.00
+                        Cumulative CGPA: {% if transcript.cgpa_available %}{{ transcript.cgpa }} / 5.00{% else %}Pending{% endif %}
                     </span>
                 </div>
             </div>
         </div>
 
         <div class="card-body p-3 p-md-4">
-            {% for block in transcript.term_blocks %}
+            {% for block in transcript.term_reports %}
             <div class="mb-4">
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-2 px-3 rounded mb-2" style="background-color: var(--stm-surface-alt); border: 1px solid var(--stm-border); border-left: 4px solid var(--school-primary);">
                     <div>
-                        <strong>{{ block.term }}</strong> &mdash; Class: {{ block.class_name }}
+                        <strong>{{ block.term.name }} — {{ block.term.session.name }}</strong> &mdash; Class: {{ block.class_level.name|default:"—" }}
                     </div>
                     <div class="small tabular-nums">
-                        Avg: <strong>{{ block.overall_percentage }}%</strong> |
-                        Term GPA: <strong>{{ block.term_gpa }}</strong> |
-                        CGPA to Date: <strong style="color: var(--school-secondary);">{{ block.cumulative_gpa_to_date }}</strong> |
+                        Average: <strong>{% if block.results_complete %}{{ block.overall_percentage }}%{% else %}Pending{% endif %}</strong> |
+                        Term GPA: <strong>{% if block.results_complete %}{{ block.term_gpa }}{% else %}Pending{% endif %}</strong> |
+                        CGPA to Date: <strong style="color: var(--school-secondary);">{% if block.cgpa_available %}{{ block.cgpa }}{% else %}Pending{% endif %}</strong> |
                         Attendance: <strong>{{ block.attendance.units_obtained }}/{{ block.attendance.units_obtainable }}</strong> ({{ block.attendance.percentage }}%)
                     </div>
                 </div>
 
+                {% if not block.results_complete %}
+                <div class="alert alert-warning py-2 px-3 small mb-2">
+                    Results for this term are incomplete. Final average and GPA are withheld until all required marks are entered.
+                </div>
+                {% endif %}
                 <div class="table-responsive">
                     <table class="table table-sm table-bordered mb-0">
                         <thead>
                             <tr>
                                 <th>Subject</th>
-                                <th class="text-center">1st CA</th>
-                                <th class="text-center">2nd CA</th>
-                                <th class="text-center">Exam</th>
+                                <th class="text-center">CA 1</th>
+                                <th class="text-center">CA 2</th>
+                                <th class="text-center">Examination</th>
                                 <th class="text-center">Total</th>
-                                <th class="text-center">%</th>
+                                <th class="text-center">Percentage</th>
                                 <th class="text-center">Grade</th>
-                                <th class="text-center">GP</th>
+                                <th class="text-center">Grade Point</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -142,7 +147,13 @@
                             </tr>
                             {% empty %}
                             <tr>
-                                <td colspan="8" class="text-center py-2" style="color: var(--stm-muted);">No scores recorded in this term.</td>
+                                <td colspan="8" class="text-center py-2" style="color: var(--stm-muted);">No completed subject results are available in this term.</td>
+                            </tr>
+                            {% endfor %}
+                            {% for item in block.pending_subjects %}
+                            <tr class="text-muted">
+                                <td class="fw-semibold">{{ item.subject.name }}</td>
+                                <td colspan="7" class="small">Result pending{% if item.missing_components %}: awaiting {{ item.missing_components|join:", " }}{% endif %}.</td>
                             </tr>
                             {% endfor %}
                         </tbody>

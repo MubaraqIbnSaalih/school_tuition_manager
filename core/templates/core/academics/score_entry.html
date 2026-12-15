@@ -16,12 +16,14 @@
                 Exam: <strong class="text-white">{{ scheme.max_exam }}</strong> (Total: <strong class="text-white">{{ scheme.total_obtainable }}</strong>)
             </p>
         </div>
+        {% if selected_term and selected_class and selected_subject %}
         <a
-            href="{% url 'academic_preview' %}{% if selected_term and selected_class %}?term={{ selected_term.id }}&class_level={{ selected_class.id }}{% endif %}"
+            href="{% url 'subject_broadsheet_view' %}?term={{ selected_term.id }}&class_level={{ selected_class.id }}&subject={{ selected_subject.id }}&mode=terminal"
             class="btn btn-sm btn-light text-dark fw-semibold"
         >
-            Preview Class Completion
+            Preview Subject Broadsheet
         </a>
+        {% endif %}
     </div>
 </div>
 
