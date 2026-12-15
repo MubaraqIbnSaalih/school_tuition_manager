@@ -718,10 +718,121 @@ def _score_for_mode(
     return True, c1 + c2 + ex, maximum
 
 
+def _build_placement_cohort_context(
+    class_level: ClassLevel,
+    term: Term,
+    scheme: AssessmentScheme,
+    is_midterm: bool = False,
+) -> dict:
+    """Build shared class statistics once for an SS1 placement page.
+
+    The normal student report builder can still be used everywhere else. On a
+    placement page, however, every student's report belongs to the same class
+    cohort. Precomputing these shared values avoids rebuilding the entire class
+    ranking and re-querying every classmate's scores once per student.
+    """
+    class_student_ids = list(
+        TermEnrollment.objects.filter(term=term, class_level=class_level).values_list(
+            "student_id", flat=True
+        )
+    )
+    if not class_student_ids:
+        class_student_ids = list(
+            Student.objects.filter(class_level=class_level).values_list("id", flat=True)
+        )
+
+    cohort_students = list(Student.objects.filter(id__in=class_student_ids))
+    all_class_scores = list(
+        SubjectScore.objects.filter(
+            student_id__in=class_student_ids,
+            term=term,
+        ).select_related("subject")
+    )
+
+    class_subj_pcts: dict[int, list[Decimal]] = {}
+    scores_by_student: dict[int, list[SubjectScore]] = {}
+    for score in all_class_scores:
+        scores_by_student.setdefault(score.student_id, []).append(score)
+        has_score, obtained, obtainable = _score_for_mode(
+            score, scheme, is_midterm=is_midterm
+        )
+        if has_score and obtainable > ZERO:
+            class_subj_pcts.setdefault(score.subject_id, []).append(
+                _q2((obtained / obtainable) * HUNDRED)
+            )
+
+    class_subj_avg_map = {
+        subject_id: _q2(sum(values, ZERO) / Decimal(len(values)))
+        for subject_id, values in class_subj_pcts.items()
+        if values
+    }
+    class_subj_high_map = {
+        subject_id: max(values)
+        for subject_id, values in class_subj_pcts.items()
+        if values
+    }
+
+    cohort_entries = []
+    for cohort_student in cohort_students:
+        registered_ids = list(
+            get_student_registered_subjects(cohort_student, term=term).values_list(
+                "id", flat=True
+            )
+        )
+        if not registered_ids:
+            continue
+
+        registered_id_set = set(registered_ids)
+        student_scores = [
+            score
+            for score in scores_by_student.get(cohort_student.id, [])
+            if score.subject_id in registered_id_set
+        ]
+        if not student_scores:
+            continue
+
+        obtained_total = ZERO
+        obtainable_total = ZERO
+        complete_count = 0
+        for score in student_scores:
+            has_score, obtained, obtainable = _score_for_mode(
+                score, scheme, is_midterm=is_midterm
+            )
+            if has_score:
+                obtained_total += obtained
+                obtainable_total += obtainable
+                complete_count += 1
+
+        if obtainable_total <= ZERO or complete_count < len(registered_ids):
+            continue
+
+        cohort_entries.append(
+            {
+                "student_id": cohort_student.id,
+                "percentage": _q2((obtained_total / obtainable_total) * HUNDRED),
+            }
+        )
+
+    cohort_entries.sort(key=lambda entry: entry["percentage"], reverse=True)
+    assign_tie_aware_ranks(cohort_entries, score_key="percentage")
+    rank_by_student_id = {
+        entry["student_id"]: entry["position_label"] for entry in cohort_entries
+    }
+
+    return {
+        "class_student_ids": class_student_ids,
+        "class_subj_avg_map": class_subj_avg_map,
+        "class_subj_high_map": class_subj_high_map,
+        "rank_by_student_id": rank_by_student_id,
+    }
+
+
 def build_student_term_report(
     student: Student,
     term: Term,
     mode: str = "terminal",
+    placement_context: dict | None = None,
+    include_track_guidance: bool = True,
 ) -> dict:
     class_level = get_student_term_class_level(student, term=term)
     school = class_level.school if class_level else (student.guardian.school if student.guardian_id else None)
@@ -738,35 +849,44 @@ def build_student_term_report(
         ).select_related("subject")
     }
 
-    class_student_ids = (
-        list(
-            TermEnrollment.objects.filter(term=term, class_level=class_level).values_list(
-                "student_id", flat=True
+    if placement_context is not None:
+        class_student_ids = placement_context["class_student_ids"]
+        class_subj_avg_map = placement_context["class_subj_avg_map"]
+        class_subj_high_map = placement_context["class_subj_high_map"]
+    else:
+        class_student_ids = (
+            list(
+                TermEnrollment.objects.filter(term=term, class_level=class_level).values_list(
+                    "student_id", flat=True
+                )
             )
+            if class_level
+            else []
         )
-        if class_level
-        else []
-    )
-    if not class_student_ids and class_level:
-        class_student_ids = list(
-            Student.objects.filter(class_level=class_level).values_list("id", flat=True)
+        if not class_student_ids and class_level:
+            class_student_ids = list(
+                Student.objects.filter(class_level=class_level).values_list("id", flat=True)
+            )
+
+        class_subj_pcts: dict[int, list[Decimal]] = {}
+        all_class_scores = SubjectScore.objects.filter(
+            student_id__in=class_student_ids, term=term, subject_id__in=offered_subject_ids
         )
+        for csc in all_class_scores:
+            has_s, c_obt, c_max = _score_for_mode(csc, scheme, is_midterm=is_midterm)
+            if has_s and c_max > ZERO:
+                class_subj_pcts.setdefault(csc.subject_id, []).append(
+                    _q2((c_obt / c_max) * HUNDRED)
+                )
 
-    class_subj_pcts: dict[int, list[Decimal]] = {}
-    all_class_scores = SubjectScore.objects.filter(
-        student_id__in=class_student_ids, term=term, subject_id__in=offered_subject_ids
-    )
-    for csc in all_class_scores:
-        has_s, c_obt, c_max = _score_for_mode(csc, scheme, is_midterm=is_midterm)
-        if has_s and c_max > ZERO:
-            class_subj_pcts.setdefault(csc.subject_id, []).append(_q2((c_obt / c_max) * HUNDRED))
-
-    class_subj_avg_map = {
-        sid: _q2(sum(vals, ZERO) / Decimal(len(vals)))
-        for sid, vals in class_subj_pcts.items()
-        if vals
-    }
-    class_subj_high_map = {sid: max(vals) for sid, vals in class_subj_pcts.items() if vals}
+        class_subj_avg_map = {
+            sid: _q2(sum(vals, ZERO) / Decimal(len(vals)))
+            for sid, vals in class_subj_pcts.items()
+            if vals
+        }
+        class_subj_high_map = {
+            sid: max(vals) for sid, vals in class_subj_pcts.items() if vals
+        }
 
     score_rows = []
     pending_subjects = []
@@ -842,38 +962,47 @@ def build_student_term_report(
         strengths = [r for r in ranked_subjects if r["percentage"] >= Decimal("70.00")][:3]
     weaknesses = [r for r in reversed(ranked_subjects) if r["percentage"] < Decimal("50.00")][:3]
 
-    cohort_students = {st.id: st for st in Student.objects.filter(id__in=class_student_ids)}
-    cohort_entries = []
-    for sid in class_student_ids:
-        cohort_st = cohort_students.get(sid)
-        if not cohort_st:
-            continue
-        st_reg_ids = list(
-            get_student_registered_subjects(cohort_st, term=term).values_list("id", flat=True)
+    if placement_context is not None:
+        class_position_label = (
+            placement_context["rank_by_student_id"].get(student.id, "Pending")
+            if results_complete
+            else "Pending"
         )
-        s_scores = list(
-            SubjectScore.objects.filter(student_id=sid, term=term, subject_id__in=st_reg_ids)
-        )
-        if not s_scores:
-            continue
-        s_obt = ZERO
-        s_max = ZERO
-        for sc in s_scores:
-            has_s, item_obt, item_max = _score_for_mode(sc, scheme, is_midterm=is_midterm)
-            if has_s:
-                s_obt += item_obt
-                s_max += item_max
-        if s_max <= ZERO or len([sc for sc in s_scores if _score_for_mode(sc, scheme, is_midterm=is_midterm)[0]]) < len(st_reg_ids):
-            continue
-        s_pct = _q2((s_obt / s_max) * HUNDRED)
-        cohort_entries.append({"student_id": sid, "percentage": s_pct})
+    else:
+        cohort_students = {st.id: st for st in Student.objects.filter(id__in=class_student_ids)}
+        cohort_entries = []
+        for sid in class_student_ids:
+            cohort_st = cohort_students.get(sid)
+            if not cohort_st:
+                continue
+            st_reg_ids = list(
+                get_student_registered_subjects(cohort_st, term=term).values_list("id", flat=True)
+            )
+            s_scores = list(
+                SubjectScore.objects.filter(student_id=sid, term=term, subject_id__in=st_reg_ids)
+            )
+            if not s_scores:
+                continue
+            s_obt = ZERO
+            s_max = ZERO
+            complete_count = 0
+            for sc in s_scores:
+                has_s, item_obt, item_max = _score_for_mode(sc, scheme, is_midterm=is_midterm)
+                if has_s:
+                    s_obt += item_obt
+                    s_max += item_max
+                    complete_count += 1
+            if s_max <= ZERO or complete_count < len(st_reg_ids):
+                continue
+            s_pct = _q2((s_obt / s_max) * HUNDRED)
+            cohort_entries.append({"student_id": sid, "percentage": s_pct})
 
-    cohort_entries.sort(key=lambda e: e["percentage"], reverse=True)
-    assign_tie_aware_ranks(cohort_entries, score_key="percentage")
-    my_rank_entry = next((e for e in cohort_entries if e["student_id"] == student.id), None)
-    class_position_label = (
-        my_rank_entry["position_label"] if (results_complete and my_rank_entry) else "Pending"
-    )
+        cohort_entries.sort(key=lambda e: e["percentage"], reverse=True)
+        assign_tie_aware_ranks(cohort_entries, score_key="percentage")
+        my_rank_entry = next((e for e in cohort_entries if e["student_id"] == student.id), None)
+        class_position_label = (
+            my_rank_entry["position_label"] if (results_complete and my_rank_entry) else "Pending"
+        )
 
     ordered_terms = list(get_ordered_terms(school=school))
     cgpa_gp_sum = ZERO
@@ -964,7 +1093,11 @@ def build_student_term_report(
         build_result_insight(overall_pct, term_gpa, score_rows, school=school)
         if results_complete else {"verdict": "Results Pending", "tone": "secondary", "message": "Some assessment marks are still outstanding."}
     )
-    track_guidance = build_cumulative_track_guidance(student, term, school=school) if results_complete else {}
+    track_guidance = (
+        build_cumulative_track_guidance(student, term, school=school)
+        if results_complete and include_track_guidance
+        else {}
+    )
     return {
         "student": student,
         "term": term,
@@ -1898,7 +2031,8 @@ def build_ss1_stream_placement_sheet(
     selected_term = term
     if selected_term is None:
         third_terms = [
-            t for t in ordered_terms if "3" in (t.name or "") or "third" in (t.name or "").lower()
+            item for item in ordered_terms
+            if "3" in (item.name or "") or "third" in (item.name or "").lower()
         ]
         selected_term = (
             third_terms[-1] if third_terms else (ordered_terms[-1] if ordered_terms else None)
@@ -1906,10 +2040,10 @@ def build_ss1_stream_placement_sheet(
 
     jss3_classes = (
         [
-            c
-            for c in ClassLevel.objects.filter(school=school).order_by("name")
-            if _detect_class_stage(c) == "JSS"
-            and ("3" in (c.name or "") or "THREE" in (c.name or "").upper())
+            item
+            for item in ClassLevel.objects.filter(school=school).order_by("name")
+            if _detect_class_stage(item) == "JSS"
+            and ("3" in (item.name or "") or "THREE" in (item.name or "").upper())
         ]
         if school
         else []
@@ -1921,76 +2055,102 @@ def build_ss1_stream_placement_sheet(
     mismatch_count = 0
 
     for cls in target_classes:
-        enrollments = (
-            list(
-                TermEnrollment.objects.filter(
-                    term=selected_term,
-                    class_level=cls,
-                    status=Student.STATUS_ACTIVE,
-                )
-                .select_related("student")
-                .order_by("student__first_name", "student__last_name")
+        if not selected_term:
+            continue
+
+        enrollments = list(
+            TermEnrollment.objects.filter(
+                term=selected_term,
+                class_level=cls,
+                status=Student.STATUS_ACTIVE,
             )
-            if selected_term
-            else []
+            .select_related("student")
+            .order_by("student__first_name", "student__last_name")
         )
         students = (
-            [e.student for e in enrollments]
+            [enrollment.student for enrollment in enrollments]
             if enrollments
             else list(
-                Student.objects.filter(class_level=cls, status=Student.STATUS_ACTIVE).order_by(
-                    "first_name", "last_name"
-                )
+                Student.objects.filter(
+                    class_level=cls, status=Student.STATUS_ACTIVE
+                ).order_by("first_name", "last_name")
             )
         )
+        if not students:
+            continue
 
-        for st in students:
-            if not selected_term:
+        # The expensive class-wide calculations are shared by every report
+        # generated for this class on this page.
+        scheme = get_assessment_scheme(school=school, class_level=cls, term=selected_term)
+        cohort_context = _build_placement_cohort_context(
+            class_level=cls,
+            term=selected_term,
+            scheme=scheme,
+            is_midterm=False,
+        )
+
+        for student in students:
+            report = build_student_term_report(
+                student,
+                selected_term,
+                mode="terminal",
+                placement_context=cohort_context,
+                include_track_guidance=False,
+            )
+            guidance = build_cumulative_track_guidance(
+                student, selected_term, school=school
+            )
+            percentage = report["overall_percentage"]
+            term_gpa = report["term_gpa"]
+            cgpa = report["cgpa"]
+            comparison_gpa = (
+                cgpa if getattr(school, "show_cgpa_on_reports", True) else term_gpa
+            )
+
+            # Keep incomplete reports out of the numeric comparison while
+            # retaining the row as Pending data is not meaningful for placement.
+            if percentage is None or comparison_gpa is None:
                 continue
-            rep = build_student_term_report(st, selected_term, mode="terminal")
-            guidance = build_cumulative_track_guidance(st, selected_term, school=school)
-            pct = rep["overall_percentage"]
-            gpa = rep["term_gpa"]
-            cgpa = rep["cgpa"]
-            comp_gpa = cgpa if getattr(school, "show_cgpa_on_reports", True) else gpa
 
-            is_mismatch = pct >= Decimal("50.00") and comp_gpa < Decimal("2.50")
+            is_mismatch = (
+                percentage >= Decimal("50.00")
+                and comparison_gpa < Decimal("2.50")
+            )
             if is_mismatch:
                 mismatch_count += 1
 
             if is_mismatch:
                 statement = (
-                    f"{pct}% average with {comp_gpa} GPA: strong marks in one subject are "
-                    f"masking lower grades in others."
+                    f"{percentage}% average with {comparison_gpa} GPA: strong marks in one subject are "
+                    "masking lower grades in others."
                 )
-            elif pct < Decimal("50.00") and comp_gpa >= Decimal("2.00"):
+            elif percentage < Decimal("50.00") and comparison_gpa >= Decimal("2.00"):
                 statement = (
-                    f"{pct}% average with {comp_gpa} GPA: close to credit across subjects with "
-                    f"room to lift marks."
+                    f"{percentage}% average with {comparison_gpa} GPA: close to credit across subjects with "
+                    "room to lift marks."
                 )
-            elif comp_gpa >= Decimal("3.50"):
+            elif comparison_gpa >= Decimal("3.50"):
                 statement = (
-                    f"{pct}% average with {comp_gpa} GPA: consistent strong performance across subjects."
+                    f"{percentage}% average with {comparison_gpa} GPA: consistent strong performance across subjects."
                 )
-            elif comp_gpa >= Decimal("2.50"):
+            elif comparison_gpa >= Decimal("2.50"):
                 statement = (
-                    f"{pct}% average with {comp_gpa} GPA: steady credit standing across subjects."
+                    f"{percentage}% average with {comparison_gpa} GPA: steady credit standing across subjects."
                 )
             else:
                 statement = (
-                    f"{pct}% average with {comp_gpa} GPA: needs foundational support across core subjects."
+                    f"{percentage}% average with {comparison_gpa} GPA: needs foundational support across core subjects."
                 )
 
             track_title = guidance["title"] if guidance else "General / Unclassified"
             track_detail = guidance["detail"] if guidance else ""
             track_counts[track_title] = track_counts.get(track_title, 0) + 1
-
             placement_rows.append(
                 {
-                    "student": st,
+                    "student": student,
                     "class_level": cls,
-                    "percentage": pct,
-                    "term_gpa": gpa,
+                    "percentage": percentage,
+                    "term_gpa": term_gpa,
                     "cgpa": cgpa,
                     "statement": statement,
                     "recommended_track": track_title,
@@ -2000,25 +2160,25 @@ def build_ss1_stream_placement_sheet(
                 }
             )
 
-    q_norm = (search_query or "").strip().lower()
+    normalized_query = (search_query or "").strip().lower()
     filtered_rows = []
-    for r in placement_rows:
-        if track_filter and r["recommended_track"] != track_filter:
+    for row in placement_rows:
+        if track_filter and row["recommended_track"] != track_filter:
             continue
-        if profile_filter == "mismatch" and not r["is_mismatch"]:
+        if profile_filter == "mismatch" and not row["is_mismatch"]:
             continue
-        if profile_filter == "credit_plus" and r["cgpa"] < Decimal("2.50"):
+        if profile_filter == "credit_plus" and row["cgpa"] < Decimal("2.50"):
             continue
-        if profile_filter == "support" and r["cgpa"] >= Decimal("2.50"):
+        if profile_filter == "support" and row["cgpa"] >= Decimal("2.50"):
             continue
-        if q_norm:
-            hay = (
-                f"{r['student'].first_name} {r['student'].last_name} "
-                f"{r['student'].admission_number}".lower()
+        if normalized_query:
+            haystack = (
+                f"{row['student'].first_name} {row['student'].last_name} "
+                f"{row['student'].admission_number}".lower()
             )
-            if q_norm not in hay:
+            if normalized_query not in haystack:
                 continue
-        filtered_rows.append(r)
+        filtered_rows.append(row)
 
     return {
         "term": selected_term,
@@ -2031,3 +2191,4 @@ def build_ss1_stream_placement_sheet(
         "mismatch_count": mismatch_count,
         "track_counts": track_counts,
     }
+
