@@ -104,6 +104,20 @@
     </div>
 </div>
 
+{% if can_manage_student_status %}
+<div class="card mb-4">
+    <div class="card-header fw-bold">Parent / Guardian Contact Information</div>
+    <div class="card-body">
+        <form method="post" action="{% url 'update_student_guardian' student.id %}" class="row g-3">{% csrf_token %}
+            <div class="col-md-4"><label class="form-label">Parent / Guardian Name</label><input class="form-control" name="guardian_name" value="{{ student.guardian.name|default:'' }}"></div>
+            <div class="col-md-4"><label class="form-label">Phone Number</label><input class="form-control" name="guardian_phone" value="{{ student.guardian.phone_number|default:'' }}"></div>
+            <div class="col-md-4"><label class="form-label">Email Address</label><input class="form-control" type="email" name="guardian_email" value="{{ student.guardian.email|default:'' }}"></div>
+            <div class="col-12"><button class="btn btn-outline-primary btn-sm" type="submit">Update Contact Details</button></div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
 <div class="card mb-4">
     <div class="card-header p-3 p-md-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
         <h5 class="mb-0 fw-bold">Fee Breakdown &amp; Invoices</h5>

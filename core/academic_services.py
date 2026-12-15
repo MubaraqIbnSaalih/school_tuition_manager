@@ -1013,7 +1013,7 @@ def build_class_broadsheet(
     term: Term,
     mode: str = "terminal",
 ) -> tuple[list[Subject], list[dict]]:
-    school = class_level.school if class_level else School.objects.first()
+    school = class_level.school if class_level else None
     scheme = get_assessment_scheme(school=school, class_level=class_level, term=term)
     is_midterm = (mode or "").lower() == "midterm"
 
@@ -1273,7 +1273,7 @@ def build_subject_broadsheet(
     term: Term,
     mode: str = "terminal",
 ) -> dict:
-    school = class_level.school if class_level else School.objects.first()
+    school = class_level.school if class_level else None
     scheme = get_assessment_scheme(school=school, class_level=class_level, term=term)
     is_midterm = (mode or "").lower() == "midterm"
 

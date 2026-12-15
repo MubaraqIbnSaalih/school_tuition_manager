@@ -61,9 +61,12 @@ User = get_user_model()
 
 def _get_school(request) -> School | None:
     profile = getattr(request.user, "staff_profile", None) or getattr(request.user, "staffprofile", None)
-    if profile:
+    if profile and profile.school:
         return profile.school
-    return School.objects.first() if request.user.is_superuser else None
+    if request.user.is_superuser:
+        selected_id = getattr(request, "session", {}).get("active_school_id")
+        return School.objects.filter(id=selected_id).first() if selected_id else None
+    return None
 
 
 def _get_selected_term(request, school: School | None) -> Term | None:
@@ -1692,6 +1695,32 @@ def academic_intelligence(request):
     class_analytics.sort(key=lambda item: item["average"] or Decimal("0"))
 
     interventions = visible_interventions.filter(student__in=students).select_related("student", "subject", "assigned_to", "created_by").order_by("status", "review_date", "-updated_at")
+
+    # Student Performance Overview filters narrow the displayed rows without changing class/school totals.
+    indicator_options = sorted({item.get("insight", "") for item in student_analytics if item.get("insight")})
+    student_query = (request.GET.get("student_q") or "").strip().lower()
+    indicator_filter = (request.GET.get("indicator") or "").strip()
+    min_percentage_raw = (request.GET.get("min_percentage") or "").strip()
+    max_percentage_raw = (request.GET.get("max_percentage") or "").strip()
+    try:
+        min_percentage = Decimal(min_percentage_raw) if min_percentage_raw else None
+    except Exception:
+        min_percentage = None
+    try:
+        max_percentage = Decimal(max_percentage_raw) if max_percentage_raw else None
+    except Exception:
+        max_percentage = None
+    if student_query:
+        student_analytics = [item for item in student_analytics if student_query in (
+            f"{item['student'].first_name} {item['student'].middle_name or ''} {item['student'].last_name} {item['student'].admission_number}"
+        ).lower()]
+    if indicator_filter:
+        student_analytics = [item for item in student_analytics if item.get("insight", "") == indicator_filter]
+    if min_percentage is not None:
+        student_analytics = [item for item in student_analytics if item.get("percentage") is not None and item["percentage"] >= min_percentage]
+    if max_percentage is not None:
+        student_analytics = [item for item in student_analytics if item.get("percentage") is not None and item["percentage"] <= max_percentage]
+
     return render(request, "core/academics/academic_intelligence.html", {
         "ordered_terms": get_ordered_terms(school=school), "selected_term": term,
         "class_options": classes, "selected_class": selected_class, "subjects": subjects,
@@ -1706,6 +1735,9 @@ def academic_intelligence(request):
         "can_record_class_intervention": bool(selected_class and (scope["is_academic_admin"] or selected_class.id in scope["managed_class_ids"])),
         "can_record_intervention": bool(selected_class and (scope["is_academic_admin"] or scope["is_class_teacher"] or subjects)),
         "class_level_view": class_level_view,
+        "student_q": student_query, "indicator_filter": indicator_filter,
+        "indicator_options": indicator_options,
+        "min_percentage": min_percentage_raw, "max_percentage": max_percentage_raw,
     })
 
 

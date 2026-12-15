@@ -36,7 +36,11 @@ def require_bursary_access(view_func):
     """Exclusive to Bursar, Owner, and Superuser."""
     @wraps(view_func)
     def _wrapped(request, *args, **kwargs):
-        school = School.objects.first()
+        profile = getattr(request.user, "staff_profile", None) or getattr(request.user, "staffprofile", None)
+        school = getattr(profile, "school", None)
+        if school is None and request.user.is_superuser:
+            selected_id = request.session.get("active_school_id")
+            school = School.objects.filter(id=selected_id).first() if selected_id else None
         role = get_effective_role(request.user)
         is_owner = bool(request.user.is_superuser or role == StaffProfile.ROLE_OWNER)
 
@@ -81,7 +85,8 @@ def require_academics_access(view_func):
         profile = getattr(request.user, "staff_profile", None) or getattr(request.user, "staffprofile", None)
         school = getattr(profile, "school", None)
         if school is None and request.user.is_superuser:
-            school = School.objects.first()
+            selected_id = request.session.get("active_school_id")
+            school = School.objects.filter(id=selected_id).first() if selected_id else None
         is_owner = bool(request.user.is_superuser or role == StaffProfile.ROLE_OWNER)
 
         if school and not school.enable_academics_module:

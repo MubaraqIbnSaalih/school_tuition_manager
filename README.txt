@@ -82,3 +82,39 @@ MANUAL ROLE TESTS
    teacher editing or subject-broadsheet privileges.
 6. Try manually changing class and subject IDs in URLs; unauthorised combinations
    must never expose another class or subject's data.
+
+
+PAYMENT ACCESS PIN CONFIGURATION
+--------------------------------
+TAMS now supports student-specific Payment Access PINs. The Registry Desk generates, reveals, resets and prints access slips. Parents use the student's admission number and 8-digit Payment Access PIN; no parent account or SMS provider is required.
+
+Install dependencies with: pip install -r requirements.txt
+
+For production, set a stable PAYMENT_PIN_ENCRYPTION_KEY environment variable in Render. Generate a key once with:
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+
+Keep this key private and back it up securely. Do not rotate it without first decrypting and re-encrypting existing PINs; changing the key makes stored PINs unreadable. If the variable is not set, TAMS derives the encryption key from Django SECRET_KEY, so changing SECRET_KEY also invalidates existing encrypted PINs.
+
+Apply database updates with: python manage.py migrate
+
+
+CONSOLIDATED BURSARY, REGISTRY AND PARENT PAYMENT UPDATE
+-------------------------------------------------------
+- Parent / Guardian name, phone and email are captured as optional contact information during student admission and can be updated from the student's Registry record. There is no separate guardian account or guardian-management workflow. Existing Guardian rows are retained internally for compatibility with existing payment records.
+- Every newly recorded manual or Paystack payment is linked directly to one student. Payment allocations are constrained to that student. Existing payments with allocations to exactly one student are backfilled by migration 0027; ambiguous legacy payments remain unchanged for review.
+- Allocation screens are restricted to the payment's student and school. Fee and payment balance checks are repeated under database row locks before allocation writes. Manual payment recording also locks and rechecks fee balances.
+- Registry and Bursary views use the staff profile's assigned school for the affected student, class, fee, payment, inventory and term lookups rather than selecting the first school in those workflows.
+- The Parent Payment Portal uses admission number plus an 8-digit Payment Access PIN. It has a short-lived session, basic attempt throttling, and previous payment history across terms. It does not create parent accounts and does not send SMS.
+- The Registry Desk has a Payment Access PIN page for individual and bulk generation, one-time reveal, reset, audit logging, and printable access slips. The school can print the slips and send them home through students for their parents.
+- The Paystack webhook now rejects events when webhook signature verification is not configured. Successful Paystack records retain the student association.
+- Student Performance Overview now has filters for student name/admission number, diagnostic indicator, and percentage range. These filters narrow the displayed student rows without changing the class/school summary totals.
+
+NEW DATABASE MIGRATIONS
+-----------------------
+- 0025_paymentaccesspin: encrypted per-student Payment Access PIN storage.
+- 0026_paymentaccesspinlog: audit history for generation, reveal, reset and print preparation.
+- 0027_payment_student: direct student association for payments, with safe backfill only where existing allocations identify exactly one student.
+
+PRODUCTION ENVIRONMENT
+----------------------
+Add PAYMENT_PIN_ENCRYPTION_KEY to Render using a key generated once with the command above. Add it before generating live PINs. Keep the same key for the lifetime of those PINs.

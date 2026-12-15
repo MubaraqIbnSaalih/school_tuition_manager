@@ -98,7 +98,10 @@ def workspace_context(request):
         return _school_branding_context(public_school)
 
     profile = getattr(user, "staff_profile", None) or getattr(user, "staffprofile", None)
-    school = profile.school if (profile and profile.school) else School.objects.first()
+    school = profile.school if (profile and profile.school) else None
+    if user.is_superuser and not school:
+        selected_id = getattr(request, "session", {}).get("active_school_id")
+        school = School.objects.filter(id=selected_id).first() if selected_id else None
     academic_role = get_academic_role(user)
     effective_role = (
         StaffProfile.ROLE_OWNER

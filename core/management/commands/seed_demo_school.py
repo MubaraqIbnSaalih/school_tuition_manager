@@ -121,6 +121,7 @@ def _allocate_exact_to_student(
     allocations_plan,
 ):
     payment = Payment.objects.create(
+        student=student,
         guardian=student.guardian,
         payer_name=payer_name,
         amount=total_amount,

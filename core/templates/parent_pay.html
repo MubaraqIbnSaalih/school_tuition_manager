@@ -36,6 +36,7 @@
 </div>
 
 <!-- Step 1: Student Lookup -->
+{% if not student %}
 <div class="card mb-4">
     <div class="card-header p-3 p-md-4">
         <h5 class="mb-0 fw-bold">1. Find Student Record</h5>
@@ -56,22 +57,27 @@
                 >
             </div>
             <div class="col-12 col-md-5">
-                <label class="form-label small fw-semibold" style="color: var(--stm-muted);">Student Surname or Guardian Phone</label>
+                <label class="form-label small fw-semibold" style="color: var(--stm-muted);">Payment Access PIN</label>
                 <input
                     type="text"
-                    name="verify_value"
-                    value="{{ verify_value }}"
+                    name="payment_access_pin"
+                    value=""
                     class="form-control"
-                    placeholder="e.g. Adebayo or 080..."
+                    placeholder="Enter your 8-digit PIN"
+                    inputmode="numeric"
+                    maxlength="8"
+                    minlength="8"
+                    autocomplete="off"
                     required
                 >
             </div>
             <div class="col-12 col-md-2">
-                <button type="submit" class="btn fw-semibold w-100 text-white" style="background-color: var(--school-primary); border-color: var(--school-primary);">Find Invoice</button>
+                <button type="submit" class="btn fw-semibold w-100 text-white" style="background-color: var(--school-primary); border-color: var(--school-primary);">Access Payment Portal</button>
             </div>
         </form>
     </div>
 </div>
+{% endif %}
 
 {% if student and portal_data %}
 <!-- Step 2: Student Summary & Fee Selection -->
@@ -104,7 +110,6 @@
             {% csrf_token %}
             <input type="hidden" name="action" value="checkout">
             <input type="hidden" name="admission_number" value="{{ admission_number }}">
-            <input type="hidden" name="verify_value" value="{{ verify_value }}">
 
             <h6 class="fw-bold mb-3">2. Review Assigned Fees (Uncheck Optional Fees You Are Not Paying Now)</h6>
             <div class="table-responsive tabular-nums mb-4">
@@ -265,6 +270,24 @@
         </form>
     </div>
 </div>
+    {% if payment_history %}
+    <div class="card mb-4">
+        <div class="card-header p-3"><h5 class="mb-0 fw-bold">Previous Payments</h5></div>
+        <div class="card-body table-responsive">
+            <table class="table table-hover align-middle">
+                <thead><tr><th>Date</th><th>Reference</th><th>Method</th><th class="text-end">Amount</th><th>Status</th></tr></thead>
+                <tbody>{% for payment in payment_history %}<tr>
+                    <td>{{ payment.payment_datetime|date:"d M Y, h:i A" }}</td><td>{{ payment.reference_number }}</td>
+                    <td>{{ payment.payment_method }}</td><td class="text-end">₦{{ payment.amount|floatformat:2|intcomma }}</td>
+                    <td>{% if payment.status == "VOID" %}<span class="badge bg-danger">Voided</span>{% else %}<span class="badge bg-success">{{ payment.get_status_display|default:payment.status }}</span>{% endif %}</td>
+                </tr>{% endfor %}</tbody>
+            </table>
+        </div>
+    </div>
+    {% else %}
+    <div class="alert alert-light border">No previous payments have been recorded for this student.</div>
+    {% endif %}
+    <form method="post" class="mb-4">{% csrf_token %}<input type="hidden" name="action" value="logout"><button class="btn btn-outline-secondary btn-sm" type="submit">Exit payment portal</button></form>
 {% endif %}
 {% endblock %}
 

@@ -144,6 +144,9 @@ class BankAccountForm(forms.ModelForm):
 
 
 class StudentForm(forms.ModelForm):
+    guardian_name = forms.CharField(required=False, label="Parent / Guardian Name", widget=forms.TextInput(attrs={"class": "form-control"}))
+    guardian_phone = forms.CharField(required=False, label="Parent / Guardian Phone", widget=forms.TextInput(attrs={"class": "form-control"}))
+    guardian_email = forms.EmailField(required=False, label="Parent / Guardian Email", widget=forms.EmailInput(attrs={"class": "form-control"}))
     term = forms.ModelChoiceField(
         queryset=Term.objects.select_related("session").all(),
         required=False,
@@ -180,9 +183,15 @@ class StudentForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         preset_class = kwargs.pop("preset_class", None)
+        school = kwargs.pop("school", None) or getattr(preset_class, "school", None)
         super().__init__(*args, **kwargs)
 
-        school = getattr(preset_class, "school", None) or School.objects.first()
+        if school:
+            self.fields["class_level"].queryset = ClassLevel.objects.filter(school=school).order_by("name")
+            self.fields["term"].queryset = Term.objects.filter(session__school=school).select_related("session").order_by("-session__name", "name")
+        else:
+            self.fields["class_level"].queryset = ClassLevel.objects.none()
+            self.fields["term"].queryset = Term.objects.none()
         categories_qs = (
             FeeCategory.objects.filter(Q(school=school) | Q(school__isnull=True)).order_by("name")
             if school

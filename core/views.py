@@ -1,11 +1,13 @@
 import hashlib
 import hmac
+import secrets
 import json
 import re
 from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 from django.contrib import messages
+from django.core.cache import cache
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
@@ -16,6 +18,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
 from .excel_exports import (
@@ -48,6 +51,8 @@ from .models import (
     InventoryItem,
     Payment,
     PaymentAllocation,
+    PaymentAccessPIN,
+    PaymentAccessPINLog,
     School,
     StaffProfile,
     Student,
@@ -93,6 +98,154 @@ from .services import (
 from .workspace_guards import require_registry_access, require_bursary_access
 
 
+def _get_request_school(request):
+    profile = getattr(request.user, "staff_profile", None) or getattr(request.user, "staffprofile", None)
+    school = getattr(profile, "school", None)
+    if school:
+        return school
+    # Only platform superusers may explicitly switch schools. Ordinary staff
+    # must always remain bound to the school assigned to their profile.
+    if getattr(request.user, "is_superuser", False):
+        selected_id = getattr(request, "session", {}).get("active_school_id") if hasattr(request, "session") else None
+        if selected_id:
+            return School.objects.filter(id=selected_id).first()
+    return None
+
+
+def _payment_pin_cipher():
+    """Fernet key derived from Django SECRET_KEY; no extra secret stored in source."""
+    from cryptography.fernet import Fernet
+    import base64
+    configured_key = getattr(settings, "PAYMENT_PIN_ENCRYPTION_KEY", "") or __import__("os").environ.get("PAYMENT_PIN_ENCRYPTION_KEY", "")
+    key = configured_key.encode("ascii") if configured_key else base64.urlsafe_b64encode(hashlib.sha256(settings.SECRET_KEY.encode("utf-8")).digest())
+    return Fernet(key)
+
+
+def _new_payment_pin():
+    return f"{secrets.randbelow(100_000_000):08d}"
+
+
+@login_required
+@never_cache
+@require_registry_access
+@require_POST
+def payment_access_pin_action(request):
+    action = request.POST.get("action")
+    school = getattr(getattr(request.user, "staff_profile", None), "school", None)
+    if school is None and request.user.is_superuser:
+        school = _get_request_school(request)
+    if not school:
+        return HttpResponseForbidden("No school is assigned to this account.")
+    if action not in {"generate", "reset", "reveal"}:
+        return HttpResponseBadRequest("Unsupported Payment Access PIN action.")
+    student_id = request.POST.get("student_id", "")
+    student = get_object_or_404(
+        Student.objects.select_related("class_level__school", "guardian__school"),
+        Q(class_level__school=school) | Q(guardian__school=school), id=student_id,
+    )
+    if action == "reveal":
+        credential = get_object_or_404(PaymentAccessPIN, student=student)
+        if not credential.encrypted_pin:
+            messages.error(request, "No Payment Access PIN exists for this student yet.")
+        else:
+            try:
+                pin = _payment_pin_cipher().decrypt(credential.encrypted_pin.encode()).decode()
+            except Exception:
+                messages.error(request, "This PIN cannot be decrypted. Reset it to issue a replacement.")
+            else:
+                credential.last_revealed_at = timezone.now()
+                credential.save(update_fields=["last_revealed_at", "updated_at"])
+                PaymentAccessPINLog.objects.create(student=student, action=PaymentAccessPINLog.ACTION_REVEALED, performed_by=request.user)
+                request.session[f"revealed_payment_pin_{student.id}"] = pin
+    else:
+        with transaction.atomic():
+            credential, _ = PaymentAccessPIN.objects.select_for_update().get_or_create(
+                student=student,
+                defaults={"encrypted_pin": "", "generated_by": request.user},
+            )
+            if action == "generate" and credential.encrypted_pin:
+                messages.info(request, "This student already has a Payment Access PIN. View or reset it instead.")
+                return redirect("payment_access_pins")
+            pin = _new_payment_pin()
+            credential.encrypted_pin = _payment_pin_cipher().encrypt(pin.encode()).decode()
+            credential.generated_by = request.user
+            credential.save(update_fields=["encrypted_pin", "generated_by", "updated_at"])
+            PaymentAccessPINLog.objects.create(
+                student=student,
+                action=PaymentAccessPINLog.ACTION_RESET if action == "reset" else PaymentAccessPINLog.ACTION_GENERATED,
+                performed_by=request.user,
+            )
+        request.session[f"revealed_payment_pin_{student.id}"] = pin
+        messages.success(request, f"Payment Access PIN {'generated' if action == 'generate' else 'reset'} for {student}.")
+    return redirect("payment_access_pins")
+
+
+@login_required
+@never_cache
+@require_registry_access
+def payment_access_pins(request):
+    school = getattr(getattr(request.user, "staff_profile", None), "school", None)
+    if school is None and request.user.is_superuser:
+        school = _get_request_school(request)
+    if not school:
+        messages.error(request, "No school is assigned to this account.")
+        return redirect("desk_home")
+    students = Student.objects.filter(Q(class_level__school=school) | Q(guardian__school=school)).select_related("class_level", "guardian").distinct().order_by("class_level__name", "first_name", "last_name")
+    class_id = request.GET.get("class", "")
+    query = (request.GET.get("q") or "").strip()
+    if class_id.isdigit():
+        students = students.filter(class_level_id=int(class_id))
+    if query:
+        students = students.filter(Q(first_name__icontains=query) | Q(middle_name__icontains=query) | Q(last_name__icontains=query) | Q(admission_number__icontains=query))
+    rows = []
+    for student in students:
+        credential = getattr(student, "payment_access_pin", None)
+        rows.append({"student": student, "credential": credential, "revealed_pin": request.session.pop(f"revealed_payment_pin_{student.id}", None)})
+    if request.method == "POST" and request.POST.get("action") == "bulk_generate":
+        with transaction.atomic():
+            for row in rows:
+                if not row["credential"] or not row["credential"].encrypted_pin:
+                    pin = _new_payment_pin()
+                    credential, _ = PaymentAccessPIN.objects.update_or_create(student=row["student"], defaults={"encrypted_pin": _payment_pin_cipher().encrypt(pin.encode()).decode(), "generated_by": request.user})
+                    PaymentAccessPINLog.objects.create(student=row["student"], action=PaymentAccessPINLog.ACTION_GENERATED, performed_by=request.user)
+        messages.success(request, "Missing Payment Access PINs have been generated. Use Print Access Slips to prepare the selected class or student slips for distribution.")
+        return redirect(request.get_full_path())
+    response = render(request, "payment_access_pins.html", {"rows": rows, "classes": ClassLevel.objects.filter(school=school), "selected_class": class_id, "query": query, "school": school})
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
+@login_required
+@never_cache
+@require_registry_access
+def payment_access_slips(request):
+    school = getattr(getattr(request.user, "staff_profile", None), "school", None)
+    if school is None and request.user.is_superuser:
+        school = _get_request_school(request)
+    if not school:
+        return HttpResponseForbidden("No school is assigned to this account.")
+    qs = Student.objects.filter(Q(class_level__school=school) | Q(guardian__school=school)).select_related("class_level", "guardian", "payment_access_pin").distinct()
+    class_id = request.GET.get("class", "")
+    if class_id.isdigit():
+        qs = qs.filter(class_level_id=int(class_id))
+    query = (request.GET.get("q") or "").strip()
+    if query:
+        qs = qs.filter(Q(first_name__icontains=query) | Q(middle_name__icontains=query) | Q(last_name__icontains=query) | Q(admission_number__icontains=query))
+    ids = [int(value) for value in request.GET.getlist("student") if value.isdigit()]
+    if ids:
+        qs = qs.filter(id__in=ids)
+    rows = []
+    cipher = _payment_pin_cipher()
+    for student in qs.order_by("class_level__name", "last_name", "first_name"):
+        credential = getattr(student, "payment_access_pin", None)
+        if credential and credential.encrypted_pin:
+            rows.append({"student": student, "pin": cipher.decrypt(credential.encrypted_pin.encode()).decode()})
+            PaymentAccessPINLog.objects.create(student=student, action=PaymentAccessPINLog.ACTION_PRINTED, performed_by=request.user)
+    response = render(request, "payment_access_slips.html", {"rows": rows, "school": school})
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
 def _xlsx_response(content: bytes, filename: str) -> HttpResponse:
     response = HttpResponse(
         content,
@@ -120,11 +273,15 @@ def _get_filtered_payments(request):
     status_filter = (request.GET.get("status") or "").strip()
     bank_filter = (request.GET.get("bank") or "").strip()
 
-    qs = (
-        Payment.objects.select_related("guardian", "bank_account", "recorded_by", "voided_by")
-        .prefetch_related("allocations__student_fee__student")
-        .order_by("-payment_datetime")
-    )
+    school = _get_request_school(request)
+    qs = Payment.objects.none()
+    if school:
+        qs = (
+            Payment.objects.filter(Q(student__class_level__school=school) | Q(guardian__school=school) | Q(allocations__student_fee__student__class_level__school=school))
+            .select_related("student", "guardian", "bank_account", "recorded_by", "voided_by")
+            .prefetch_related("allocations__student_fee__student")
+            .distinct().order_by("-payment_datetime")
+        )
 
     if query:
         qs = qs.filter(
@@ -160,7 +317,7 @@ def _get_filtered_payments(request):
 @login_required
 @require_bursary_access
 def dashboard(request):
-    school = School.objects.first()
+    school = _get_request_school(request)
     if not school:
         return redirect("add_school")
 
@@ -259,7 +416,8 @@ def school_list(request):
 @login_required
 @require_bursary_access
 def school_detail(request, school_id):
-    school = get_object_or_404(School, id=school_id)
+    allowed_school = _get_request_school(request)
+    school = get_object_or_404(School, id=school_id) if request.user.is_superuser else get_object_or_404(School, id=school_id, pk=getattr(allowed_school, "pk", None))
     classes = ClassLevel.objects.filter(school=school)
     return render(request, "school_detail.html", {"school": school, "classes": classes})
 
@@ -268,8 +426,8 @@ def school_detail(request, school_id):
 @login_required
 @require_bursary_access
 def class_detail(request, class_id):
-    class_level = get_object_or_404(ClassLevel, id=class_id)
-    school = class_level.school or School.objects.first()
+    school = _get_request_school(request)
+    class_level = get_object_or_404(ClassLevel, id=class_id, school=school)
     all_classes = (
         ClassLevel.objects.filter(school=school).order_by("name")
         if school
@@ -313,7 +471,7 @@ def class_detail(request, class_id):
                 return redirect("class_detail", class_id=class_level.id)
 
             bill_term_id = (request.POST.get("bill_term_id") or "").strip()
-            bill_term = get_object_or_404(Term, id=int(bill_term_id)) if bill_term_id.isdigit() else None
+            bill_term = get_object_or_404(Term, id=int(bill_term_id), session__school=school) if bill_term_id.isdigit() else None
             target_enr_term = bill_term or active_term or current_term
 
             with transaction.atomic():
@@ -359,7 +517,7 @@ def class_detail(request, class_id):
                 messages.error(request, "Please select a destination class for promotion.")
                 return redirect("class_detail", class_id=class_level.id)
 
-            target_class = get_object_or_404(ClassLevel, id=int(target_class_id))
+            target_class = get_object_or_404(ClassLevel, id=int(target_class_id), school=school)
             if target_class.id == class_level.id:
                 messages.warning(request, f"Selected students are already in {class_level.name}.")
                 return redirect("class_detail", class_id=class_level.id)
@@ -473,8 +631,8 @@ def class_detail(request, class_id):
 @login_required
 @require_bursary_access
 def export_class_students(request, class_id):
-    class_level = get_object_or_404(ClassLevel, id=class_id)
-    school = class_level.school or School.objects.first()
+    school = _get_request_school(request)
+    class_level = get_object_or_404(ClassLevel, id=class_id, school=school)
     students = Student.objects.filter(class_level=class_level).prefetch_related(
         "fees__category", "fees__allocations__payment"
     )
@@ -545,7 +703,8 @@ def export_class_students(request, class_id):
 @login_required
 @require_registry_access
 def register_student_start(request):
-    classes = ClassLevel.objects.all()
+    school = _get_request_school(request)
+    classes = ClassLevel.objects.filter(school=school) if school else ClassLevel.objects.none()
     return render(request, "register_student_start.html", {"classes": classes})
 
 
@@ -579,9 +738,9 @@ def _build_registration_curriculum_map(school: School | None) -> dict:
 def register_student(request, class_id=None):
     preset_class = None
     if class_id:
-        preset_class = get_object_or_404(ClassLevel, id=class_id)
+        preset_class = get_object_or_404(ClassLevel, id=class_id, school=_get_request_school(request))
 
-    school = getattr(preset_class, "school", None) or School.objects.first()
+    school = getattr(preset_class, "school", None) or _get_request_school(request)
     curriculum_map = _build_registration_curriculum_map(school)
     all_school_subjects = (
         Subject.objects.filter(school=school, is_active=True).order_by("name")
@@ -590,7 +749,7 @@ def register_student(request, class_id=None):
     )
 
     if request.method == "POST":
-        form = StudentForm(request.POST, preset_class=preset_class)
+        form = StudentForm(request.POST, preset_class=preset_class, school=school)
         selected_subject_ids = {
             int(sid) for sid in request.POST.getlist("selected_subject_ids") if sid.isdigit()
         }
@@ -602,12 +761,18 @@ def register_student(request, class_id=None):
                     if student.class_level
                     else school
                 )
-                guardian_name = f"{student.first_name} {student.last_name} (Contact)"
-                guardian, _ = Guardian.objects.get_or_create(
-                    name=guardian_name,
-                    school=effective_school,
-                )
-                student.guardian = guardian
+                guardian_name = (form.cleaned_data.get("guardian_name") or "").strip()
+                guardian_phone = (form.cleaned_data.get("guardian_phone") or "").strip()
+                guardian_email = (form.cleaned_data.get("guardian_email") or "").strip()
+                # Parent/guardian contact details are optional information attached
+                # to this student; they are not a separate registration requirement.
+                if guardian_name or guardian_phone or guardian_email:
+                    student.guardian = Guardian.objects.create(
+                        name=guardian_name or "Parent/Guardian",
+                        phone_number=guardian_phone,
+                        email=guardian_email or None,
+                        school=effective_school,
+                    )
 
                 gender_val = (request.POST.get("gender") or "").strip()
                 if gender_val in ("M", "F"):
@@ -669,7 +834,7 @@ def register_student(request, class_id=None):
         current_term = get_current_term(school=school)
         if current_term:
             initial_data["term"] = current_term
-        form = StudentForm(preset_class=preset_class, initial=initial_data)
+        form = StudentForm(preset_class=preset_class, school=school, initial=initial_data)
         selected_subject_ids = set()
 
     return render(
@@ -687,7 +852,7 @@ def register_student(request, class_id=None):
 @login_required
 @require_registry_access
 def student_list(request):
-    school = School.objects.first()
+    school = _get_request_school(request)
     terms = get_ordered_terms(school=school)
     classes = (
         ClassLevel.objects.filter(school=school).order_by("name")
@@ -815,7 +980,7 @@ def student_list(request):
                 messages.error(request, "Please select a destination class.")
                 return redirect(request.get_full_path())
 
-            target_class = get_object_or_404(ClassLevel, id=int(target_class_id))
+            target_class = get_object_or_404(ClassLevel, id=int(target_class_id), school=school)
             with transaction.atomic():
                 for enr in selected_enrollments:
                     enr.class_level = target_class
@@ -912,7 +1077,7 @@ def student_list(request):
 @login_required
 @require_registry_access
 def new_term_registration(request):
-    school = School.objects.first()
+    school = _get_request_school(request)
     if not user_can_manage_student_status(request.user):
         messages.error(request, "You do not have permission to run New Term Registration.")
         return redirect("student_list")
@@ -1046,7 +1211,7 @@ def new_term_registration(request):
 @login_required
 @require_registry_access
 def export_student_roster_pdf(request):
-    school = School.objects.first()
+    school = _get_request_school(request)
     terms = get_ordered_terms(school=school)
     current_term = get_current_term(school=school)
 
@@ -1109,7 +1274,7 @@ def export_student_roster_pdf(request):
 
 @login_required
 def student_detail(request, student_id):
-    student = get_object_or_404(Student, id=student_id)
+    student = get_object_or_404(Student, id=student_id, class_level__school=_get_request_school(request))
     fees = list(student.fees.select_related("term", "category").all())
     total_owed = ZERO
     total_paid = ZERO
@@ -1120,7 +1285,7 @@ def student_detail(request, student_id):
         total_owed += fee.net_amount
         total_paid += fee.paid
 
-    bank_accounts = BankAccount.objects.filter(is_active=True)
+    bank_accounts = BankAccount.objects.filter(is_active=True, school=_get_request_school(request))
     can_finance = user_can_manage_finance(request.user)
     default_desk = "bursary" if can_finance else "registry"
     desk = (request.GET.get("desk") or default_desk).strip().lower()
@@ -1142,13 +1307,41 @@ def student_detail(request, student_id):
 
 
 @login_required
+@require_registry_access
+@require_POST
+def update_student_guardian(request, student_id):
+    student = get_object_or_404(Student.objects.select_related("guardian", "class_level__school"), id=student_id, class_level__school=_get_request_school(request))
+    guardian_name = (request.POST.get("guardian_name") or "").strip()
+    guardian_phone = (request.POST.get("guardian_phone") or "").strip()
+    guardian_email = (request.POST.get("guardian_email") or "").strip()
+    if student.guardian_id:
+        guardian = student.guardian
+        guardian.name = guardian_name or ("Parent/Guardian" if guardian_phone or guardian_email else "")
+        guardian.phone_number = guardian_phone
+        guardian.email = guardian_email or None
+        guardian.full_clean()
+        guardian.save(update_fields=["name", "phone_number", "email"])
+    elif guardian_name or guardian_phone or guardian_email:
+        guardian = Guardian.objects.create(
+            school=student.class_level.school,
+            name=guardian_name or "Parent/Guardian",
+            phone_number=guardian_phone,
+            email=guardian_email or None,
+        )
+        student.guardian = guardian
+        student.save(update_fields=["guardian"])
+    messages.success(request, "Parent / Guardian contact information updated for this student.")
+    return redirect("student_detail", student_id=student.id)
+
+
+@login_required
 @require_POST
 def update_student_status(request, student_id):
     if not user_can_manage_student_status(request.user):
         messages.error(request, "You do not have permission to change student enrollment status.")
         return redirect("student_detail", student_id=student_id)
 
-    student = get_object_or_404(Student, id=student_id)
+    student = get_object_or_404(Student, id=student_id, class_level__school=_get_request_school(request))
     new_status = (request.POST.get("status") or "").strip()
     valid_statuses = {choice[0] for choice in Student.STATUS_CHOICES}
 
@@ -1186,7 +1379,11 @@ def record_student_payment(request, student_id):
         return redirect("student_detail", student_id=student_id)
 
     if request.method == "POST":
-        student = get_object_or_404(Student, id=student_id)
+        staff_profile = getattr(request.user, "staff_profile", None) or getattr(request.user, "staffprofile", None)
+        school = getattr(staff_profile, "school", None)
+        if school is None and request.user.is_superuser:
+            school = _get_request_school(request)
+        student = get_object_or_404(Student, id=student_id, class_level__school=school)
         total_amount = _parse_decimal_input(request.POST.get("total_amount"))
 
         if total_amount is None or total_amount <= ZERO:
@@ -1200,7 +1397,7 @@ def record_student_payment(request, student_id):
 
         selected_bank = None
         if bank_account_id:
-            selected_bank = get_object_or_404(BankAccount, id=bank_account_id)
+            selected_bank = get_object_or_404(BankAccount, id=bank_account_id, school=school)
 
         parsed_allocations = []
         total_allocated = ZERO
@@ -1235,7 +1432,16 @@ def record_student_payment(request, student_id):
             return redirect("student_detail", student_id=student.id)
 
         with transaction.atomic():
+            locked_allocations = []
+            for student_fee, amount_to_allocate in parsed_allocations:
+                locked_fee = StudentFee.objects.select_for_update().get(pk=student_fee.pk, student=student)
+                if amount_to_allocate > get_student_fee_balance(locked_fee):
+                    messages.error(request, f"The balance for {locked_fee.category.name} changed while recording this payment. Refresh and try again.")
+                    return redirect("student_detail", student_id=student.id)
+                locked_allocations.append((locked_fee, amount_to_allocate))
+
             payment = Payment.objects.create(
+                student=student,
                 guardian=student.guardian,
                 payer_name=payer_name or None,
                 amount=total_amount,
@@ -1245,12 +1451,8 @@ def record_student_payment(request, student_id):
                 notes=notes or None,
             )
 
-            for student_fee, amount_to_allocate in parsed_allocations:
-                alloc = PaymentAllocation(
-                    payment=payment,
-                    student_fee=student_fee,
-                    amount_allocated=amount_to_allocate,
-                )
+            for student_fee, amount_to_allocate in locked_allocations:
+                alloc = PaymentAllocation(payment=payment, student_fee=student_fee, amount_allocated=amount_to_allocate)
                 alloc.full_clean()
                 alloc.save()
 
@@ -1266,7 +1468,7 @@ def record_student_payment(request, student_id):
 @login_required
 @require_bursary_access
 def assign_fee(request, student_id):
-    student = get_object_or_404(Student, id=student_id)
+    student = get_object_or_404(Student, id=student_id, class_level__school=_get_request_school(request))
     if request.method == "POST":
         form = AssignFeeForm(request.POST)
         if form.is_valid():
@@ -1309,7 +1511,7 @@ def payment_list(request):
         payment.allocated_total = get_payment_allocated_total(payment)
         payment.unallocated = get_payment_unallocated_amount(payment)
 
-    bank_accounts = BankAccount.objects.all()
+    bank_accounts = BankAccount.objects.filter(school=_get_request_school(request))
 
     return render(
         request,
@@ -1341,6 +1543,8 @@ def export_payments_csv(request):
                 for a in p.allocations.all()
             }
         )
+        if not students and p.student_id:
+            students = [f"{p.student.first_name} {p.student.last_name}"]
         rows.append(
             {
                 "payment": p,
@@ -1355,7 +1559,7 @@ def export_payments_csv(request):
     )
     try:
         xlsx_bytes = build_payments_workbook(
-            school=resolved_school or School.objects.first(),
+            school=resolved_school or _get_request_school(request),
             payment_rows=rows,
             filters_summary=filters_desc,
         )
@@ -1369,10 +1573,10 @@ def export_payments_csv(request):
 @require_bursary_access
 def allocate_payment(request, payment_id):
     payment = get_object_or_404(
-        Payment.objects.select_related("guardian", "bank_account").prefetch_related(
+        Payment.objects.filter(Q(student__class_level__school=_get_request_school(request)) | Q(guardian__school=_get_request_school(request)) | Q(allocations__student_fee__student__class_level__school=_get_request_school(request))).select_related("student", "guardian", "bank_account").prefetch_related(
             "allocations__student_fee__student__class_level",
             "guardian__students__class_level",
-        ),
+        ).distinct(),
         id=payment_id,
     )
 
@@ -1384,16 +1588,27 @@ def allocate_payment(request, payment_id):
         messages.error(request, "Cannot allocate funds from a voided payment.")
         return redirect("payment_detail", payment_id=payment.id)
 
-    associated_students = list(
-        {
-            alloc.student_fee.student
-            for alloc in payment.allocations.all()
-        }
+    associated_students = [payment.student] if payment.student_id else list(
+        {alloc.student_fee.student for alloc in payment.allocations.all()}
     )
     if not associated_students and payment.guardian:
+        # Legacy payments only: retain their existing student association for migration compatibility.
         associated_students = list(payment.guardian.students.all())
 
-    student_fees = list(StudentFee.objects.select_related("student", "term", "category").all())
+    staff_profile = getattr(request.user, "staff_profile", None) or getattr(request.user, "staffprofile", None)
+    school = getattr(staff_profile, "school", None)
+    if school is None and request.user.is_superuser:
+        school = _get_request_school(request)
+    if not school:
+        return HttpResponseForbidden("No school is assigned to this account.")
+    if payment.guardian_id and payment.guardian.school_id != school.id:
+        return HttpResponseForbidden("This payment does not belong to your school.")
+    if not payment.guardian_id and any(st.class_level_id and st.class_level.school_id != school.id for st in associated_students):
+        return HttpResponseForbidden("This payment does not belong to your school.")
+    allowed_student_ids = [st.id for st in associated_students]
+    if not allowed_student_ids:
+        return HttpResponseForbidden("This payment must be associated with a student before it can be allocated.")
+    student_fees = list(StudentFee.objects.filter(student_id__in=allowed_student_ids, student__class_level__school=school).select_related("student", "term", "category"))
     for fee in student_fees:
         fee.paid_so_far = get_student_fee_paid_total(fee)
         fee.remaining_balance = get_student_fee_balance(fee)
@@ -1413,7 +1628,7 @@ def allocate_payment(request, payment_id):
                         fee_id = int(key.split("_", 1)[1])
                     except (IndexError, ValueError):
                         continue
-                    student_fee = get_object_or_404(StudentFee, id=fee_id)
+                    student_fee = get_object_or_404(StudentFee, id=fee_id, student_id__in=allowed_student_ids, student__class_level__school=school)
                     fee_remaining = get_student_fee_balance(student_fee)
                     if amount_to_allocate > fee_remaining:
                         messages.error(
@@ -1450,10 +1665,35 @@ def allocate_payment(request, payment_id):
         elif not allocations_to_create:
             messages.warning(request, "No allocation amounts entered.")
         else:
+            allocation_error = None
             with transaction.atomic():
-                for allocation in allocations_to_create:
-                    allocation.full_clean()
-                    allocation.save()
+                locked_payment = Payment.objects.select_for_update().get(pk=payment.pk)
+                locked_unallocated = get_payment_unallocated_amount(locked_payment)
+                if total_allocating_now > locked_unallocated:
+                    allocation_error = "The available unallocated balance changed. Refresh and try again."
+                else:
+                    locked_fees = {}
+                    for allocation in allocations_to_create:
+                        fee = locked_fees.get(allocation.student_fee_id)
+                        if fee is None:
+                            fee = StudentFee.objects.select_for_update().get(
+                                pk=allocation.student_fee_id,
+                                student_id__in=allowed_student_ids,
+                                student__class_level__school=school,
+                            )
+                            locked_fees[fee.id] = fee
+                        if allocation.amount_allocated > get_student_fee_balance(fee):
+                            allocation_error = f"The balance for {fee.student} — {fee.category} changed. Refresh and try again."
+                            break
+                    if not allocation_error:
+                        for allocation in allocations_to_create:
+                            allocation.payment = locked_payment
+                            allocation.student_fee = locked_fees[allocation.student_fee_id]
+                            allocation.full_clean()
+                            allocation.save()
+            if allocation_error:
+                messages.error(request, allocation_error)
+                return redirect("allocate_payment", payment_id=payment.id)
             messages.success(request, "Allocations saved successfully!")
             return redirect("payment_list")
 
@@ -1474,7 +1714,7 @@ def allocate_payment(request, payment_id):
 @require_bursary_access
 def payment_detail(request, payment_id):
     payment = get_object_or_404(
-        Payment.objects.select_related("guardian", "bank_account", "recorded_by", "voided_by"),
+        Payment.objects.filter(Q(student__class_level__school=_get_request_school(request)) | Q(guardian__school=_get_request_school(request)) | Q(allocations__student_fee__student__class_level__school=_get_request_school(request))).select_related("student", "guardian", "bank_account", "recorded_by", "voided_by").distinct(),
         id=payment_id,
     )
     allocations = payment.allocations.select_related("student_fee__student", "student_fee__category").all()
@@ -1497,7 +1737,7 @@ def void_payment_view(request, payment_id):
         return redirect("payment_detail", payment_id=payment_id)
 
     if request.method == "POST":
-        payment = get_object_or_404(Payment, id=payment_id)
+        payment = get_object_or_404(Payment.objects.filter(Q(student__class_level__school=_get_request_school(request)) | Q(guardian__school=_get_request_school(request)) | Q(allocations__student_fee__student__class_level__school=_get_request_school(request))).distinct(), id=payment_id)
         reason = request.POST.get("void_reason", "")
         try:
             void_payment(payment, reason, voided_by=request.user)
@@ -1521,7 +1761,7 @@ def delete_payment(request, payment_id):
 @login_required
 @require_bursary_access
 def fee_category_list(request):
-    categories = FeeCategory.objects.all()
+    categories = FeeCategory.objects.filter(Q(school=_get_request_school(request)) | Q(school__isnull=True))
     return render(request, "fee_category_list.html", {"categories": categories})
 
 
@@ -1532,7 +1772,7 @@ def add_fee_category(request):
         form = FeeCategoryForm(request.POST)
         if form.is_valid():
             category = form.save(commit=False)
-            category.school = School.objects.first()
+            category.school = _get_request_school(request)
             category.save()
             messages.success(request, "Fee Category added.")
             return redirect("fee_category_list")
@@ -1544,7 +1784,7 @@ def add_fee_category(request):
 @login_required
 @require_bursary_access
 def edit_fee_category(request, category_id):
-    category = get_object_or_404(FeeCategory, id=category_id)
+    category = get_object_or_404(FeeCategory, id=category_id, school=_get_request_school(request))
     if request.method == "POST":
         form = FeeCategoryForm(request.POST, instance=category)
         if form.is_valid():
@@ -1560,7 +1800,7 @@ def edit_fee_category(request, category_id):
 @login_required
 @require_bursary_access
 def school_settings(request):
-    school = School.objects.first()
+    school = _get_request_school(request)
 
     if request.method == "POST":
         if "add_fee_structure" in request.POST:
@@ -1615,7 +1855,7 @@ def school_settings(request):
 @login_required
 @require_bursary_access
 def inventory_list(request):
-    school = School.objects.first()
+    school = _get_request_school(request)
 
     if request.method == "POST":
         if not user_can_manage_finance(request.user):
@@ -1631,7 +1871,7 @@ def inventory_list(request):
                 messages.success(request, f"Added '{item.name}' to inventory.")
                 return redirect("inventory_list")
         elif "restock_item" in request.POST:
-            item = get_object_or_404(InventoryItem, id=request.POST.get("item_id"))
+            item = get_object_or_404(InventoryItem, id=request.POST.get("item_id"), school=school)
             try:
                 qty = int(request.POST.get("add_qty") or 0)
             except ValueError:
@@ -1644,10 +1884,10 @@ def inventory_list(request):
                 messages.error(request, "Enter a positive restock quantity.")
             return redirect("inventory_list")
         elif "issue_item" in request.POST:
-            item = get_object_or_404(InventoryItem, id=request.POST.get("item_id"))
-            student = get_object_or_404(Student, id=request.POST.get("student_id"))
+            item = get_object_or_404(InventoryItem, id=request.POST.get("item_id"), school=school)
+            student = get_object_or_404(Student, id=request.POST.get("student_id"), class_level__school=school)
             term_id = request.POST.get("term_id")
-            term = get_object_or_404(Term, id=term_id) if term_id else None
+            term = get_object_or_404(Term, id=term_id, session__school=school) if term_id else None
             bill_student = request.POST.get("bill_student") == "on"
             try:
                 qty = int(request.POST.get("quantity") or 1)
@@ -1671,10 +1911,10 @@ def inventory_list(request):
             return redirect("inventory_list")
 
     item_form = InventoryItemForm()
-    items = InventoryItem.objects.select_related("category").all()
-    recent_issues = InventoryIssue.objects.select_related("item", "student", "term", "issued_by")[:25]
-    students = Student.objects.select_related("class_level").order_by("first_name", "last_name")
-    terms = Term.objects.select_related("session").all()
+    items = InventoryItem.objects.filter(school=school).select_related("category")
+    recent_issues = InventoryIssue.objects.filter(item__school=school).select_related("item", "student", "term", "issued_by")[:25]
+    students = Student.objects.filter(class_level__school=school).select_related("class_level").order_by("first_name", "last_name")
+    terms = Term.objects.filter(session__school=school).select_related("session")
 
     context = {
         "item_form": item_form,
@@ -1693,6 +1933,8 @@ def inventory_list(request):
 def paystack_webhook(request):
     secret = getattr(settings, "PAYSTACK_SECRET_KEY", "")
     signature = request.headers.get("X-Paystack-Signature", "")
+    if not secret:
+        return HttpResponseForbidden("Paystack webhook verification is not configured.")
     if secret:
         expected_sig = hmac.new(
             secret.encode("utf-8"),
@@ -1722,7 +1964,7 @@ def paystack_webhook(request):
 @login_required
 @require_bursary_access
 def financial_reports(request):
-    school = School.objects.first()
+    school = _get_request_school(request)
     terms = get_ordered_terms(school=school)
     sessions = list(AcademicSession.objects.filter(school=school).order_by("name"))
     current_term = get_current_term(school=school)
@@ -1734,8 +1976,8 @@ def financial_reports(request):
 
         source_id = request.POST.get("source_term")
         target_id = request.POST.get("target_term")
-        source_term = get_object_or_404(Term, id=source_id)
-        target_term = get_object_or_404(Term, id=target_id)
+        source_term = get_object_or_404(Term, id=source_id, session__school=school)
+        target_term = get_object_or_404(Term, id=target_id, session__school=school)
         try:
             result = rollover_term_balances(source_term, target_term, school=school)
             messages.success(
@@ -1821,7 +2063,7 @@ def financial_reports(request):
 @login_required
 @require_bursary_access
 def debtors_list(request):
-    school = School.objects.first()
+    school = _get_request_school(request)
     ordered_terms = get_ordered_terms(school=school)
     current_term = get_current_term(school=school)
 
@@ -1914,7 +2156,7 @@ def record_payment_start(request):
 @login_required
 @require_bursary_access
 def edit_student_fee(request, fee_id):
-    fee = get_object_or_404(StudentFee, id=fee_id)
+    fee = get_object_or_404(StudentFee, id=fee_id, student__class_level__school=_get_request_school(request))
     if request.method == "POST":
         amount = _parse_decimal_input(request.POST.get("amount"))
         discount_raw = request.POST.get("discount_amount")
@@ -1941,10 +2183,10 @@ def edit_student_fee(request, fee_id):
 @require_bursary_access
 def print_receipt(request, payment_id):
     payment = get_object_or_404(
-        Payment.objects.select_related("guardian", "bank_account"), id=payment_id
+        Payment.objects.filter(Q(student__class_level__school=_get_request_school(request)) | Q(guardian__school=_get_request_school(request)) | Q(allocations__student_fee__student__class_level__school=_get_request_school(request))).select_related("student", "guardian", "bank_account").distinct(), id=payment_id
     )
     allocations = payment.allocations.select_related("student_fee__student", "student_fee__category").all()
-    school = School.objects.first()
+    school = _get_request_school(request)
 
     context = {
         "payment": payment,
@@ -1957,7 +2199,8 @@ def print_receipt(request, payment_id):
 @login_required
 @require_bursary_access
 def generate_invoices(request, class_id):
-    class_level = get_object_or_404(ClassLevel, id=class_id)
+    school = _get_request_school(request)
+    class_level = get_object_or_404(ClassLevel, id=class_id, school=school)
 
     if request.method == "POST":
         term_id = request.POST.get("term")
@@ -1965,7 +2208,7 @@ def generate_invoices(request, class_id):
             messages.error(request, "Please select a term.")
             return redirect("class_detail", class_id=class_level.id)
 
-        term = get_object_or_404(Term, id=term_id)
+        term = get_object_or_404(Term, id=term_id, session__school=school)
         structures = FeeStructure.objects.filter(class_level=class_level, term=term)
 
         if not structures.exists():
@@ -2012,9 +2255,9 @@ def generate_invoices(request, class_id):
 @login_required
 @require_bursary_access
 def print_class_bills(request, class_id):
-    class_level = get_object_or_404(ClassLevel, id=class_id)
+    school = _get_request_school(request)
+    class_level = get_object_or_404(ClassLevel, id=class_id, school=school)
     students = Student.objects.filter(class_level=class_level).prefetch_related("fees__category", "fees__term")
-    school = class_level.school or School.objects.first()
 
     context = {
         "class_level": class_level,
@@ -2041,7 +2284,7 @@ def paystack_initialize(request, student_id):
         messages.error(request, "Your role does not have permission to initiate online payments.")
         return redirect("student_detail", student_id=student_id)
 
-    student = get_object_or_404(Student.objects.select_related("guardian", "class_level"), id=student_id)
+    student = get_object_or_404(Student.objects.select_related("guardian", "class_level__school"), id=student_id, class_level__school=_get_request_school(request))
     amount = _parse_decimal_input(request.POST.get("amount"))
     if amount is None or amount <= ZERO:
         messages.error(request, "Please enter a valid Paystack payment amount greater than zero.")
@@ -2148,83 +2391,91 @@ def paystack_verify_callback(request):
     return redirect("parent_payment_portal")
 
 
-def _lookup_student_for_parent(admission_number: str, verify_value: str):
+def _lookup_student_for_parent(admission_number: str, pin: str):
     adm = (admission_number or "").strip()
-    ver = (verify_value or "").strip().lower()
-    if not adm or not ver:
+    pin = (pin or "").strip()
+    if not adm or not (len(pin) == 8 and pin.isdigit()):
         return None
-
-    student = (
-        Student.objects.filter(admission_number__iexact=adm)
-        .select_related("class_level__school", "guardian")
-        .first()
-    )
+    student = Student.objects.filter(admission_number__iexact=adm).select_related("class_level__school", "guardian").first()
     if not student:
         return None
-
-    surname_match = student.last_name and student.last_name.strip().lower() == ver
-    phone_match = (
-        student.guardian
-        and student.guardian.phone_number
-        and student.guardian.phone_number.strip().lower() == ver
-    )
-    email_match = (
-        student.guardian
-        and student.guardian.email
-        and student.guardian.email.strip().lower() == ver
-    )
-
-    if surname_match or phone_match or email_match:
-        return student
+    try:
+        credential = student.payment_access_pin
+        if not credential.encrypted_pin:
+            return None
+        if _payment_pin_cipher().decrypt(credential.encrypted_pin.encode()).decode() == pin:
+            return student
+    except Exception:
+        return None
     return None
 
 
+@never_cache
 def parent_payment_portal(request):
-    school = School.objects.first()
+    school = _get_request_school(request)
     active_term = get_current_term(school=school)
-
-    admission_number = (
-        request.POST.get("admission_number")
-        or request.GET.get("adm")
-        or ""
-    ).strip()
-    verify_value = (
-        request.POST.get("verify_value")
-        or request.GET.get("verify")
-        or ""
-    ).strip()
-
+    admission_number = (request.POST.get("admission_number") or "").strip()
+    pin_value = (request.POST.get("payment_access_pin") or "").strip()
     student = None
     portal_data = None
     has_term_invoices = False
 
-    if admission_number and verify_value:
-        student = _lookup_student_for_parent(admission_number, verify_value)
-        if not student:
-            messages.error(
-                request,
-                "No matching student record found. Check the Admission Number and Surname / Guardian Phone.",
-            )
+    if request.method == "POST" and request.POST.get("action") == "logout":
+        request.session.pop("parent_portal_student_id", None)
+        messages.success(request, "You have left the payment portal.")
+        return redirect("parent_payment_portal")
+
+    if request.method == "POST" and request.POST.get("action") == "lookup":
+        client_ip = request.META.get("REMOTE_ADDR", "unknown")
+        attempt_key = "parent_pin_attempts_" + hashlib.sha256(f"{client_ip}:{admission_number.lower()}".encode()).hexdigest()
+        attempts = cache.get(attempt_key, 0)
+        if attempts >= 8:
+            student = None
+            messages.error(request, "Too many attempts. Please wait 15 minutes before trying again.")
         else:
-            portal_data = get_student_portal_fee_items(student, term=active_term)
-            term_fees_qs = StudentFee.objects.filter(student=student)
-            if active_term:
-                term_fees_qs = term_fees_qs.filter(term=active_term)
-            has_term_invoices = term_fees_qs.exists()
+            student = _lookup_student_for_parent(admission_number, pin_value)
+            if not student:
+                cache.set(attempt_key, attempts + 1, 15 * 60)
+                messages.error(request, "The admission number or Payment Access PIN is incorrect.")
+                request.session.pop("parent_portal_student_id", None)
+            else:
+                cache.delete(attempt_key)
+        if student:
+            request.session["parent_portal_student_id"] = student.id
+            request.session.set_expiry(20 * 60)
+    else:
+        student_id = request.session.get("parent_portal_student_id")
+        if student_id:
+            student = Student.objects.filter(id=student_id).select_related("class_level__school", "guardian").first()
+            if not student:
+                request.session.pop("parent_portal_student_id", None)
+
+    if student:
+        school = student.class_level.school if student.class_level_id else (student.guardian.school if student.guardian_id else school)
+        active_term = get_current_term(school=school)
+        admission_number = student.admission_number
+        portal_data = get_student_portal_fee_items(student, term=active_term)
+        term_fees_qs = StudentFee.objects.filter(student=student)
+        if active_term:
+            term_fees_qs = term_fees_qs.filter(term=active_term)
+        has_term_invoices = term_fees_qs.exists()
+
+    payment_history = []
+    if student:
+        payment_history = list(Payment.objects.filter(
+            Q(student=student) | Q(student__isnull=True, allocations__student_fee__student=student),
+        ).distinct().order_by("-payment_datetime")[:30])
 
     base_context = {
-        "school": school,
-        "active_term": active_term,
-        "admission_number": admission_number,
-        "verify_value": verify_value,
-        "student": student,
-        "portal_data": portal_data,
-        "has_term_invoices": has_term_invoices,
+        "school": school, "active_term": active_term,
+        "admission_number": admission_number, "student": student,
+        "portal_data": portal_data, "has_term_invoices": has_term_invoices,
+        "payment_history": payment_history,
     }
 
     if request.method == "POST" and request.POST.get("action") == "checkout":
-        if not student or not portal_data:
-            messages.error(request, "Please look up and verify the student first.")
+        if not student or not portal_data or request.session.get("parent_portal_student_id") != student.id:
+            messages.error(request, "Please enter the student's admission number and Payment Access PIN first.")
             return redirect("parent_payment_portal")
 
         selected_fee_ids = [
@@ -2324,12 +2575,14 @@ def parent_payment_portal(request):
         request.session["pending_paystack_student_id"] = student.id
         return redirect(auth_url)
 
-    return render(request, "parent_pay.html", base_context)
+    response = render(request, "parent_pay.html", base_context)
+    response["Cache-Control"] = "private, no-store"
+    return response
 
 
 @login_required
 def desk_home(request):
-    school = School.objects.first()
+    school = _get_request_school(request)
     if not school:
         return redirect("add_school")
 
@@ -2369,7 +2622,7 @@ def desk_home(request):
 @login_required
 @require_registry_access
 def registry_settings(request):
-    school = School.objects.first()
+    school = _get_request_school(request)
     if not school:
         return redirect("add_school")
 
@@ -2437,7 +2690,7 @@ def registry_settings(request):
 @require_registry_access
 def register_teacher(request):
     UserModel = get_user_model()
-    school = School.objects.first()
+    school = _get_request_school(request)
     if not school:
         return redirect("add_school")
 

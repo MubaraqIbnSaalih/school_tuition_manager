@@ -1,0 +1,20 @@
+TAMS BURSARY / REGISTRY / PARENT PAYMENT PORTAL CORRECTION BATCH
+
+Included changes:
+- Parent/guardian contact details are optional information attached to each student. Student registration no longer creates a placeholder parent record when all contact fields are blank.
+- Student.guardian is now nullable and uses SET_NULL; existing guardian data is retained. Apply the new migration.
+- Payment Access PIN actions validate supported operations, lock records during generation/reset, audit reveal/print actions, and avoid placing every bulk-generated PIN in the user's session.
+- Registry PIN management supports class/search filtering, bulk generation of missing PINs, viewing a PIN, resetting it, and printing all filtered or selected student slips.
+- Slip wording describes distribution through students in sealed envelopes for parents.
+- Parent payment history excludes another student's student-linked payment records while retaining legacy unassigned payments allocated to the student.
+- Authenticated staff accounts are no longer silently assigned to the first school in the database. School selection for superusers must be explicit; student- and class-based services no longer fall back to an arbitrary first school.
+- Added a regression test for students without guardian contact records.
+
+Important deployment steps:
+1. Back up the database.
+2. Replace the corresponding project files with this batch.
+3. Run: python manage.py migrate
+4. Run: python manage.py test
+5. Verify Registry PIN generation, reveal, reset, bulk generation, selected/class slip printing, student registration with and without guardian details, bursary payment recording/allocation, and parent portal lookup/payment history in the browser.
+
+This environment did not have Django installed, so the full Django test suite and runtime/template checks were not executed here. Python syntax compilation was performed. Do not deploy until the local Django test suite and browser verification pass.

@@ -769,7 +769,7 @@ def initialize_paystack_transaction(
     amount_kobo = naira_to_kobo(amount_naira)
     ref = (reference or "").strip() or generate_paystack_reference()
 
-    school = student.class_level.school if student.class_level else School.objects.first()
+    school = student.class_level.school if student.class_level else (student.guardian.school if student.guardian_id else None)
     resolved_payer = (
         (payer_name or "").strip()
         or (student.guardian.name if student.guardian and student.guardian.name else "")
@@ -885,6 +885,7 @@ def process_paystack_charge_success(event_data: dict) -> Payment:
     )
 
     payment = Payment.objects.create(
+        student=student,
         guardian=guardian,
         payer_name=payer_name,
         amount=amount_naira,
@@ -1013,7 +1014,7 @@ def get_student_portal_fee_items(student: Student, term: Term | None = None):
             }
         )
 
-    school = student.class_level.school if student.class_level else School.objects.first()
+    school = student.class_level.school if student.class_level else (student.guardian.school if student.guardian_id else None)
     opt_categories_qs = FeeCategory.objects.filter(is_optional=True).order_by("name")
     if school is not None:
         opt_categories_qs = opt_categories_qs.filter(school=school)

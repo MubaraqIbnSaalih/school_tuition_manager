@@ -20,6 +20,7 @@
             <h2 class="mb-1 fw-bold text-white tabular-nums">&#8358;{{ payment.amount|floatformat:2|intcomma }}</h2>
             <p class="mb-0 small text-white text-opacity-75">
                 Payer: <strong class="text-white">{{ payment.payer_name|default:payment.guardian.name|default:"—" }}</strong>
+                {% if payment.student %}&bull; Student: <strong class="text-white">{{ payment.student.first_name }} {{ payment.student.last_name }} ({{ payment.student.admission_number }})</strong>{% endif %}
                 &bull; Method: <strong class="text-white">{{ payment.get_payment_method_display }}</strong>
                 &bull; {{ payment.payment_datetime|date:"M d, Y H:i" }}
             </p>

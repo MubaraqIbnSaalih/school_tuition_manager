@@ -423,3 +423,58 @@ class StudentTermReportCompletenessTests(TermEnrollmentFixtureMixin, TestCase):
         self.assertIsNone(row["percentage"])
         self.assertEqual(row["position_label"], "Pending")
         self.assertIn("CA 2", row["remark"])
+
+
+class PaymentAccessPINTests(TestCase):
+    def setUp(self):
+        from .models import PaymentAccessPIN
+        from .views import _payment_pin_cipher
+        self.PaymentAccessPIN = PaymentAccessPIN
+        self.cipher = _payment_pin_cipher()
+        self.school = School.objects.create(name="PIN Test School")
+        self.class_level = ClassLevel.objects.create(school=self.school, name="JSS 1")
+        guardian = Guardian.objects.create(school=self.school, name="Parent Contact", phone_number="08030000000")
+        self.student = Student.objects.create(
+            guardian=guardian, class_level=self.class_level,
+            first_name="Test", last_name="Student", admission_number="PIN/001",
+        )
+
+    def test_student_can_exist_without_guardian_contact_record(self):
+        student = Student.objects.create(
+            guardian=None, class_level=self.class_level,
+            first_name="No", last_name="Contact", admission_number="PIN/NO-GUARDIAN",
+        )
+        self.assertIsNone(student.guardian_id)
+
+    def test_pin_is_encrypted_and_can_be_verified(self):
+        from .views import _lookup_student_for_parent
+        pin = "00482173"
+        encrypted = self.cipher.encrypt(pin.encode()).decode()
+        credential = self.PaymentAccessPIN.objects.create(student=self.student, encrypted_pin=encrypted)
+        self.assertNotIn(pin, credential.encrypted_pin)
+        self.assertEqual(self.cipher.decrypt(credential.encrypted_pin.encode()).decode(), pin)
+        self.assertEqual(_lookup_student_for_parent("PIN/001", pin), self.student)
+        self.assertIsNone(_lookup_student_for_parent("PIN/001", "00482174"))
+
+    def test_payment_access_pin_is_unique_per_student(self):
+        from django.db import IntegrityError, transaction
+        self.PaymentAccessPIN.objects.create(student=self.student, encrypted_pin=self.cipher.encrypt(b"12345678").decode())
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            self.PaymentAccessPIN.objects.create(student=self.student, encrypted_pin=self.cipher.encrypt(b"87654321").decode())
+
+    def test_student_focused_payment_cannot_be_allocated_to_another_student(self):
+        from django.core.exceptions import ValidationError
+        from .models import AcademicSession, FeeCategory, Payment, PaymentAllocation, StudentFee, Term
+        other_guardian = Guardian.objects.create(school=self.school, name="Another Parent")
+        other_student = Student.objects.create(
+            guardian=other_guardian, class_level=self.class_level,
+            first_name="Other", last_name="Student", admission_number="PIN/002",
+        )
+        session = AcademicSession.objects.create(school=self.school, name="2026/2027")
+        term = Term.objects.create(session=session, name="First Term")
+        category = FeeCategory.objects.create(school=self.school, name="Tuition")
+        fee = StudentFee.objects.create(student=other_student, term=term, category=category, amount=Decimal("100.00"))
+        payment = Payment.objects.create(student=self.student, amount=Decimal("100.00"))
+        allocation = PaymentAllocation(payment=payment, student_fee=fee, amount_allocated=Decimal("50.00"))
+        with self.assertRaises(ValidationError):
+            allocation.full_clean()

@@ -44,6 +44,7 @@ urlpatterns = [
     path("students/new-term-registration/", views.new_term_registration, name="new_term_registration"),
     path("students/<int:student_id>/", views.student_detail, name="student_detail"),
     path("students/<int:student_id>/status/", views.update_student_status, name="update_student_status"),
+    path("students/<int:student_id>/guardian/", views.update_student_guardian, name="update_student_guardian"),
     path("teachers/register/", views.register_teacher, name="register_teacher"),
 
     path("classes/<int:class_id>/", views.class_detail, name="class_detail"),
@@ -56,6 +57,9 @@ urlpatterns = [
     path("schools/", views.school_list, name="school_list"),
     path("schools/<int:school_id>/", views.school_detail, name="school_detail"),
     path("registry/settings/", views.registry_settings, name="registry_settings"),
+    path("registry/payment-access-pins/", views.payment_access_pins, name="payment_access_pins"),
+    path("registry/payment-access-pins/action/", views.payment_access_pin_action, name="payment_access_pin_action"),
+    path("registry/payment-access-pins/slips/", views.payment_access_slips, name="payment_access_slips"),
 
     # --- ResultDesk: Academics, Attendance, 5.0 GPA & Transcripts ---
     path("academics/", academic_views.academics_home, name="academics_home"),

@@ -105,7 +105,8 @@
                         </td>
                         <td class="small text-nowrap">{{ payment.payment_datetime|date:"M d, Y H:i" }}</td>
                         <td class="text-nowrap">
-                            <div class="fw-semibold">{{ payment.guardian.name|default:payment.payer_name|default:"—" }}</div>
+                            <div class="fw-semibold">{{ payment.payer_name|default:payment.guardian.name|default:"—" }}</div>
+                            {% if payment.student %}<small style="color: var(--stm-muted);">Student: {{ payment.student.first_name }} {{ payment.student.last_name }} ({{ payment.student.admission_number }})</small><br>{% endif %}
                             {% if payment.payer_name and payment.guardian and payment.payer_name != payment.guardian.name %}
                                 <small style="color: var(--stm-muted);">Payer: {{ payment.payer_name }}</small>
                             {% endif %}

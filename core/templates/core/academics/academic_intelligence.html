@@ -35,10 +35,24 @@
 </div>
 {% if student_analytics %}
 <div class="card mb-4">
-    <div class="card-header fw-bold">Student Performance Overview</div>
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <strong>Student Performance Overview</strong>
+        <details>
+            <summary class="btn btn-sm btn-outline-primary">Filter students</summary>
+            <form method="get" class="row g-2 p-3 border rounded-3 mt-2 bg-body">
+                <input type="hidden" name="term" value="{{ selected_term.id }}">
+                {% if is_school_wide_view %}<input type="hidden" name="class_level" value="all">{% else %}<input type="hidden" name="class_level" value="{{ selected_class.id }}">{% endif %}
+                <div class="col-12"><label class="form-label small">Student name or admission number</label><input class="form-control form-control-sm" name="student_q" value="{{ student_q }}" placeholder="Search student"></div>
+                {% if class_level_view %}<div class="col-12"><label class="form-label small">Diagnostic indicator</label><select class="form-select form-select-sm" name="indicator"><option value="">All indicators</option>{% for option in indicator_options %}<option value="{{ option }}" {% if indicator_filter == option %}selected{% endif %}>{{ option }}</option>{% endfor %}</select></div>{% endif %}
+                <div class="col-6"><label class="form-label small">Minimum percentage</label><input type="number" min="0" max="100" step="0.01" class="form-control form-control-sm" name="min_percentage" value="{{ min_percentage }}"></div>
+                <div class="col-6"><label class="form-label small">Maximum percentage</label><input type="number" min="0" max="100" step="0.01" class="form-control form-control-sm" name="max_percentage" value="{{ max_percentage }}"></div>
+                <div class="col-12 d-flex gap-2"><button class="btn btn-sm btn-primary" type="submit">Apply filters</button><a class="btn btn-sm btn-outline-secondary" href="?term={{ selected_term.id }}&class_level={% if is_school_wide_view %}all{% else %}{{ selected_class.id }}{% endif %}">Reset</a></div>
+            </form>
+        </details>
+    </div>
     <div class="table-responsive"><table class="table table-hover align-middle mb-0">
         <thead><tr><th>Student</th><th>{% if class_level_view %}Overall Percentage{% else %}Assigned Subject Average{% endif %}</th>{% if class_level_view %}<th>Term GPA</th><th>Diagnostic Indicator</th>{% else %}<th>Completed Assigned Subjects</th>{% endif %}</tr></thead>
-        <tbody>{% for item in student_analytics %}<tr><td>{{ item.student.first_name }} {{ item.student.last_name }}</td><td>{{ item.percentage }}%</td>{% if class_level_view %}<td>{{ item.gpa }}</td><td>{{ item.insight|default:"—" }}</td>{% else %}<td>{{ item.subject_count }}</td>{% endif %}</tr>{% endfor %}</tbody>
+        <tbody>{% for item in student_analytics %}<tr><td>{{ item.student.first_name }} {{ item.student.last_name }}</td><td>{{ item.percentage }}%</td>{% if class_level_view %}<td>{{ item.gpa }}</td><td>{{ item.insight|default:"—" }}</td>{% else %}<td>{{ item.subject_count }}</td>{% endif %}</tr>{% empty %}<tr><td colspan="5" class="text-center text-muted py-3">No students match the selected filters.</td></tr>{% endfor %}</tbody>
     </table></div>
 </div>
 {% endif %}

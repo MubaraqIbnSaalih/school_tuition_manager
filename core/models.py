@@ -163,14 +163,14 @@ def create_or_save_staff_profile(sender, instance, created, **kwargs):
         default_role = StaffProfile.ROLE_OWNER if instance.is_superuser else StaffProfile.ROLE_BURSAR
         StaffProfile.objects.create(
             user=instance,
-            school=School.objects.first(),
+            school=None,
             role=default_role,
         )
     else:
         StaffProfile.objects.get_or_create(
             user=instance,
             defaults={
-                "school": School.objects.first(),
+                "school": None,
                 "role": StaffProfile.ROLE_OWNER if instance.is_superuser else StaffProfile.ROLE_BURSAR,
             },
         )
@@ -229,7 +229,10 @@ class Student(models.Model):
         (GENDER_FEMALE, "Female"),
     )
 
-    guardian = models.ForeignKey(Guardian, on_delete=models.CASCADE, related_name="students")
+    guardian = models.ForeignKey(
+        Guardian, on_delete=models.SET_NULL, related_name="students",
+        null=True, blank=True,
+    )
     class_level = models.ForeignKey(
         ClassLevel,
         on_delete=models.SET_NULL,
@@ -250,6 +253,34 @@ class Student(models.Model):
 
     def __str__(self):
         return f"{self.first_name} {self.last_name} ({self.admission_number})"
+
+
+class PaymentAccessPIN(models.Model):
+    """Encrypted, retrievable Payment Access PIN for one student."""
+    student = models.OneToOneField(Student, on_delete=models.CASCADE, related_name="payment_access_pin")
+    encrypted_pin = models.TextField()
+    generated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="generated_payment_pins")
+    updated_at = models.DateTimeField(auto_now=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_revealed_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return f"Payment Access PIN — {self.student.admission_number}"
+
+
+class PaymentAccessPINLog(models.Model):
+    ACTION_GENERATED = "GENERATED"
+    ACTION_REVEALED = "REVEALED"
+    ACTION_RESET = "RESET"
+    ACTION_PRINTED = "PRINTED"
+    ACTION_CHOICES = [(value, value.title()) for value in (ACTION_GENERATED, ACTION_REVEALED, ACTION_RESET, ACTION_PRINTED)]
+    student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="payment_pin_logs")
+    action = models.CharField(max_length=20, choices=ACTION_CHOICES)
+    performed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+    performed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-performed_at"]
 
 
 class AcademicSession(models.Model):
@@ -415,6 +446,13 @@ class Payment(models.Model):
         null=True,
         blank=True,
     )
+    student = models.ForeignKey(
+        Student,
+        on_delete=models.PROTECT,
+        related_name="payments",
+        null=True,
+        blank=True,
+    )
     payer_name = models.CharField(max_length=255, blank=True, null=True)
     amount = models.DecimalField(max_digits=12, decimal_places=2)
     payment_datetime = models.DateTimeField(default=timezone.now)
@@ -474,6 +512,9 @@ class PaymentAllocation(models.Model):
     def clean(self):
         if self.amount_allocated is not None and self.amount_allocated <= Decimal("0.00"):
             raise ValidationError("Allocated amount must be greater than zero.")
+        if self.payment_id and self.payment.student_id and self.student_fee_id:
+            if self.payment.student_id != self.student_fee.student_id:
+                raise ValidationError("A student-focused payment can only be allocated to that student's fee records.")
 
     def __str__(self):
         return f"NGN {self.amount_allocated} for {self.student_fee.student.first_name}"
