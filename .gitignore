@@ -8,10 +8,13 @@
 *.sqlite3-*
 *.db
 *.db-*
+*.sqlite3.*
+db.sqlite3.backup*
 
 # Python bytecode and virtual environments
 __pycache__/
 *.py[cod]
+*.pyo
 *$py.class
 .venv/
 venv/
