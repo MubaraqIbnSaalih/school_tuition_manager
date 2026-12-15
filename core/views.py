@@ -90,7 +90,7 @@ from .services import (
     verify_paystack_transaction,
     void_payment,
 )
-from .workspace_guards import require_registry_access
+from .workspace_guards import require_registry_access, require_bursary_access
 
 
 def _xlsx_response(content: bytes, filename: str) -> HttpResponse:
@@ -158,6 +158,7 @@ def _get_filtered_payments(request):
 
 # --- Dashboard & School ---
 @login_required
+@require_bursary_access
 def dashboard(request):
     school = School.objects.first()
     if not school:
@@ -236,6 +237,7 @@ def dashboard(request):
 
 
 @login_required
+@require_bursary_access
 def add_school(request):
     if request.method == "POST":
         form = SchoolForm(request.POST, request.FILES)
@@ -248,12 +250,14 @@ def add_school(request):
 
 
 @login_required
+@require_bursary_access
 def school_list(request):
     schools = School.objects.all()
     return render(request, "school_list.html", {"schools": schools})
 
 
 @login_required
+@require_bursary_access
 def school_detail(request, school_id):
     school = get_object_or_404(School, id=school_id)
     classes = ClassLevel.objects.filter(school=school)
@@ -262,6 +266,7 @@ def school_detail(request, school_id):
 
 # --- Classes & Students ---
 @login_required
+@require_bursary_access
 def class_detail(request, class_id):
     class_level = get_object_or_404(ClassLevel, id=class_id)
     school = class_level.school or School.objects.first()
@@ -466,6 +471,7 @@ def class_detail(request, class_id):
 
 
 @login_required
+@require_bursary_access
 def export_class_students(request, class_id):
     class_level = get_object_or_404(ClassLevel, id=class_id)
     school = class_level.school or School.objects.first()
@@ -1115,8 +1121,10 @@ def student_detail(request, student_id):
         total_paid += fee.paid
 
     bank_accounts = BankAccount.objects.filter(is_active=True)
-    desk = (request.GET.get("desk") or "bursary").strip().lower()
-    active_workspace = "registry" if desk == "registry" else "bursary"
+    can_finance = user_can_manage_finance(request.user)
+    default_desk = "bursary" if can_finance else "registry"
+    desk = (request.GET.get("desk") or default_desk).strip().lower()
+    active_workspace = "bursary" if (desk == "bursary" and can_finance) else "registry"
 
     context = {
         "student": student,
@@ -1125,7 +1133,7 @@ def student_detail(request, student_id):
         "total_paid": total_paid,
         "outstanding_balance": total_owed - total_paid,
         "bank_accounts": bank_accounts,
-        "can_manage_finance": user_can_manage_finance(request.user),
+        "can_manage_finance": can_finance,
         "can_manage_student_status": user_can_manage_student_status(request.user),
         "status_choices": Student.STATUS_CHOICES,
         "active_workspace": active_workspace,
@@ -1171,6 +1179,7 @@ def update_student_status(request, student_id):
 
 
 @login_required
+@require_bursary_access
 def record_student_payment(request, student_id):
     if not user_can_manage_finance(request.user):
         messages.error(request, "Your role does not have permission to record payments.")
@@ -1255,6 +1264,7 @@ def record_student_payment(request, student_id):
 
 
 @login_required
+@require_bursary_access
 def assign_fee(request, student_id):
     student = get_object_or_404(Student, id=student_id)
     if request.method == "POST":
@@ -1290,6 +1300,7 @@ def assign_fee(request, student_id):
 
 # --- Payments & Allocations ---
 @login_required
+@require_bursary_access
 def payment_list(request):
     qs, query, method_filter, status_filter, bank_filter = _get_filtered_payments(request)
     payments = list(qs)
@@ -1316,6 +1327,7 @@ def payment_list(request):
 
 
 @login_required
+@require_bursary_access
 def export_payments_csv(request):
     qs, query, method_filter, status_filter, bank_filter = _get_filtered_payments(request)
     rows = []
@@ -1354,6 +1366,7 @@ def export_payments_csv(request):
 
 
 @login_required
+@require_bursary_access
 def allocate_payment(request, payment_id):
     payment = get_object_or_404(
         Payment.objects.select_related("guardian", "bank_account").prefetch_related(
@@ -1458,6 +1471,7 @@ def allocate_payment(request, payment_id):
 
 
 @login_required
+@require_bursary_access
 def payment_detail(request, payment_id):
     payment = get_object_or_404(
         Payment.objects.select_related("guardian", "bank_account", "recorded_by", "voided_by"),
@@ -1475,6 +1489,7 @@ def payment_detail(request, payment_id):
 
 
 @login_required
+@require_bursary_access
 def void_payment_view(request, payment_id):
     """Void a payment with a reason instead of permanently deleting ledger history."""
     if not user_can_void_payments(request.user):
@@ -1497,18 +1512,21 @@ def void_payment_view(request, payment_id):
 
 
 @login_required
+@require_bursary_access
 def delete_payment(request, payment_id):
     return void_payment_view(request, payment_id)
 
 
 # --- Fees Setup ---
 @login_required
+@require_bursary_access
 def fee_category_list(request):
     categories = FeeCategory.objects.all()
     return render(request, "fee_category_list.html", {"categories": categories})
 
 
 @login_required
+@require_bursary_access
 def add_fee_category(request):
     if request.method == "POST":
         form = FeeCategoryForm(request.POST)
@@ -1524,6 +1542,7 @@ def add_fee_category(request):
 
 
 @login_required
+@require_bursary_access
 def edit_fee_category(request, category_id):
     category = get_object_or_404(FeeCategory, id=category_id)
     if request.method == "POST":
@@ -1539,6 +1558,7 @@ def edit_fee_category(request, category_id):
 
 # --- School Settings ---
 @login_required
+@require_bursary_access
 def school_settings(request):
     school = School.objects.first()
 
@@ -1593,6 +1613,7 @@ def school_settings(request):
 
 # --- Uniform & Supply Inventory ---
 @login_required
+@require_bursary_access
 def inventory_list(request):
     school = School.objects.first()
 
@@ -1699,6 +1720,7 @@ def paystack_webhook(request):
 
 # --- Reports, Debtors & Term Rollovers ---
 @login_required
+@require_bursary_access
 def financial_reports(request):
     school = School.objects.first()
     terms = get_ordered_terms(school=school)
@@ -1797,6 +1819,7 @@ def financial_reports(request):
 
 
 @login_required
+@require_bursary_access
 def debtors_list(request):
     school = School.objects.first()
     ordered_terms = get_ordered_terms(school=school)
@@ -1882,12 +1905,14 @@ def debtors_list(request):
 
 
 @login_required
+@require_bursary_access
 def record_payment_start(request):
     classes = ClassLevel.objects.all()
     return render(request, "record_payment_start.html", {"classes": classes})
 
 
 @login_required
+@require_bursary_access
 def edit_student_fee(request, fee_id):
     fee = get_object_or_404(StudentFee, id=fee_id)
     if request.method == "POST":
@@ -1913,6 +1938,7 @@ def edit_student_fee(request, fee_id):
 
 
 @login_required
+@require_bursary_access
 def print_receipt(request, payment_id):
     payment = get_object_or_404(
         Payment.objects.select_related("guardian", "bank_account"), id=payment_id
@@ -1929,6 +1955,7 @@ def print_receipt(request, payment_id):
 
 
 @login_required
+@require_bursary_access
 def generate_invoices(request, class_id):
     class_level = get_object_or_404(ClassLevel, id=class_id)
 
@@ -1983,6 +2010,7 @@ def generate_invoices(request, class_id):
 
 
 @login_required
+@require_bursary_access
 def print_class_bills(request, class_id):
     class_level = get_object_or_404(ClassLevel, id=class_id)
     students = Student.objects.filter(class_level=class_level).prefetch_related("fees__category", "fees__term")
@@ -2006,6 +2034,7 @@ def _default_payer_email(student: Student, submitted_email: str = "") -> str:
 
 
 @login_required
+@require_bursary_access
 @require_POST
 def paystack_initialize(request, student_id):
     if not user_can_manage_finance(request.user):

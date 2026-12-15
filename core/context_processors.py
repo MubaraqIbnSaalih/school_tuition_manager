@@ -98,12 +98,11 @@ def workspace_context(request):
 
     profile = getattr(user, "staff_profile", None) or getattr(user, "staffprofile", None)
     school = profile.school if (profile and profile.school) else School.objects.first()
-    finance_role = get_user_role(user)
     academic_role = get_academic_role(user)
     effective_role = (
         StaffProfile.ROLE_OWNER
         if user.is_superuser
-        else (profile.role if profile else finance_role)
+        else ((getattr(profile, "role", "") or "").strip())
     )
 
     ordered_terms = get_ordered_terms(school=school)
@@ -115,10 +114,10 @@ def workspace_context(request):
     is_owner = bool(user.is_superuser or effective_role == StaffProfile.ROLE_OWNER)
 
     can_bursary = bursary_enabled and (
-        is_owner or effective_role == StaffProfile.ROLE_BURSAR or user_can_manage_finance(user)
+        is_owner or effective_role == StaffProfile.ROLE_BURSAR
     )
     can_registry = (
-        is_owner or effective_role == StaffProfile.ROLE_REGISTRAR or user_can_manage_student_status(user)
+        is_owner or effective_role == StaffProfile.ROLE_REGISTRAR
     )
     can_academics = academics_enabled and (
         is_owner
@@ -142,26 +141,22 @@ def workspace_context(request):
     desk_param = (request.GET.get("desk") or "").strip().lower()
     path_ws = _resolve_active_workspace(getattr(request, "path", ""))
 
-    if desk_param in VALID_WORKSPACES:
+    if desk_param in allowed_workspaces:
         active_workspace = desk_param
-        if session is not None and session.get("active_workspace") != active_workspace:
-            session["active_workspace"] = active_workspace
-    elif path_ws in VALID_WORKSPACES:
+    elif path_ws in allowed_workspaces:
         active_workspace = path_ws
-        if session is not None and session.get("active_workspace") != active_workspace:
-            session["active_workspace"] = active_workspace
     else:
         session_ws = session.get("active_workspace") if session is not None else None
-        if session_ws in VALID_WORKSPACES:
+        if session_ws in allowed_workspaces:
             active_workspace = session_ws
         else:
             active_workspace = _default_role_workspace(effective_role)
-            if session is not None:
-                session["active_workspace"] = active_workspace
 
     if allowed_workspaces and active_workspace not in allowed_workspaces:
         active_workspace = allowed_workspaces[0]
-        if session is not None and session.get("active_workspace") != active_workspace:
+
+    if session is not None and active_workspace in VALID_WORKSPACES:
+        if session.get("active_workspace") != active_workspace:
             session["active_workspace"] = active_workspace
 
     can_switch_workspace = is_owner
@@ -173,8 +168,8 @@ def workspace_context(request):
         "ws_can_bursary": can_bursary,
         "ws_can_registry": can_registry,
         "ws_can_academics": can_academics,
-        "ws_can_manage_finance": user_can_manage_finance(user),
-        "ws_can_manage_registration": user_can_manage_student_status(user),
+        "ws_can_manage_finance": can_bursary and user_can_manage_finance(user),
+        "ws_can_manage_registration": can_registry and user_can_manage_student_status(user),
         "ws_can_override_academics": can_override_academics(user),
         "ws_can_view_reports": can_view_broadsheets_and_reports(user),
         "ws_ordered_terms": ordered_terms,

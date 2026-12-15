@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load humanize %}
 
-{% block title %}{{ student.first_name }} {{ student.last_name }} — Student Ledger | TAMS{% endblock %}
+{% block title %}{{ student.first_name }} {{ student.last_name }} — {% if ws_can_bursary %}Student Ledger{% else %}Student Profile{% endif %} | TAMS{% endblock %}
 
 {% block content %}
 <div class="card border-0 mb-4 tams-hero-gradient">
@@ -12,18 +12,30 @@
             </span>
             <h2 class="mb-1 fw-bold text-white">{{ student.first_name }} {{ student.middle_name }} {{ student.last_name }}</h2>
             <p class="mb-0 small text-white text-opacity-75">
-                Class: <strong class="text-white">{{ student.class_level.name }}</strong> &bull;
+                Class: <strong class="text-white">{{ student.class_level.name|default:"Unassigned" }}</strong> &bull;
                 Guardian: <strong class="text-white">{{ student.guardian.name|default:"—" }}</strong>
                 {% if student.guardian.phone_number %} ({{ student.guardian.phone_number }}){% endif %}
             </p>
         </div>
         <div class="d-flex flex-wrap gap-2">
-            <a href="{% url 'assign_fee' student.id %}" class="btn btn-sm btn-light text-dark fw-semibold">
-                + Assign Fee
-            </a>
-            <a href="{% url 'class_detail' student.class_level.id %}" class="btn btn-sm btn-outline-light fw-semibold">
-                &larr; Back to {{ student.class_level.name }}
-            </a>
+            {% if ws_can_bursary and can_manage_finance %}
+                <a href="{% url 'assign_fee' student.id %}" class="btn btn-sm btn-light text-dark fw-semibold">
+                    + Assign Fee
+                </a>
+            {% endif %}
+            {% if ws_can_bursary and student.class_level %}
+                <a href="{% url 'class_detail' student.class_level.id %}" class="btn btn-sm btn-outline-light fw-semibold">
+                    &larr; Back to {{ student.class_level.name }} Ledger
+                </a>
+            {% elif ws_can_registry %}
+                <a href="{% url 'student_list' %}{% if student.class_level %}?class_id={{ student.class_level.id }}{% endif %}" class="btn btn-sm btn-outline-light fw-semibold">
+                    &larr; Back to Term Roster
+                </a>
+            {% else %}
+                <a href="{% url 'desk_home' %}" class="btn btn-sm btn-outline-light fw-semibold">
+                    &larr; Back
+                </a>
+            {% endif %}
         </div>
     </div>
 </div>
@@ -34,13 +46,13 @@
             <span class="small text-uppercase fw-semibold d-block" style="color: var(--stm-muted);">Enrollment Status</span>
             {% if student.status == "ACTIVE" %}
                 <span class="badge bg-success fs-6 mt-1">Active</span>
-                <span class="small ms-2" style="color: var(--stm-muted);">Included in new term billing &amp; balance rollovers</span>
+                <span class="small ms-2" style="color: var(--stm-muted);">Included in active term roster{% if ws_can_bursary %}, billing &amp; balance rollovers{% endif %}</span>
             {% elif student.status == "WITHDRAWN" %}
                 <span class="badge bg-danger fs-6 mt-1">Withdrawn</span>
-                <span class="small ms-2" style="color: var(--stm-muted);">Excluded from future invoices &amp; rollovers; historical ledger preserved</span>
+                <span class="small ms-2" style="color: var(--stm-muted);">Excluded from active roster{% if ws_can_bursary %}, future invoices &amp; rollovers; historical ledger preserved{% endif %}</span>
             {% else %}
                 <span class="badge bg-secondary fs-6 mt-1">Graduated</span>
-                <span class="small ms-2" style="color: var(--stm-muted);">Alumni record; excluded from future invoices &amp; rollovers</span>
+                <span class="small ms-2" style="color: var(--stm-muted);">Alumni record; excluded from active roster{% if ws_can_bursary %}, future invoices &amp; rollovers{% endif %}</span>
             {% endif %}
         </div>
 
@@ -58,12 +70,13 @@
         </form>
         {% else %}
         <span class="badge" style="background-color: var(--stm-surface-alt); color: var(--stm-muted); border: 1px solid var(--stm-border);">
-            Sign in as Bursar or Registrar to change status
+            Sign in as Registrar or Owner to change status
         </span>
         {% endif %}
     </div>
 </div>
 
+{% if ws_can_bursary %}
 <div class="row g-3 mb-4 tabular-nums">
     <div class="col-12 col-md-4">
         <div class="card h-100" style="border-left: 4px solid var(--school-primary) !important;">
@@ -111,7 +124,9 @@
                         <th class="text-end">Net Fee</th>
                         <th class="text-end">Paid</th>
                         <th class="text-end">Balance</th>
-                        <th class="text-end">Action</th>
+                        {% if can_manage_finance %}
+                            <th class="text-end">Action</th>
+                        {% endif %}
                     </tr>
                 </thead>
                 <tbody>
@@ -129,18 +144,20 @@
                         <td class="text-end text-nowrap" style="color: var(--stm-muted);">&#8358;{{ fee.discount_amount|intcomma }}</td>
                         <td class="text-end fw-semibold text-nowrap">&#8358;{{ fee.net_amount|intcomma }}</td>
                         <td class="text-end text-success fw-medium text-nowrap">&#8358;{{ fee.paid|intcomma }}</td>
-                        <td class="text-end text-nowrap {% if fee.balance > 0 %}text-danger fw-bold{% else %}{% endif %}" {% if fee.balance <= 0 %}style="color: var(--stm-muted);"{% endif %}>
+                        <td class="text-end text-nowrap {% if fee.balance > 0 %}text-danger fw-bold{% endif %}" {% if fee.balance <= 0 %}style="color: var(--stm-muted);"{% endif %}>
                             &#8358;{{ fee.balance|intcomma }}
                         </td>
+                        {% if can_manage_finance %}
                         <td class="text-end text-nowrap">
                             <a href="{% url 'edit_student_fee' fee.id %}" class="btn btn-sm btn-outline-secondary">
                                 Edit
                             </a>
                         </td>
+                        {% endif %}
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="9" class="text-center py-4" style="color: var(--stm-muted);">No fees assigned to this student yet.</td>
+                        <td colspan="{% if can_manage_finance %}9{% else %}8{% endif %}" class="text-center py-4" style="color: var(--stm-muted);">No fees assigned to this student yet.</td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -234,9 +251,7 @@
         </div>
     </div>
 </div>
-{% endif %}
 
-{% if can_manage_finance and outstanding_balance > 0 %}
 <div class="card" style="border-left: 4px solid #10b981 !important;">
     <div class="card-header p-3 p-md-4">
         <h5 class="mb-0 fw-bold">Record Payment &amp; Exact Fee Allocation</h5>
@@ -346,9 +361,11 @@
     </div>
 </div>
 {% endif %}
+{% endif %}
 {% endblock %}
 
 {% block extra_scripts %}
+{% if ws_can_bursary and can_manage_finance %}
 <script>
 (function () {
     const totalInput = document.getElementById("totalAmountInput");
@@ -423,4 +440,5 @@ if (psInvoiceSelect && psAmountInput) {
     });
 }
 </script>
+{% endif %}
 {% endblock %}

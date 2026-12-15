@@ -1444,9 +1444,10 @@ def build_result_insight(
             "verdict": _resolve_verdict_label("masked_weakness", school),
             "tone": "warning",
             "message": (
-                f"Your {overall_pct}% average looks steady overall, yet your {term_gpa} GPA shows "
-                f"high marks in one or two subjects are covering up {f9_count} F9 grade(s) in others. "
-                f"Passing every subject is key to raising your GPA."
+                f"Your {overall_pct}% average may hide differences in performance between subjects. "
+                f"Your {term_gpa} GPA suggests that some lower-scoring subjects may be pulling down "
+                f"your overall standing. Review the individual subject results and prioritise support "
+                f"where it is most needed."
             ),
         }
     if overall_pct < Decimal("50.00") and term_gpa >= Decimal("2.00") and f9_count == 0:
@@ -1454,9 +1455,9 @@ def build_result_insight(
             "verdict": _resolve_verdict_label("close_to_credit", school),
             "tone": "info",
             "message": (
-                f"Your {overall_pct}% average sits just under 50%, while your {term_gpa} GPA shows you are "
-                f"close to credit level across all {total_subjects} subjects with no F9 grades. "
-                f"Steady extra effort across subjects will lift both marks."
+                f"Your {overall_pct}% average is below 50%, but none of the recorded subjects is currently "
+                f"graded F9. Focus on the subjects with the lowest marks and work towards raising them "
+                f"into the credit range."
             ),
         }
     if overall_pct >= Decimal("65.00") and term_gpa >= Decimal("3.50"):

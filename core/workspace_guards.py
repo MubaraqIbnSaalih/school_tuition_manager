@@ -16,33 +16,39 @@ def get_effective_role(user) -> str:
     if user.is_superuser:
         return StaffProfile.ROLE_OWNER
     profile = getattr(user, "staff_profile", None) or getattr(user, "staffprofile", None)
-    return profile.role if profile else StaffProfile.ROLE_BURSAR
+    return (getattr(profile, "role", "") or "").strip()
+
+
+def _redirect_to_user_home(request, role: str):
+    if role == StaffProfile.ROLE_REGISTRAR:
+        _set_workspace(request, "registry")
+        return redirect("student_list")
+    if role in (StaffProfile.ROLE_TEACHER, StaffProfile.ROLE_HEAD_TEACHER, StaffProfile.ROLE_VIEWER):
+        _set_workspace(request, "academics")
+        return redirect("academics_home")
+    if role == StaffProfile.ROLE_BURSAR:
+        _set_workspace(request, "bursary")
+        return redirect("dashboard")
+    return redirect("desk_home")
 
 
 def require_bursary_access(view_func):
+    """Exclusive to Bursar, Owner, and Superuser."""
     @wraps(view_func)
     def _wrapped(request, *args, **kwargs):
         school = School.objects.first()
         role = get_effective_role(request.user)
+        is_owner = bool(request.user.is_superuser or role == StaffProfile.ROLE_OWNER)
 
         if school and not school.enable_bursary_module:
             messages.warning(request, "BursarDesk (Fee & Ledger Module) is not enabled for this school.")
-            if school.enable_academics_module and request.user.is_authenticated:
-                _set_workspace(request, "academics")
-                return redirect("academics_home")
-            if role == StaffProfile.ROLE_REGISTRAR:
-                _set_workspace(request, "registry")
-            return redirect("desk_home")
+            if is_owner:
+                return redirect("desk_home")
+            return _redirect_to_user_home(request, role)
 
-        if role in (StaffProfile.ROLE_TEACHER, StaffProfile.ROLE_HEAD_TEACHER):
-            _set_workspace(request, "academics")
-            messages.info(request, "Your role uses ResultDesk (Academic & Reporting Module).")
-            return redirect("academics_home")
-
-        if role == StaffProfile.ROLE_REGISTRAR:
-            _set_workspace(request, "registry")
-            messages.info(request, "Your role uses RegistryDesk.")
-            return redirect("desk_home")
+        if not (is_owner or role == StaffProfile.ROLE_BURSAR):
+            messages.error(request, "Access denied: BursarDesk is restricted to Bursary staff and School Owners.")
+            return _redirect_to_user_home(request, role)
 
         _set_workspace(request, "bursary")
         return view_func(request, *args, **kwargs)
@@ -51,16 +57,15 @@ def require_bursary_access(view_func):
 
 
 def require_registry_access(view_func):
+    """Exclusive to Registrar, Owner, and Superuser."""
     @wraps(view_func)
     def _wrapped(request, *args, **kwargs):
         role = get_effective_role(request.user)
-        if role in (StaffProfile.ROLE_TEACHER, StaffProfile.ROLE_BURSAR):
-            if role == StaffProfile.ROLE_BURSAR:
-                _set_workspace(request, "bursary")
-            elif role == StaffProfile.ROLE_TEACHER:
-                _set_workspace(request, "academics")
-            messages.info(request, "You do not have access to RegistryDesk settings.")
-            return redirect("desk_home")
+        is_owner = bool(request.user.is_superuser or role == StaffProfile.ROLE_OWNER)
+
+        if not (is_owner or role == StaffProfile.ROLE_REGISTRAR):
+            messages.error(request, "Access denied: RegistryDesk is restricted to the Registrar and School Owners.")
+            return _redirect_to_user_home(request, role)
 
         _set_workspace(request, "registry")
         return view_func(request, *args, **kwargs)
@@ -69,28 +74,27 @@ def require_registry_access(view_func):
 
 
 def require_academics_access(view_func):
+    """Exclusive to Academic staff (Teachers, Head Teacher, Viewer), Owner, and Superuser."""
     @wraps(view_func)
     def _wrapped(request, *args, **kwargs):
         school = School.objects.first()
         role = get_effective_role(request.user)
+        is_owner = bool(request.user.is_superuser or role == StaffProfile.ROLE_OWNER)
 
         if school and not school.enable_academics_module:
-            messages.warning(request, "ResultDesk (Academic & Reporting Module) is not enabled for this school.")
-            if role == StaffProfile.ROLE_BURSAR:
-                _set_workspace(request, "bursary")
-            elif role == StaffProfile.ROLE_REGISTRAR:
-                _set_workspace(request, "registry")
-            return redirect("desk_home")
+            messages.warning(request, "Academic Desk is not enabled for this school.")
+            if is_owner:
+                return redirect("desk_home")
+            return _redirect_to_user_home(request, role)
 
-        if role == StaffProfile.ROLE_BURSAR:
-            _set_workspace(request, "bursary")
-            messages.info(request, "Your role uses BursarDesk (Fee & Ledger Module).")
-            return redirect("dashboard")
-
-        if role == StaffProfile.ROLE_REGISTRAR:
-            _set_workspace(request, "registry")
-            messages.info(request, "Your role uses RegistryDesk.")
-            return redirect("desk_home")
+        allowed_academic_roles = {
+            StaffProfile.ROLE_TEACHER,
+            StaffProfile.ROLE_HEAD_TEACHER,
+            StaffProfile.ROLE_VIEWER,
+        }
+        if not (is_owner or role in allowed_academic_roles):
+            messages.error(request, "Access denied: Academic Desk is restricted to Academic staff and School Owners.")
+            return _redirect_to_user_home(request, role)
 
         _set_workspace(request, "academics")
         return view_func(request, *args, **kwargs)

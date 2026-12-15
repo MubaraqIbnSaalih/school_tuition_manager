@@ -49,9 +49,12 @@
                class="btn btn-sm btn-light text-dark fw-semibold">
                 Download Roster PDF
             </a>
+           </a>
+            {% if ws_can_bursary %}
             <a href="{% url 'dashboard' %}" class="btn btn-sm btn-outline-light fw-semibold">
                 &larr; Financial Dashboard
             </a>
+            {% endif %}
         </div>
     </div>
 </div>
@@ -242,9 +245,11 @@
                    class="btn btn-sm btn-outline-secondary fw-semibold">
                     PDF Roster ({{ sec.class_level.name }})
                 </a>
+                {% if ws_can_bursary %}
                 <a href="{% url 'class_detail' sec.class_level.id %}" class="btn btn-sm fw-semibold" style="border: 1px solid var(--school-primary); color: var(--stm-ink);">
                     Class Ledger
                 </a>
+                {% endif %}
             </div>
             {% endif %}
         </div>
