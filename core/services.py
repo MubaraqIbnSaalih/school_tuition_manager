@@ -485,11 +485,16 @@ def get_debtors_grouped_by_class(
         fees_qs = fees_qs.filter(term_id=term_id)
     if category_id:
         fees_qs = fees_qs.filter(category_id=category_id)
-    if exclude_rollover:
-        fees_qs = fees_qs.filter(is_rolled_over=False)
+    # Rollover balances are represented by a dedicated fee category; the
+    # StudentFee model does not have an is_rolled_over database field.
+    # Filtering on that nonexistent field raises FieldError at runtime.
+    rollover_category_name = "Previous Term Arrears"
 
     by_student = {}
     for fee in fees_qs:
+        is_roll = fee.category.name.strip().casefold() == rollover_category_name.casefold()
+        if exclude_rollover and is_roll:
+            continue
         bal = get_student_fee_balance(fee)
         if bal <= ZERO:
             continue
@@ -512,7 +517,6 @@ def get_debtors_grouped_by_class(
             },
         )
         paid = get_student_fee_paid_total(fee)
-        is_roll = bool(getattr(fee, "is_rolled_over", False))
         entry["total_billed"] += fee.net_amount
         entry["total_paid"] += paid
         entry["balance"] += bal
@@ -642,6 +646,13 @@ def issue_inventory_to_student(
 ) -> InventoryIssue:
     if quantity <= 0:
         raise ValueError("Quantity issued must be greater than zero.")
+    if item.school_id != (
+        student.class_level.school_id if student.class_level_id else
+        (student.guardian.school_id if student.guardian_id else None)
+    ):
+        raise ValueError("The inventory item and student must belong to the same school.")
+    if term is not None and term.session.school_id != item.school_id:
+        raise ValueError("The selected term must belong to the inventory item's school.")
     if item.stock_quantity < quantity:
         raise ValueError(
             f"Insufficient stock for {item.name}. Available: {item.stock_quantity}, requested: {quantity}."
@@ -655,6 +666,8 @@ def issue_inventory_to_student(
         if not term:
             raise ValueError("Select a Term when billing issued inventory to the student.")
         category = item.category
+        if category and category.school_id != item.school_id:
+            raise ValueError("The inventory fee category must belong to the item's school.")
         if not category:
             category, _ = FeeCategory.objects.get_or_create(
                 school=item.school,
@@ -686,6 +699,9 @@ def issue_inventory_to_student(
         "quantity": quantity,
         "unit_price_at_issue": unit_price_val,
         "issued_by": issued_by,
+        # The model defaults this to True, but unbilled stock issues must
+        # explicitly record False so reports do not treat them as student charges.
+        "billed_to_student": bool(bill_student),
     }
     model_fields = {f.name for f in InventoryIssue._meta.get_fields()}
     if "total_amount" in model_fields:

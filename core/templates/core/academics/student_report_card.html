@@ -278,6 +278,8 @@
             display: none !important;
         }
         .tams-sheet {
+            break-inside: avoid !important;
+            page-break-inside: avoid !important;
             box-shadow: none !important;
             border: 1.25px solid var(--school-primary) !important;
             border-radius: 0 !important;
@@ -567,7 +569,6 @@
                             <th class="text-center">Percentage</th>
                             <th class="text-center">Grade</th>
                             <th class="text-center">Grade Point</th>
-                            <th>Teacher’s Remark</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -586,18 +587,17 @@
                             <td class="text-center tabular-nums">{{ row.percentage }}%</td>
                             <td class="text-center fw-bold {% if row.grade == 'F9' %}text-danger{% endif %}">{{ row.grade }}</td>
                             <td class="text-center tabular-nums">{{ row.grade_point }}</td>
-                            <td class="small">{{ row.remark }}</td>
                         </tr>
                         {% empty %}
                         <tr>
-                            <td colspan="{% if mode == 'midterm' %}8{% else %}10{% endif %}" class="text-center text-muted py-2">No completed subject results are available for this term.</td>
+                            <td colspan="{% if mode == 'midterm' %}7{% else %}9{% endif %}" class="text-center text-muted py-2">No completed subject results are available for this term.</td>
                         </tr>
                         {% endfor %}
                         {% for item in report.pending_subjects %}
                         <tr class="text-muted">
                             <td class="text-center">—</td>
                             <td class="fw-semibold subj-name-cell">{{ item.subject.name }}</td>
-                            <td colspan="{% if mode == 'midterm' %}6{% else %}8{% endif %}" class="small">
+                            <td colspan="{% if mode == 'midterm' %}5{% else %}7{% endif %}" class="small">
                                 <span class="fw-semibold">Result pending.</span>
                                 {% if item.missing_components %}Awaiting {{ item.missing_components|join:", " }}.{% else %}Assessment marks are incomplete.{% endif %}
                             </td>

@@ -227,7 +227,6 @@
                             <th class="text-center">Grade</th>
                             <th class="text-center">GP</th>
                             <th class="text-center">Pos</th>
-                            <th>Remark</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -249,7 +248,6 @@
                                 <td class="text-center" style="color: var(--stm-muted);">—</td>
                                 <td class="text-center" style="color: var(--stm-muted);">—</td>
                                 <td class="text-center" style="color: var(--stm-muted);">—</td>
-                                <td class="small" style="color: var(--stm-muted);">—</td>
                             {% else %}
                                 {% if mode == "midterm" %}
                                     <td class="text-center tabular-nums">{% if r.total is not None %}{{ r.total }}{% else %}—{% endif %}</td>
@@ -263,12 +261,11 @@
                                 <td class="text-center fw-bold">{{ r.grade }}</td>
                                 <td class="text-center tabular-nums">{% if r.grade_point is not None %}{{ r.grade_point }}{% else %}—{% endif %}</td>
                                 <td class="text-center tabular-nums small">{{ r.position_label }}</td>
-                                <td class="small">{{ r.remark }}</td>
                             {% endif %}
                         </tr>
                         {% empty %}
                         <tr>
-                            <td colspan="11" class="text-center py-4" style="color: var(--stm-muted);">No students found for this class and term.</td>
+                            <td colspan="10" class="text-center py-4" style="color: var(--stm-muted);">No students found for this class and term.</td>
                         </tr>
                         {% endfor %}
                     </tbody>
