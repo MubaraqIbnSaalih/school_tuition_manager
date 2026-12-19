@@ -77,6 +77,11 @@ urlpatterns = [
     path("academics/ss1-placement/", academic_views.ss1_stream_placement, name="ss1_stream_placement"),
     path("academics/ss1-placement/export/excel/", academic_views.ss1_stream_placement_export_excel, name="ss1_stream_placement_export_excel"),
     path("academics/ss1-placement/export/pdf/", academic_views.ss1_stream_placement_export_pdf, name="ss1_stream_placement_export_pdf"),
+    path(
+    "school/document-settings/",
+    academic_views.school_document_settings,
+    name="school_document_settings",
+),
 ]
 
 if settings.DEBUG:

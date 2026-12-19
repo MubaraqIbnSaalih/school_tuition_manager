@@ -113,6 +113,39 @@
     </div>
 </div>
 
+<div class="card mb-4">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <strong>Terminal Attendance Summary</strong>
+        <span class="small text-muted">Manual entry for schools that do not maintain daily attendance consistently</span>
+    </div>
+    <div class="card-body">
+        <p class="small text-muted">Attendance appears on terminal reports only. Each school day counts as two sessions, so Times School Opened must be even. Manual figures take priority over the daily register for that student and term.</p>
+        {% if can_mark %}
+        <form method="POST">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="save_manual_term_attendance">
+            <input type="hidden" name="term_id" value="{{ selected_term.id }}">
+            <input type="hidden" name="class_level_id" value="{{ selected_class.id }}">
+            <input type="hidden" name="attendance_period" value="terminal">
+            <div class="table-responsive"><table class="table table-sm table-hover align-middle">
+                <thead><tr><th>Student</th><th>Admission No.</th><th style="min-width:150px">Times School Opened</th><th style="min-width:130px">Times Present</th><th>Source</th></tr></thead>
+                <tbody>{% for row in manual_attendance_rows %}<tr>
+                    <td class="fw-semibold">{{ row.student.first_name }} {{ row.student.last_name }}</td><td class="small text-muted">{{ row.student.admission_number }}</td>
+                    <td><input type="number" min="0" max="200" step="2" class="form-control form-control-sm" name="opened_{{ row.student.id }}" value="{{ row.opened }}"></td>
+                    <td><input type="number" min="0" max="200" step="1" class="form-control form-control-sm" name="present_{{ row.student.id }}" value="{{ row.present }}"></td>
+                    <td>{% if row.is_manual %}<span class="badge bg-success">Manual</span>{% else %}<span class="text-muted small">Daily register / blank</span>{% endif %}</td>
+                </tr>{% empty %}<tr><td colspan="5" class="text-center text-muted">No active students in this class.</td></tr>{% endfor %}</tbody>
+            </table></div>
+            <div class="d-flex flex-wrap justify-content-between gap-2"><small class="text-muted">Leave both fields blank to skip a student. Times present cannot exceed times school opened.</small><button class="btn btn-sm btn-primary" type="submit">Save Terminal Attendance</button></div>
+        </form>
+        <form method="POST" class="mt-2" onsubmit="return confirm('Remove manual terminal attendance for this class and term? Reports will fall back to eligible daily attendance records.');">
+            {% csrf_token %}<input type="hidden" name="action" value="clear_manual_term_attendance"><input type="hidden" name="term_id" value="{{ selected_term.id }}"><input type="hidden" name="class_level_id" value="{{ selected_class.id }}"><input type="hidden" name="attendance_period" value="terminal">
+            <button type="submit" class="btn btn-sm btn-outline-secondary">Clear Terminal Manual Figures / Use Daily Register</button>
+        </form>
+        {% else %}<p class="text-muted mb-0">You have view-only access to attendance.</p>{% endif %}
+    </div>
+</div>
+
 <div class="card">
     <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
         <strong>Daily Roll Call — {{ selected_class.name }} ({{ selected_date|date:"d M Y" }})</strong>

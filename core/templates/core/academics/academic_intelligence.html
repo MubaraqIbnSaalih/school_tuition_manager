@@ -25,6 +25,16 @@
     <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><div class="small text-muted">{% if is_school_wide_view %}Students Below 50% Overall{% elif class_level_view %}Students Below 50% Overall{% else %}Assigned Subject Results Below 50%{% endif %}</div><div class="fs-3 fw-bold">{{ support_count }}</div></div></div></div>
     <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><div class="small text-muted">{% if is_school_wide_view %}School Average{% elif class_level_view %}Class Average{% else %}Assigned Subject Average{% endif %}</div><div class="fs-3 fw-bold">{% if average_percentage != None %}{{ average_percentage }}%{% else %}—{% endif %}</div></div></div></div>
 </div>
+{% if pathway_analytics %}
+<div class="card mb-4">
+    <div class="card-header fw-bold">Academic Strengths & Suggested Pathways</div>
+    <div class="card-body small text-muted">Cumulative subject-group evidence to support teacher and student discussions. These are guidance indicators, not fixed career or placement decisions.</div>
+    <div class="table-responsive"><table class="table table-hover align-middle mb-0">
+        <thead><tr><th>Student</th><th>Suggested Academic Profile</th><th>Evidence</th><th>Confidence</th><th>Terms Analysed</th></tr></thead>
+        <tbody>{% for item in pathway_analytics %}<tr><td class="fw-semibold">{{ item.student.first_name }} {{ item.student.last_name }}</td><td>{{ item.guidance.title }}{% if item.guidance.cluster_gpas %}<div class="small text-muted mt-1">Quant: {{ item.guidance.cluster_gpas.QUANT }} · Science: {{ item.guidance.cluster_gpas.SCIENCE }} · Commercial: {{ item.guidance.cluster_gpas.COMMERCIAL }} · Arts/Social: {{ item.guidance.cluster_gpas.ARTS_SOCIAL }}</div>{% endif %}</td><td>{{ item.guidance.detail }}</td><td><span class="badge bg-light text-dark border">{{ item.guidance.confidence|default:"Limited evidence" }}</span></td><td>{{ item.guidance.terms_count|default:"Current term" }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+</div>
+{% endif %}
 <div class="card mb-4">
     <div class="card-header fw-bold">Subject Performance Indicators</div>
     <div class="table-responsive"><table class="table table-hover align-middle mb-0">

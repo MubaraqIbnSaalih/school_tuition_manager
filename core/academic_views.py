@@ -14,6 +14,7 @@ from django.utils import timezone
 
 from .academic_services import (
     build_class_broadsheet,
+    build_cumulative_track_guidance,
     build_ss1_stream_placement_sheet,
     build_student_cumulative_transcript,
     build_student_term_report,
@@ -51,6 +52,7 @@ from .models import (
     Term,
     TermEnrollment,
     TermReportRemark,
+    TermAttendanceSummary,
 )
 from .pdf_exports import build_ss1_placement_pdf
 from .services import ZERO, get_ordered_terms
@@ -779,6 +781,13 @@ def attendance_register(request):
         next((c for c in accessible_classes if str(c.id) == str(class_id)), None)
         or (accessible_classes[0] if accessible_classes else None)
     )
+    # A stale mid-term form must never update or clear terminal figures.
+    period_code = TermAttendanceSummary.PERIOD_TERMINAL
+    if request.method == "POST" and request.POST.get("action") in {
+        "save_manual_term_attendance", "clear_manual_term_attendance",
+    } and (request.POST.get("attendance_period") or request.GET.get("attendance_period") or "terminal").lower() != "terminal":
+        messages.error(request, "Attendance is now terminal only. Reload the register before saving.")
+        return redirect(f"{request.path}?term={selected_term.id}&class_level={selected_class.id}" if selected_term and selected_class else request.path)
 
     date_str = request.GET.get("date") or request.POST.get("attendance_date")
     try:
@@ -792,7 +801,59 @@ def attendance_register(request):
         selected_class and can_manage_attendance(request.user, selected_class, term=selected_term)
     )
 
-    if request.method == "POST" and selected_class and selected_term:
+    if request.method == "POST" and selected_class and selected_term and request.POST.get("action") == "save_manual_term_attendance":
+        if not can_mark:
+            messages.error(request, "You do not have permission to edit term attendance for this class.")
+            return redirect("attendance_register")
+        students = _get_students_for_class_term(selected_class, selected_term)
+        errors = []
+        cleaned = []
+        for st in students:
+            raw_opened = (request.POST.get(f"opened_{st.id}") or "").strip()
+            raw_present = (request.POST.get(f"present_{st.id}") or "").strip()
+            if not raw_opened and not raw_present:
+                continue
+            try:
+                opened = int(raw_opened)
+                present = int(raw_present)
+                if opened < 0 or present < 0 or present > opened or opened % 2:
+                    raise ValueError
+            except (TypeError, ValueError):
+                errors.append(f"{st.first_name} {st.last_name}: enter whole numbers, an even Times School Opened value, and Times Present not exceeding school opened.")
+                continue
+            cleaned.append((st, opened, present))
+        if errors:
+            for error in errors[:5]:
+                messages.error(request, error)
+        else:
+            with transaction.atomic():
+                for st, opened, present in cleaned:
+                    TermAttendanceSummary.objects.update_or_create(
+                        student=st,
+                        term=selected_term,
+                        report_period=period_code,
+                        defaults={
+                            "class_level": selected_class,
+                            "times_school_opened": opened,
+                            "times_present": present,
+                            "recorded_by": request.user,
+                        },
+                    )
+            messages.success(request, f"Terminal attendance saved for {len(cleaned)} students in {selected_class.name}.")
+            return redirect(f"{request.path}?term={selected_term.id}&class_level={selected_class.id}&attendance_mode=manual&attendance_period=terminal")
+
+    if request.method == "POST" and selected_class and selected_term and request.POST.get("action") == "clear_manual_term_attendance":
+        if not can_mark:
+            messages.error(request, "You do not have permission to change term attendance source.")
+        else:
+            students = _get_students_for_class_term(selected_class, selected_term)
+            deleted, _ = TermAttendanceSummary.objects.filter(
+                student__in=students, term=selected_term, report_period=period_code
+            ).delete()
+            messages.success(request, f"Removed {deleted} terminal manual attendance records. Reports will use eligible daily registers where available.")
+        return redirect(f"{request.path}?term={selected_term.id}&class_level={selected_class.id}&attendance_mode=manual&attendance_period=terminal")
+
+    if request.method == "POST" and selected_class and selected_term and not request.POST.get("action"):
         if not can_mark:
             messages.error(request, "You do not have permission to mark attendance for this class.")
             return redirect("attendance_register")
@@ -882,6 +943,14 @@ def attendance_register(request):
             selected_class, selected_term, week_start_date=selected_date
         )
 
+    manual_attendance_rows = []
+    if selected_class and selected_term:
+        students = _get_students_for_class_term(selected_class, selected_term)
+        manual_map = {item.student_id: item for item in TermAttendanceSummary.objects.filter(student__in=students, term=selected_term, report_period=period_code)}
+        for st in students:
+            item = manual_map.get(st.id)
+            manual_attendance_rows.append({"student": st, "opened": item.times_school_opened if item else "", "present": item.times_present if item else "", "is_manual": bool(item)})
+
     return render(
         request,
         "core/academics/attendance_register.html",
@@ -897,6 +966,8 @@ def attendance_register(request):
             "day_absent_count": day_absent_count,
             "day_attendance_pct": day_attendance_pct,
             "weekly_register": weekly_register,
+            "manual_attendance_rows": manual_attendance_rows,
+            "manual_attendance_mode": request.GET.get("attendance_mode") == "manual",
         },
     )
 
@@ -1316,6 +1387,51 @@ def subject_broadsheet_view(request):
 
 @login_required
 @require_academics_access
+def school_document_settings(request):
+    """Configure the principal signature and official school stamp used on reports."""
+    school = _get_school(request)
+    if not school:
+        messages.error(request, "No school is assigned to this account.")
+        return redirect("academics_home")
+    scope = get_user_academic_scope(request.user, school)
+    if not scope.get("is_academic_admin"):
+        messages.error(request, "Only school administrators can manage official report branding.")
+        return redirect("academics_home")
+
+    if request.method == "POST":
+        action = request.POST.get("action", "save")
+        if action == "remove_signature":
+            if school.principal_signature:
+                school.principal_signature.delete(save=False)
+                school.save(update_fields=["principal_signature"])
+            messages.success(request, "Principal signature removed.")
+        elif action == "remove_stamp":
+            if school.official_stamp:
+                school.official_stamp.delete(save=False)
+                school.save(update_fields=["official_stamp"])
+            messages.success(request, "Official school stamp removed.")
+        else:
+            changed = []
+            signature = request.FILES.get("principal_signature")
+            stamp = request.FILES.get("official_stamp")
+            if signature:
+                school.principal_signature = signature
+                changed.append("principal_signature")
+            if stamp:
+                school.official_stamp = stamp
+                changed.append("official_stamp")
+            if changed:
+                school.save(update_fields=changed)
+                messages.success(request, "Official report-card branding saved.")
+            else:
+                messages.info(request, "Choose a signature or stamp image to upload.")
+        return redirect("school_document_settings")
+
+    return render(request, "core/academics/school_document_settings.html", {"school": school})
+
+
+@login_required
+@require_academics_access
 def report_card_lookup(request):
     school = _get_school(request)
     ordered_terms = list(get_ordered_terms(school=school))
@@ -1395,6 +1511,13 @@ def student_report_card(request, student_id):
         pr_remark = (request.POST.get("principal_remark") or "").strip()
         next_term_raw = (request.POST.get("next_term_begins") or "").strip()
 
+        # Automatic text belongs to this report mode, while custom remarks
+        # are shared for the term. Never store the generated text as an override.
+        if ct_remark == request.POST.get("auto_class_teacher_remark"):
+            ct_remark = ""
+        if pr_remark == request.POST.get("auto_principal_remark"):
+            pr_remark = ""
+
         remark_obj, _ = TermReportRemark.objects.update_or_create(
             student=student,
             term=selected_term,
@@ -1427,7 +1550,7 @@ def student_report_card(request, student_id):
         messages.success(request, "Report card remarks and next-term resumption date saved.")
         return redirect(f"{request.path}?term={selected_term.id}&mode={mode}")
 
-    report = build_student_term_report(student, selected_term, mode=mode) if selected_term else None
+    report = build_student_term_report(student, selected_term, mode=mode, include_track_guidance=False) if selected_term else None
     if report and selected_term and not report.get("next_term_begins"):
         report["next_term_begins"] = request.session.get(f"next_term_begins_{selected_term.id}", "")
 
@@ -1445,6 +1568,7 @@ def student_report_card(request, student_id):
             "selected_term": selected_term,
             "mode": mode,
             "report": report,
+            "can_manage_documents": bool(scope.get("is_academic_admin")),
         },
     )
 
@@ -1645,6 +1769,7 @@ def academic_intelligence(request):
                         "student": student, "percentage": report["overall_percentage"],
                         "gpa": report.get("term_gpa"),
                         "insight": report.get("result_insight", {}).get("verdict", ""),
+                        "pathway": report.get("track_guidance") or {},
                     })
                     class_level = report.get("class_level")
                     if class_level:
@@ -1684,6 +1809,10 @@ def academic_intelligence(request):
                     "subject_count": len(visible_pcts),
                 })
 
+    pathway_analytics = [
+        {"student": item["student"], "guidance": item.get("pathway")}
+        for item in student_analytics if item.get("pathway")
+    ]
     subject_analytics = list(subject_stats.values())
     for stat in subject_analytics:
         stat["average"] = (stat["total"] / stat["count"]).quantize(Decimal("0.01"))
@@ -1729,6 +1858,7 @@ def academic_intelligence(request):
         "incomplete_count": incomplete_count, "support_count": support_count,
         "average_percentage": average, "subject_analytics": subject_analytics,
         "student_analytics": student_analytics, "class_analytics": class_analytics,
+        "pathway_analytics": pathway_analytics,
         "interventions": interventions,
         "staff_members": responsible_staff.order_by("first_name", "username"),
         "intervention_statuses": AcademicIntervention.STATUS_CHOICES,

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Official Report Branding — TAMS{% endblock %}
+{% block content %}
+<div class="container py-3" style="max-width: 980px;">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+            <h2 class="fw-bold mb-1">Official Report Branding</h2>
+            <p class="text-muted small mb-0">Configure the principal's signature and official school stamp printed on student report cards.</p>
+        </div>
+        <a href="{% url 'academics_home' %}" class="btn btn-sm btn-outline-secondary">Back to Academics</a>
+    </div>
+    <div class="alert alert-info small">Upload transparent PNG files where possible. TAMS will reuse these images on report cards. You can replace or remove either image at any time.</div>
+    <form method="POST" enctype="multipart/form-data" class="card border-0 shadow-sm">
+        {% csrf_token %}<input type="hidden" name="action" value="save">
+        <div class="card-body p-3 p-md-4"><div class="row g-4">
+            <div class="col-12 col-md-6">
+                <label class="form-label fw-semibold">Principal's Signature</label>
+                {% if school.principal_signature %}<div class="border rounded bg-white p-3 mb-2 text-center" style="min-height:100px;"><img src="{{ school.principal_signature.url }}" alt="Current principal signature" style="max-width:100%;max-height:90px;object-fit:contain;"></div>
+                {% else %}<div class="border rounded bg-light p-4 mb-2 text-center text-muted small">No principal signature uploaded.</div>{% endif %}
+                <input type="file" name="principal_signature" class="form-control" accept="image/png,image/jpeg,image/webp">
+                <div class="form-text">Prefer a clean scan on a transparent or white background.</div>
+                {% if school.principal_signature %}<button type="submit" form="removeSignatureForm" class="btn btn-sm btn-outline-danger mt-2">Remove signature</button>{% endif %}
+            </div>
+            <div class="col-12 col-md-6">
+                <label class="form-label fw-semibold">Official School Stamp</label>
+                {% if school.official_stamp %}<div class="border rounded bg-white p-3 mb-2 text-center" style="min-height:100px;"><img src="{{ school.official_stamp.url }}" alt="Current official school stamp" style="max-width:100%;max-height:90px;object-fit:contain;"></div>
+                {% else %}<div class="border rounded bg-light p-4 mb-2 text-center text-muted small">No official stamp uploaded.</div>{% endif %}
+                <input type="file" name="official_stamp" class="form-control" accept="image/png,image/jpeg,image/webp">
+                <div class="form-text">A transparent PNG image usually prints most cleanly.</div>
+                {% if school.official_stamp %}<button type="submit" form="removeStampForm" class="btn btn-sm btn-outline-danger mt-2">Remove stamp</button>{% endif %}
+            </div>
+        </div></div>
+        <div class="card-footer bg-transparent d-flex justify-content-end"><button type="submit" class="btn btn-primary">Save Official Branding</button></div>
+    </form>
+    <form method="POST" id="removeSignatureForm" class="d-none">{% csrf_token %}<input type="hidden" name="action" value="remove_signature"></form>
+    <form method="POST" id="removeStampForm" class="d-none">{% csrf_token %}<input type="hidden" name="action" value="remove_stamp"></form>
+</div>
+{% endblock %}

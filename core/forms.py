@@ -26,6 +26,8 @@ class SchoolForm(forms.ModelForm):
             "phone_number",
             "email",
             "logo",
+            "principal_signature",
+            "official_stamp",
             "primary_color",
             "secondary_color",
             "next_term_begins",
@@ -50,6 +52,8 @@ class SchoolForm(forms.ModelForm):
                 attrs={"class": "form-control", "placeholder": "info@school.edu.ng"}
             ),
             "logo": forms.ClearableFileInput(attrs={"class": "form-control", "accept": "image/*"}),
+            "principal_signature": forms.ClearableFileInput(attrs={"class": "form-control", "accept": "image/*"}),
+            "official_stamp": forms.ClearableFileInput(attrs={"class": "form-control", "accept": "image/*"}),
             "primary_color": forms.TextInput(
                 attrs={"class": "form-control form-control-color", "type": "color"}
             ),

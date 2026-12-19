@@ -1,5 +1,6 @@
 from datetime import timedelta
 from decimal import Decimal, ROUND_HALF_UP
+import re
 
 from django.db.models import Q
 from django.utils import timezone
@@ -10,6 +11,7 @@ from .models import (
     ClassSubject,
     ClassTeacherAssignment,
     DailyAttendance,
+    TermAttendanceSummary,
     School,
     StaffProfile,
     Student,
@@ -457,38 +459,72 @@ def _normalize_binary_units(rec: DailyAttendance | None) -> tuple[Decimal, Decim
     return max_u, max_u, DailyAttendance.STATUS_PRESENT
 
 
-def get_term_attendance_summary(student: Student, term: Term) -> dict:
-    records = list(DailyAttendance.objects.filter(student=student, term=term).order_by("date"))
-    units_obtained = ZERO
-    units_obtainable = ZERO
-    days_present = 0
-    days_absent = 0
+def get_term_attendance_summary(student: Student, term: Term, period: str = "terminal") -> dict:
+    """Terminal attendance only. Skip all register lookups for mid-term."""
+    if (period or "").lower() == "midterm":
+        return {"source": "not_applicable", "period": "midterm", "records_count": 0,
+                "times_school_opened": None, "times_present": None, "percentage": None,
+                "units_obtainable": ZERO, "units_obtained": ZERO, "units_absent": ZERO,
+                "days_present": None, "days_absent": None, "needs_cutoff": False}
 
-    for rec in records:
-        max_u = rec.max_daily_units or Decimal("2.0")
-        got_u = rec.units_present or ZERO
-        units_obtainable += max_u
-        units_obtained += got_u
-        if got_u > ZERO:
-            days_present += 1
-        else:
-            days_absent += 1
+    period = "terminal"
+    period_code = TermAttendanceSummary.PERIOD_TERMINAL
+    manual = TermAttendanceSummary.objects.filter(
+        student=student,
+        term=term,
+        report_period=period_code,
+    ).first()
+    if manual:
+        opened = int(manual.times_school_opened or 0)
+        present = int(manual.times_present or 0)
+        return {
+            "records_count": opened,
+            "times_school_opened": opened,
+            "times_present": present,
+            "units_obtainable": Decimal(opened),
+            "units_obtained": Decimal(present),
+            "units_absent": Decimal(max(0, opened - present)),
+            "days_present": present // 2,
+            "days_absent": max(0, opened - present) // 2,
+            "percentage": (_q1((Decimal(present) / Decimal(opened)) * HUNDRED) if opened else Decimal("0.0")),
+            "source": "manual",
+            "period": period,
+        }
 
-    units_absent = max(ZERO, units_obtainable - units_obtained)
-    percentage = (
-        _q1((units_obtained / units_obtainable) * HUNDRED)
-        if units_obtainable > ZERO
-        else Decimal("0.0")
-    )
+    records_qs = DailyAttendance.objects.filter(student=student, term=term)
+    records = list(records_qs.order_by("date"))
+    times_opened = sum((Decimal(str(rec.max_daily_units or TWO)) for rec in records), ZERO)
+    times_present = sum((Decimal(str(rec.units_present or ZERO)) for rec in records), ZERO)
+    if not records:
+        return {
+            "records_count": 0,
+            "times_school_opened": None,
+            "times_present": None,
+            "units_obtained": ZERO,
+            "units_obtainable": ZERO,
+            "units_absent": ZERO,
+            "days_present": None,
+            "days_absent": None,
+            "percentage": None,
+            "source": "unrecorded",
+            "period": period,
+            "needs_cutoff": False,
+        }
 
+    percentage = (_q1((times_present / times_opened) * HUNDRED) if times_opened > ZERO else Decimal("0.0"))
     return {
         "records_count": len(records),
-        "units_obtained": _q1(units_obtained),
-        "units_obtainable": _q1(units_obtainable),
-        "units_absent": _q1(units_absent),
-        "days_present": days_present,
-        "days_absent": days_absent,
+        "times_school_opened": int(times_opened),
+        "times_present": int(times_present),
+        "units_obtained": _q1(times_present),
+        "units_obtainable": _q1(times_opened),
+        "units_absent": _q1(max(ZERO, times_opened - times_present)),
+        "days_present": int(times_present // TWO),
+        "days_absent": int(max(ZERO, times_opened - times_present) // TWO),
         "percentage": percentage,
+        "source": "daily",
+        "period": period,
+        "needs_cutoff": False,
     }
 
 
@@ -610,6 +646,16 @@ def get_gpa_standing(gpa: Decimal) -> tuple[str, str]:
     return ("Critical Support Needed", "danger")
 
 
+def _attendance_comments(first_name: str) -> tuple[str, ...]:
+    # Also recognise automatic text saved by the previous report form.
+    return (
+        f"{first_name} maintains regular attendance; continued positive conduct and active participation are encouraged.",
+        f"{first_name}'s attendance is fair; greater consistency and active participation are encouraged.",
+        f"{first_name} should improve attendance and maintain consistent engagement with school activities.",
+        "Continued positive conduct, regular attendance and active participation are encouraged.",
+    )
+
+
 def generate_automated_remarks(
     student: Student,
     overall_pct: Decimal,
@@ -619,57 +665,56 @@ def generate_automated_remarks(
     weaknesses: list[dict],
     school: School | None = None,
 ) -> tuple[str, str]:
+    """Generate concise affective/class and cognitive/principal comments.
+
+    The class-teacher comment only uses attendance evidence available to TAMS;
+    it does not invent conduct, punctuality, cooperation or participation records.
+    The principal's comment is based on academic achievement and subject evidence.
+    """
     if school is not None and getattr(school, "enable_auto_remarks", True) is False:
         return ("", "")
 
-    first_name = (student.first_name or "Student").strip()
-    att_pct = Decimal(str(attendance.get("percentage") or Decimal("100.0")))
-    top_names = [s["subject"].name for s in (strengths or [])[:2] if s.get("subject")]
-    weak_names = [w["subject"].name for w in (weaknesses or [])[:2] if w.get("subject")]
+    first_name = (student.first_name or "The student").strip()
+    top_names = [item["subject"].name for item in (strengths or [])[:1] if item.get("subject")]
+    weak_names = [item["subject"].name for item in (weaknesses or [])[:1] if item.get("subject")]
 
-    if overall_pct >= Decimal("75.00") or term_gpa >= Decimal("4.50"):
-        ct_base = (
-            f"{first_name} delivered an outstanding performance this term with strong mastery across subjects"
-            + (f", particularly in {' and '.join(top_names)}." if top_names else ".")
+    source = attendance.get("source")
+    opened = attendance.get("times_school_opened")
+    present = attendance.get("times_present")
+    regular, fair, low, generic = _attendance_comments(first_name)
+    if attendance.get("period") == "midterm":
+        class_remark = f"{first_name} is encouraged to take part in class discussions and complete assignments on time."
+    elif source in {"manual", "daily"} and opened and present is not None:
+        attendance_ratio = Decimal(str(present)) / Decimal(str(opened)) if opened else ZERO
+        if attendance_ratio >= Decimal("0.90"):
+            class_remark = regular
+        elif attendance_ratio >= Decimal("0.75"):
+            class_remark = fair
+        else:
+            class_remark = low
+    else:
+        class_remark = generic
+
+    if overall_pct >= Decimal("75.00"):
+        principal_remark = (
+            f"Excellent academic achievement{', particularly in ' + top_names[0] if top_names else ''}; sustain this standard."
         )
-        pr_base = (
-            f"Commendable academic excellence by {first_name}. Keep up this high standard and aim even higher next term."
+    elif overall_pct >= Decimal("60.00"):
+        principal_remark = (
+            f"Good academic progress; further development is encouraged"
+            f"{', especially in ' + weak_names[0] if weak_names else ''}."
         )
-    elif overall_pct >= Decimal("60.00") or term_gpa >= Decimal("3.50"):
-        ct_base = (
-            f"{first_name} made solid progress this term"
-            + (f", showing strength in {' and '.join(top_names)}" if top_names else "")
-            + (f" while needing extra practice in {' and '.join(weak_names)}" if weak_names else "")
-            + "."
-        )
-        pr_base = (
-            f"Good result overall. With consistent revision and focus on weaker areas, {first_name} can reach distinction level."
-        )
-    elif overall_pct >= Decimal("50.00") or term_gpa >= Decimal("2.50"):
-        ct_base = (
-            f"{first_name} achieved a fair result this term"
-            + (f", with encouraging marks in {' and '.join(top_names)}" if top_names else "")
-            + (f", though {' and '.join(weak_names)} requires closer attention" if weak_names else "")
-            + "."
-        )
-        pr_base = (
-            f"Fair performance. {first_name} is encouraged to stay focused, complete assignments promptly, and seek timely help where needed."
+    elif overall_pct >= Decimal("50.00"):
+        principal_remark = (
+            f"A satisfactory academic foundation has been demonstrated; focused improvement is needed"
+            f"{', particularly in ' + weak_names[0] if weak_names else ''}."
         )
     else:
-        ct_base = (
-            f"{first_name} had a challenging term and needs structured support"
-            + (f", especially in {' and '.join(weak_names)}" if weak_names else "")
-            + "."
+        principal_remark = (
+            f"Academic performance requires significant improvement and targeted support"
+            f"{', especially in ' + weak_names[0] if weak_names else ''}."
         )
-        pr_base = (
-            f"Academic support is advised for {first_name} next term. Closer home-school follow-up and steady study habits are recommended."
-        )
-
-    if attendance.get("records_count", 0) > 0 and att_pct < Decimal("75.0"):
-        ct_base += f" Punctuality and class attendance ({att_pct}%) should also improve next term."
-        pr_base += f" Note that attendance stood at {att_pct}%; regular school attendance is essential."
-
-    return (ct_base.strip(), pr_base.strip())
+    return class_remark, principal_remark
 
 
 def _scheme_max_total(scheme: AssessmentScheme) -> Decimal:
@@ -757,9 +802,7 @@ def _build_placement_cohort_context(
             score, scheme, is_midterm=is_midterm
         )
         if has_score and obtainable > ZERO:
-            class_subj_pcts.setdefault(score.subject_id, []).append(
-                _q2((obtained / obtainable) * HUNDRED)
-            )
+            class_subj_pcts.setdefault(score.subject_id, []).append(_q2(obtained))
 
     class_subj_avg_map = {
         subject_id: _q2(sum(values, ZERO) / Decimal(len(values)))
@@ -768,6 +811,11 @@ def _build_placement_cohort_context(
     }
     class_subj_high_map = {
         subject_id: max(values)
+        for subject_id, values in class_subj_pcts.items()
+        if values
+    }
+    class_subj_low_map = {
+        subject_id: min(values)
         for subject_id, values in class_subj_pcts.items()
         if values
     }
@@ -823,8 +871,28 @@ def _build_placement_cohort_context(
         "class_student_ids": class_student_ids,
         "class_subj_avg_map": class_subj_avg_map,
         "class_subj_high_map": class_subj_high_map,
+        "class_subj_low_map": class_subj_low_map,
+        "class_subj_values_map": class_subj_pcts,
         "rank_by_student_id": rank_by_student_id,
     }
+
+
+def _format_subject_position(marks: list[Decimal], student_mark: Decimal) -> str:
+    if not marks:
+        return "—"
+    rank = 1 + sum(1 for value in marks if value > student_mark)
+    return f"{rank} ({len(marks)})"
+
+
+def _concise_subject_remark(value: str, fallback: str) -> str:
+    """Keep report-card subject remarks to one short sentence."""
+    text = (value or fallback or "").strip()
+    if not text:
+        return ""
+    match = re.search(r"[.!?](?:\s|$)", text)
+    if match:
+        text = text[:match.start() + 1]
+    return text[:160].strip()
 
 
 def build_student_term_report(
@@ -853,6 +921,8 @@ def build_student_term_report(
         class_student_ids = placement_context["class_student_ids"]
         class_subj_avg_map = placement_context["class_subj_avg_map"]
         class_subj_high_map = placement_context["class_subj_high_map"]
+        class_subj_low_map = placement_context.get("class_subj_low_map", {})
+        class_subj_values_map = placement_context.get("class_subj_values_map", {})
     else:
         class_student_ids = (
             list(
@@ -875,9 +945,7 @@ def build_student_term_report(
         for csc in all_class_scores:
             has_s, c_obt, c_max = _score_for_mode(csc, scheme, is_midterm=is_midterm)
             if has_s and c_max > ZERO:
-                class_subj_pcts.setdefault(csc.subject_id, []).append(
-                    _q2((c_obt / c_max) * HUNDRED)
-                )
+                class_subj_pcts.setdefault(csc.subject_id, []).append(_q2(c_obt))
 
         class_subj_avg_map = {
             sid: _q2(sum(vals, ZERO) / Decimal(len(vals)))
@@ -887,6 +955,10 @@ def build_student_term_report(
         class_subj_high_map = {
             sid: max(vals) for sid, vals in class_subj_pcts.items() if vals
         }
+        class_subj_low_map = {
+            sid: min(vals) for sid, vals in class_subj_pcts.items() if vals
+        }
+        class_subj_values_map = class_subj_pcts
 
     score_rows = []
     pending_subjects = []
@@ -935,11 +1007,14 @@ def build_student_term_report(
                 "obtained": _q2(obtained),
                 "obtainable": _q2(obtainable),
                 "percentage": pct,
-                "class_average": class_subj_avg_map.get(subj.id, pct),
-                "class_highest": class_subj_high_map.get(subj.id, pct),
+                "class_average": class_subj_avg_map.get(subj.id),
+                "class_highest": class_subj_high_map.get(subj.id),
+                "class_lowest": class_subj_low_map.get(subj.id),
+                "class_subject_count": len(class_subj_values_map.get(subj.id, [])),
+                "subject_position": _format_subject_position(class_subj_values_map.get(subj.id, []), _q2(obtained)),
                 "grade": letter,
                 "grade_point": _q2(gp),
-                "remark": (sc.teacher_remark if sc.teacher_remark else auto_remark),
+                "remark": auto_remark,
             }
         )
 
@@ -1060,7 +1135,7 @@ def build_student_term_report(
     gpa_delta = _q2(term_gpa - prev_term_gpa) if term_gpa is not None and prev_term_gpa is not None else None
     pct_delta = _q2(overall_pct - prev_term_pct) if overall_pct is not None and prev_term_pct is not None else None
 
-    attendance = get_term_attendance_summary(student, term)
+    attendance = get_term_attendance_summary(student, term, period=mode)
     remarks_obj = TermReportRemark.objects.filter(student=student, term=term).first()
     if results_complete:
         auto_ct_remark, auto_pr_remark = generate_automated_remarks(
@@ -1075,11 +1150,10 @@ def build_student_term_report(
     else:
         auto_ct_remark = "Academic results are pending completion of all required assessments."
         auto_pr_remark = "Final academic comments will be available when all required assessment marks have been entered."
-    effective_ct_remark = (
-        remarks_obj.class_teacher_remark
-        if (remarks_obj and (remarks_obj.class_teacher_remark or "").strip())
-        else auto_ct_remark
-    )
+    saved_ct = (getattr(remarks_obj, "class_teacher_remark", "") or "").strip()
+    if is_midterm and saved_ct in _attendance_comments((student.first_name or "The student").strip()):
+        saved_ct = ""
+    effective_ct_remark = saved_ct or auto_ct_remark
     effective_pr_remark = (
         remarks_obj.principal_remark
         if (remarks_obj and (remarks_obj.principal_remark or "").strip())
@@ -1104,6 +1178,8 @@ def build_student_term_report(
         "mode": "midterm" if is_midterm else "terminal",
         "scheme": scheme,
         "offered_subject_ids": offered_subject_ids,
+        "registered_subject_count": len(offered_subjects),
+        "completed_subject_count": len(score_rows),
         "score_rows": score_rows,
         "total_obtained": _q2(total_obtained),
         "total_obtainable": _q2(total_obtainable),
@@ -1723,57 +1799,56 @@ def build_result_insight(
     if not score_rows:
         return {"verdict": "", "tone": "secondary", "message": ""}
 
-    f9_count = sum(1 for r in score_rows if r.get("grade") == "F9")
-    credit_count = sum(
-        1 for r in score_rows if Decimal(str(r.get("percentage") or 0)) >= Decimal("50.00")
-    )
     total_subjects = len(score_rows)
+    failed_count = sum(1 for row in score_rows if row.get("grade") == "F9")
+    percentages = [Decimal(str(row.get("percentage") or 0)) for row in score_rows]
+    credit_count = sum(1 for value in percentages if value >= Decimal("50.00"))
+    lowest, highest = min(percentages), max(percentages)
+    spread = _q2(highest - lowest)
 
-    if overall_pct >= Decimal("50.00") and term_gpa < Decimal("2.50"):
-        return {
-            "verdict": _resolve_verdict_label("masked_weakness", school),
-            "tone": "warning",
-            "message": (
-                f"Your {overall_pct}% average is stronger than your {term_gpa} GPA suggests. "
-                "This indicates uneven performance across subjects, with some results needing attention. "
-                "Reviewing weaker subjects consistently can help improve your overall standing."
-            ),
-        }
-    if overall_pct < Decimal("50.00") and term_gpa >= Decimal("2.00") and f9_count == 0:
-        return {
-            "verdict": _resolve_verdict_label("close_to_credit", school),
-            "tone": "info",
-            "message": (
-                f"Your {overall_pct}% average sits just under 50%, while your {term_gpa} GPA shows you are "
-                f"close to credit level across all {total_subjects} subjects with no F9 grades. "
-                f"Steady extra effort across subjects will lift both marks."
-            ),
-        }
-    if overall_pct >= Decimal("65.00") and term_gpa >= Decimal("3.50"):
-        return {
-            "verdict": _resolve_verdict_label("strong_balanced", school),
-            "tone": "success",
-            "message": (
-                f"Your {overall_pct}% average and {term_gpa} GPA show strong, steady work across "
-                f"{credit_count} of {total_subjects} subjects. Keep up this habit and build on your top areas."
-            ),
-        }
-    if overall_pct >= Decimal("50.00") and term_gpa >= Decimal("2.50"):
-        return {
-            "verdict": _resolve_verdict_label("steady_progress", school),
-            "tone": "primary",
-            "message": (
-                f"Your {overall_pct}% average and {term_gpa} GPA match well, showing dependable credit passes "
-                f"in {credit_count} of {total_subjects} subjects. Lifting a few C grades into B grades will move you higher."
-            ),
-        }
+    weak_rows = sorted(
+        (row for row in score_rows if Decimal(str(row.get("percentage") or 0)) < Decimal("50.00")),
+        key=lambda row: Decimal(str(row.get("percentage") or 0)),
+    )[:2]
+    weak_subjects = []
+    for row in weak_rows:
+        subject = row.get("subject")
+        name = getattr(subject, "name", None) if subject else (row.get("subject_name") or row.get("name"))
+        if name:
+            weak_subjects.append(str(name))
+
+    evidence = f"{credit_count} of {total_subjects} completed subjects reached 50% or above."
+    if overall_pct >= Decimal("65.00") and term_gpa >= Decimal("3.50") and failed_count == 0:
+        verdict_key, tone = "strong_balanced", "success"
+        message = f"A strong overall result: {overall_pct}% average and {term_gpa} GPA, with no failed subjects. {evidence}"
+    elif overall_pct >= Decimal("50.00") and term_gpa < Decimal("2.50"):
+        verdict_key, tone = "masked_weakness", "warning"
+        message = f"The {overall_pct}% average is not fully reflected in the {term_gpa} GPA, indicating uneven grades. {evidence}"
+    elif overall_pct < Decimal("50.00") and term_gpa >= Decimal("2.00") and failed_count == 0:
+        verdict_key, tone = "close_to_credit", "info"
+        message = f"The {overall_pct}% average is below the credit benchmark, but there are no F9 grades. {evidence}"
+    elif overall_pct >= Decimal("50.00") and term_gpa >= Decimal("2.50"):
+        verdict_key, tone = "steady_progress", "primary"
+        message = f"A dependable result with {overall_pct}% average and {term_gpa} GPA. {evidence}"
+    else:
+        verdict_key, tone = "needs_extra_care", "danger"
+        message = f"The {overall_pct}% average and {term_gpa} GPA indicate that targeted academic support is needed. {evidence}"
+
+    if weak_subjects:
+        message += f" Priority subjects for follow-up: {', '.join(weak_subjects)}."
+    elif spread >= Decimal("35.00"):
+        message += f" The {spread}-point gap between the highest and lowest subject scores suggests uneven performance."
+
     return {
-        "verdict": _resolve_verdict_label("needs_extra_care", school),
-        "tone": "danger",
-        "message": (
-            f"Both your {overall_pct}% average and {term_gpa} GPA show foundational gaps across several subjects. "
-            f"Regular practice, extra support at school and home, and closer attention to basics next term will help."
-        ),
+        "verdict": _resolve_verdict_label(verdict_key, school),
+        "tone": tone,
+        "message": message,
+        "credit_count": credit_count,
+        "failed_count": failed_count,
+        "subject_count": total_subjects,
+        "highest_subject_percentage": highest,
+        "lowest_subject_percentage": lowest,
+        "subject_spread": spread,
     }
 
 
@@ -1871,6 +1946,7 @@ def build_cumulative_track_guidance(
         )
 
         term_note = f"across {jss_terms_used} JSS term{'s' if jss_terms_used > 1 else ''}"
+        confidence = "High" if jss_terms_used >= 4 else ("Moderate" if jss_terms_used >= 2 else "Early indication")
 
         if min(active_vals) >= Decimal("3.75"):
             best_bucket = max(avgs, key=lambda k: avgs[k])
@@ -1937,6 +2013,7 @@ def build_cumulative_track_guidance(
             "title": title,
             "detail": detail,
             "terms_count": jss_terms_used,
+            "confidence": confidence,
             "cluster_gpas": avgs,
         }
 
@@ -2016,6 +2093,8 @@ def build_cumulative_track_guidance(
         "detail": detail,
         "dept_gpa": dept_gpa,
         "total_credits": total_credits,
+        "terms_count": 1,
+        "confidence": "Single-term readiness check",
     }
 
 
@@ -2157,6 +2236,7 @@ def build_ss1_stream_placement_sheet(
                     "track_detail": track_detail,
                     "is_mismatch": is_mismatch,
                     "terms_count": guidance["terms_count"] if guidance else 0,
+                    "confidence": guidance.get("confidence", "Limited evidence") if guidance else "Insufficient evidence",
                 }
             )
 

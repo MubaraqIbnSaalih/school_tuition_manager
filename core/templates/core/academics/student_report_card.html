@@ -6,7 +6,7 @@
 <style>
     @page {
         size: A4 portrait;
-        margin: 5.5mm;
+        margin: 6mm;
     }
 
     /* Crisp white A4 paper sheet on both light & dark screen themes */
@@ -113,6 +113,12 @@
         border-color: #cbd5e1 !important;
         color: #0f172a !important;
     }
+    .tams-table .tams-compact-col {
+        white-space: nowrap;
+        padding-left: 3px;
+        padding-right: 3px;
+        font-size: 0.72rem;
+    }
     .tams-table thead th {
         background: var(--school-primary) !important;
         color: #ffffff !important;
@@ -143,7 +149,7 @@
 
     .tams-summary-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+        grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 6px;
         background: rgba(248, 250, 252, 0.86);
         border: 1px solid #cbd5e1;
@@ -152,6 +158,11 @@
         margin-bottom: 10px;
     }
     .tams-summary-cell {
+        min-width: 0;
+        min-height: 48px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
         background: rgba(255, 255, 255, 0.86);
         border: 1px solid #e2e8f0;
         border-top: 2.5px solid var(--school-primary);
@@ -169,6 +180,7 @@
         font-weight: 700;
     }
     .tams-summary-val {
+        margin-top: 3px;
         font-size: 0.86rem;
         font-weight: 700;
         color: #0f172a;
@@ -233,6 +245,11 @@
         font-weight: 600;
     }
 
+    .report-principal-signature { max-width: 150px; max-height: 48px; width: auto; height: auto; object-fit: contain; display: block; margin: 0 auto 3px; }
+    .report-school-stamp { max-width: 72px; max-height: 58px; width: auto; height: auto; object-fit: contain; display: block; margin: 0 auto 3px; }
+    .report-signature-blank { height: 48px; }
+    .report-stamp-blank { height: 58px; }
+
     .tams-sheet-footer-bar {
         background: var(--school-primary);
         border-top: 2px solid var(--school-secondary);
@@ -263,140 +280,149 @@
         border: 1px solid var(--school-primary);
     }
 
-    @media print {
-        body {
-            background: #ffffff !important;
-            color: #0f172a !important;
-            font-size: 8.8px !important;
-            line-height: 1.2 !important;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-        }
-        .no-print,
-        .d-print-none,
-        .tams-sheet-footer-bar {
-            display: none !important;
-        }
-        .tams-sheet {
-            break-inside: avoid !important;
-            page-break-inside: avoid !important;
-            box-shadow: none !important;
-            border: 1.25px solid var(--school-primary) !important;
-            border-radius: 0 !important;
-            max-width: 100% !important;
-        }
-        .tams-sheet .tams-watermark-layer {
-            z-index: 6 !important;
-            opacity: 0.14 !important;
-        }
-        .tams-header-band {
-            padding: 8px 12px !important;
-        }
-        .tams-sheet-body {
-            padding: 6px 10px 8px 10px !important;
-        }
-        .tams-title-banner {
-            padding: 4px 8px !important;
-            margin: 4px 0 5px 0 !important;
-        }
-        .tams-student-strip {
-            padding: 5px 8px !important;
-            margin-bottom: 6px !important;
-        }
-        .tams-table thead th,
-        .tams-table tbody td,
-        .tams-table tfoot td {
-            padding: 2px 5px !important;
-            font-size: 8.4px !important;
-            line-height: 1.18 !important;
-        }
-        .tams-summary-grid {
-            gap: 4px !important;
-            padding: 5px 6px !important;
-            margin-bottom: 6px !important;
-            grid-template-columns: repeat(9, minmax(0, 1fr)) !important;
-        }
-        .tams-summary-cell {
-            padding: 3px 5px !important;
-        }
-        .tams-summary-label {
-            font-size: 0.58rem !important;
-        }
-        .tams-summary-val {
-            font-size: 0.78rem !important;
-        }
-        .tams-insight-strip {
-            padding: 5px 8px !important;
-            margin-bottom: 6px !important;
-            font-size: 8.6px !important;
-            line-height: 1.24 !important;
-            break-inside: avoid;
-        }
-        .tams-analytics-row {
-            display: flex !important;
-            flex-wrap: nowrap !important;
-            gap: 6px !important;
-            margin-bottom: 6px !important;
-            break-inside: avoid;
-        }
-        textarea.tams-remark-input {
-            border: none !important;
-            background: transparent !important;
-            resize: none !important;
-            padding: 0 !important;
-            min-height: 22px !important;
-            font-size: 8.4px !important;
-        }
+    .tams-summary-grid.midterm { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .tams-summary-grid.terminal { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+    .terminal > .tams-summary-cell { grid-column: span 3; }
+    .terminal > .tams-summary-cell:nth-child(n+5) { grid-column: span 4; }
+    @media screen and (max-width: 767px) {
+        .tams-sheet:not(.report-paper) .tams-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .tams-sheet:not(.report-paper) .tams-summary-cell { grid-column: span 1; }
+        .tams-sheet:not(.report-paper) .tams-summary-cell:last-child { grid-column: span 2; }
+    }
 
-        /* Automatic density scaling for 11–14 subjects */
-        .tams-sheet.subj-count-med .tams-table thead th,
-        .tams-sheet.subj-count-med .tams-table tbody td,
-        .tams-sheet.subj-count-med .tams-table tfoot td {
-            padding: 1.6px 4px !important;
-            font-size: 8px !important;
-            line-height: 1.14 !important;
-        }
-
-        /* Automatic density scaling for 15–20+ subjects */
-        .tams-sheet.subj-count-high .tams-sheet-body {
-            padding: 5px 8px !important;
-        }
-        .tams-sheet.subj-count-high .tams-title-banner {
-            padding: 3px 6px !important;
-            margin: 3px 0 4px 0 !important;
-        }
-        .tams-sheet.subj-count-high .tams-student-strip {
-            padding: 4px 7px !important;
-            margin-bottom: 5px !important;
-        }
-        .tams-sheet.subj-count-high .tams-table thead th,
-        .tams-sheet.subj-count-high .tams-table tbody td,
-        .tams-sheet.subj-count-high .tams-table tfoot td {
-            padding: 1.2px 4px !important;
-            font-size: 7.5px !important;
-            line-height: 1.1 !important;
-        }
-        .tams-sheet.subj-count-high .subj-name-cell {
-            max-width: 170px;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-        .tams-sheet.subj-count-high .tams-summary-grid {
-            margin-bottom: 5px !important;
-            padding: 4px 5px !important;
-        }
-        .tams-sheet.subj-count-high .tams-insight-strip {
-            padding: 4px 7px !important;
-            margin-bottom: 5px !important;
-            font-size: 8px !important;
-            line-height: 1.18 !important;
-        }
-        .tams-sheet.subj-count-high textarea.tams-remark-input {
-            min-height: 18px !important;
-            font-size: 7.8px !important;
+    /* The measurement copy uses the very same rules on screen and on paper.
+       Leave a small allowance for the printer's pixel rounding. */
+    @media screen {
+        body > .report-paper {
+            position: fixed !important; top: 0; left: -300mm;
+            visibility: hidden; pointer-events: none;
         }
     }
+    @media print {
+        html, body {
+            display: block !important; padding: 0 !important; margin: 0 !important;
+            width: auto !important; min-height: 0 !important; height: auto !important;
+            overflow: visible !important; background: white !important;
+        }
+        body.report-printing > :not(.report-paper), .no-print, .d-print-none { display: none !important; }
+        body::before, body::after { display: none !important; }
+        body > .report-paper { position: relative !important; }
+    }
+
+    .tams-sheet.report-paper {
+        --type: 12px;
+        --pad: 5px;
+        --cell: 3px;
+        --number: 12px;
+        --head: 10px;
+        --gap: 6px;
+        display: block !important;
+        box-sizing: border-box !important;
+        width: 197.5mm !important;
+        max-width: none !important;
+        margin: 0 auto !important;
+        padding: 0 !important;
+        border: 1px solid var(--school-primary) !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        font: var(--type)/1.24 Arial, sans-serif !important;
+        color: #0f172a !important;
+        background: white !important;
+        overflow: visible !important;
+        overflow-wrap: anywhere;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+    .report-paper *, .report-paper *::before, .report-paper *::after { box-sizing: border-box; }
+    .report-paper .no-print, .report-paper .d-print-none { display: none !important; }
+    .report-paper .tams-watermark-content { width: 100% !important; padding: 0 !important; }
+    .report-paper .watermark-bounds { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+    .report-paper .tams-watermark-layer {
+        position: absolute !important; inset: 0 !important; display: flex !important;
+        flex-direction: column; align-items: center; justify-content: center;
+        text-align: center; opacity: .09 !important;
+    }
+    .report-paper .tams-watermark-text { max-width: 85%; white-space: normal !important; }
+    .report-paper .small, .report-paper small { font-size: .94em !important; }
+    .report-paper .tams-header-band {
+        display: grid !important; grid-template-columns: minmax(0, 1fr) auto;
+        gap: 8px !important; padding: calc(var(--pad) * 1.4) 11px !important;
+    }
+    .report-paper .tams-header-band > div { min-width: 0; gap: 10px !important; }
+    .report-paper .tams-header-band > div:last-child { text-align: right; max-width: 245px; font-size: .82em !important; color: #eff6ff !important; }
+    .report-paper .tams-header-band h4 { font-size: 1.65em !important; line-height: 1.12 !important; }
+    .report-paper .tams-crest-box { width: 4em; height: 4em; }
+    .report-paper .tams-sheet-body { padding: var(--gap) 8px !important; }
+    .report-paper .tams-sheet-body > * { margin: 0 0 var(--gap) !important; }
+    .report-paper .tams-sheet-body > :last-child { margin: 0 !important; }
+    .report-paper .tams-sheet-body :is(.tams-student-strip, .tams-title-banner, .tams-summary-grid,
+        .tams-insight-strip, .tams-grading-box, .tams-analytics-card, .tams-remark-box, .alert) {
+        padding: var(--pad) 7px !important;
+    }
+    .report-paper .row {
+        display: grid !important; gap: var(--gap) !important;
+        grid-template-columns: repeat(2, minmax(0,1fr)); margin: 0 !important;
+    }
+    .report-paper .row > * { width: auto !important; min-width: 0; margin: 0 !important; padding: 0 !important; }
+    .report-paper .tams-student-strip > .row { grid-template-columns: 2.2fr 1.4fr 1fr .8fr; }
+    .report-paper .tams-student-strip span { display: block; font-size: 1em !important; margin: 0 !important; }
+    .report-paper .tams-student-strip span:first-child { font-size: .82em !important; margin-bottom: 2px !important; }
+    .report-paper .tams-student-strip span:last-child { font-weight: 700; }
+    .report-paper .tams-summary-grid { gap: 4px; }
+    .report-paper .tams-summary-cell { min-height: 0; padding: calc(var(--pad) * .72) 5px; }
+    .report-paper .tams-summary-label { font-size: .76em !important; letter-spacing: .01em; }
+    .report-paper .tams-summary-val { font-size: 1.11em !important; margin-top: 2px; }
+
+    .report-paper .table-responsive { overflow: visible !important; }
+    .report-paper .tams-table {
+        border-collapse: collapse; width: 100% !important; table-layout: fixed;
+        font-variant-numeric: tabular-nums; margin: 0 !important;
+    }
+    .report-paper .tams-table :is(th,td) {
+        line-height: 1.16 !important; vertical-align: middle;
+        white-space: normal !important; padding: var(--cell) 2px !important;
+        font-size: var(--number) !important; letter-spacing: 0 !important;
+        border: 1px solid #bcc9d6;
+    }
+    .report-paper .tams-table th {
+        font-size: var(--head) !important; text-transform: none !important;
+        padding: calc(var(--cell) + 1px) 1px !important;
+        overflow-wrap: normal;
+    }
+    .report-paper .tams-table th:first-child { width: 4% !important; }
+    .report-paper .tams-table th:nth-child(2) { width: 19%; }
+    .report-paper .tams-table th:last-child { width: 11%; }
+    .report-paper .tams-table th:nth-last-child(7) { width: 5.5%; }
+    .report-paper .tams-table th:nth-last-child(8) { width: 7%; }
+    .report-paper .tams-table th:nth-last-child(2) { width: 8%; }
+    .report-paper .tams-table.midterm th:nth-child(3) { width: 11%; }
+    .report-paper .tams-table.midterm th:nth-child(2) { width: 21%; }
+    .report-paper .tams-table td:not([colspan]):not(:nth-child(2)):not(:last-child) {
+        overflow-wrap: normal; white-space: nowrap !important;
+    }
+    .report-paper .tams-table tfoot td { font-size: .9em !important; }
+    .report-paper .tams-table tr { break-inside: avoid; }
+    .report-paper .tams-insight-strip { font-size: 1em; line-height: 1.24; }
+    .report-paper .tams-insight-strip .mt-2 { margin-top: calc(var(--gap) * .6) !important; }
+    .report-paper .tams-insight-strip .badge { font-size: .86em; }
+    .report-paper .tams-sheet-body > .tams-analytics-row { grid-template-columns: 1fr; margin-bottom: var(--gap) !important; }
+    .report-paper .tams-analytics-card .text-uppercase, .report-paper .tams-remark-box label { font-size: .88em !important; }
+    .report-paper .text-truncate { overflow: visible !important; white-space: normal !important; text-overflow: clip !important; }
+    .report-paper .remark-text { white-space: pre-wrap; }
+    .report-paper .tams-grading-box > :first-child {
+        display: grid !important; grid-template-columns: repeat(9, minmax(0, 1fr));
+        gap: 1px !important; text-align: center; font-size: min(.9em, 11.5px);
+    }
+    .report-paper .tams-grading-box span + span { border-left: 1px solid #cbd5e1; }
+    .report-paper .tams-grading-box span strong { display: block; color: var(--school-primary); }
+    .report-paper .tams-table tfoot td:nth-child(2) { font-size: min(.9em, 10.8px) !important; }
+    .report-paper .tams-grading-box > :last-child { font-size: .96em !important; }
+    .report-paper .tams-sheet-body > .report-official-signoff {
+        grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end;
+        padding: 0 !important; break-inside: avoid;
+    }
+    .report-paper .report-principal-signature, .report-paper .report-school-stamp { max-height: 4.3em; }
+    .report-paper .report-signature-blank, .report-paper .report-stamp-blank { height: 4.3em; }
 </style>
 {% endblock %}
 
@@ -424,18 +450,22 @@
             Terminal
         </a>
         {% endif %}
+        {% if can_manage_documents %}
+        <a href="{% url 'school_document_settings' %}" class="btn btn-sm tams-btn-outline-primary">
+            Official Report Branding
+        </a>
+        {% endif %}
         <a href="{% url 'student_transcript' student.id %}" class="btn btn-sm tams-btn-outline-primary">
             Transcripts
         </a>
-        <button type="button" class="btn btn-sm fw-semibold tams-btn-primary" onclick="window.print()">
+        <button type="button" class="btn btn-sm fw-semibold tams-btn-primary" id="print-report" {% if not report %}disabled{% endif %}>
             Print / Save PDF
         </button>
     </div>
 </div>
 
 {% if report %}
-{% with subj_total=report.registered_subject_count %}
-<div class="tams-sheet tams-watermark-container {% if subj_total >= 15 %}subj-count-high{% elif subj_total >= 11 %}subj-count-med{% endif %}">
+<div class="tams-sheet tams-watermark-container">
     <div class="tams-watermark-layer" aria-hidden="true">
         {% if school and school.logo %}
             <img src="{{ school.logo.url }}" alt="" data-fallback="{% static 'images/matrix_bolt_college_crest.png' %}" onerror="if (this.dataset.fallback && this.src !== this.dataset.fallback) { this.src = this.dataset.fallback; }">
@@ -507,68 +537,41 @@
                 </div>
             </div>
 
-            <!-- 3. Overall Performance & Attendance Summary Strip -->
-            <div class="tams-summary-grid tabular-nums">
-                <div class="tams-summary-cell">
-                    <div class="tams-summary-label">Subjects Registered</div>
-                    <div class="tams-summary-val">{{ subj_total }}</div>
-                </div>
-                <div class="tams-summary-cell">
-                    <div class="tams-summary-label">Maximum Aggregate Score</div>
-                    <div class="tams-summary-val">{% if report.results_complete %}{{ report.total_obtainable }}{% else %}—{% endif %}</div>
-                </div>
-                <div class="tams-summary-cell">
-                    <div class="tams-summary-label">Aggregate Score</div>
-                    <div class="tams-summary-val">{% if report.results_complete %}{{ report.total_obtained }}{% else %}—{% endif %}</div>
-                </div>
-                <div class="tams-summary-cell accent-secondary">
-                    <div class="tams-summary-label">Overall Percentage</div>
-                    <div class="tams-summary-val">{% if report.results_complete %}{{ report.overall_percentage }}%{% else %}Pending{% endif %}</div>
-                </div>
-                <div class="tams-summary-cell accent-secondary">
-                    <div class="tams-summary-label">
-                        {% if school.show_cgpa_on_reports|default:True %}Term GPA / Cumulative GPA{% else %}Term GPA{% endif %}
-                    </div>
-                    <div class="tams-summary-val" style="color: var(--school-primary);">
-                        {% if report.results_complete %}{{ report.term_gpa }}{% if school.show_cgpa_on_reports|default:True %} / {{ report.cgpa }}{% endif %}{% else %}Pending{% endif %}
-                    </div>
-                </div>
-                <div class="tams-summary-cell">
-                    <div class="tams-summary-label">Class Position</div>
-                    <div class="tams-summary-val">{{ report.class_position_label }} <span class="text-muted fw-normal small">of {{ report.class_roll_count }}</span></div>
-                </div>
-                <div class="tams-summary-cell">
-                    <div class="tams-summary-label">Total School Days</div>
-                    <div class="tams-summary-val">{{ report.attendance.units_obtainable|floatformat:0 }}</div>
-                </div>
-                <div class="tams-summary-cell">
-                    <div class="tams-summary-label">Days Present</div>
-                    <div class="tams-summary-val" style="color: var(--school-primary);">{{ report.attendance.units_obtained|floatformat:0 }}</div>
-                </div>
-                <div class="tams-summary-cell">
-                    <div class="tams-summary-label">Days Absent</div>
-                    <div class="tams-summary-val {% if report.attendance.units_absent %}text-danger{% endif %}">{{ report.attendance.units_absent|floatformat:0 }}</div>
-                </div>
+            <!-- 3. Academic and Attendance Summary -->
+            <div class="tams-summary-grid tabular-nums {{ mode }}">
+                <div class="tams-summary-cell"><div class="tams-summary-label">Subjects Registered</div><div class="tams-summary-val">{{ report.registered_subject_count }}</div></div>
+                <div class="tams-summary-cell"><div class="tams-summary-label">Total Marks Obtainable</div><div class="tams-summary-val">{% if report.results_complete %}{{ report.total_obtainable }}{% else %}—{% endif %}</div></div>
+                <div class="tams-summary-cell"><div class="tams-summary-label">Marks Obtained</div><div class="tams-summary-val">{% if report.results_complete %}{{ report.total_obtained }}{% else %}—{% endif %}</div></div>
+                <div class="tams-summary-cell accent-secondary"><div class="tams-summary-label">{% if school.show_cgpa_on_reports|default:True %}Term GPA / Cumulative GPA{% else %}Term GPA{% endif %}</div><div class="tams-summary-val" style="color: var(--school-primary);">{% if report.results_complete %}{{ report.term_gpa }}{% if school.show_cgpa_on_reports|default:True %} / {{ report.cgpa }}{% endif %}{% else %}Pending{% endif %}</div></div>
+                <div class="tams-summary-cell"><div class="tams-summary-label">Class Position</div><div class="tams-summary-val">{{ report.class_position_label }} ({{ report.class_roll_count }})</div></div>
+                {% if mode == "terminal" %}
+                <div class="tams-summary-cell"><div class="tams-summary-label">Times School Opened</div><div class="tams-summary-val">{% if report.attendance.source == "unrecorded" %}—{% else %}{{ report.attendance.times_school_opened }}{% endif %}</div></div>
+                <div class="tams-summary-cell"><div class="tams-summary-label">Times Present</div><div class="tams-summary-val" style="color: var(--school-primary);">{% if report.attendance.source == "unrecorded" %}—{% else %}{{ report.attendance.times_present }}{% endif %}</div></div>
+                {% endif %}
             </div>
 
             <!-- 4. Subject Scores Table (with S/N) -->
             <div class="table-responsive mb-2">
-                <table class="table table-bordered tams-table align-middle mb-0">
+                <table class="table table-bordered tams-table {{ mode }} align-middle mb-0">
                     <thead>
                         <tr>
                             <th class="text-center" style="width: 38px;">S/N</th>
                             <th>Subject</th>
                             {% if mode == "midterm" %}
-                                <th class="text-center">Continuous Assessment</th>
+                                <th class="text-center" data-paper-label="CA Score">Continuous Assessment</th>
                             {% else %}
                                 <th class="text-center">CA 1 ({{ report.scheme.max_ca1|floatformat:0 }})</th>
                                 <th class="text-center">CA 2 ({{ report.scheme.max_ca2|floatformat:0 }})</th>
-                                <th class="text-center">Examination ({{ report.scheme.max_exam|floatformat:0 }})</th>
+                                <th class="text-center" data-paper-label="Exam ({{ report.scheme.max_exam|floatformat:0 }})">Examination ({{ report.scheme.max_exam|floatformat:0 }})</th>
                             {% endif %}
                             <th class="text-center">Total Score</th>
-                            <th class="text-center">Percentage</th>
                             <th class="text-center">Grade</th>
                             <th class="text-center">Grade Point</th>
+                            <th class="text-center tams-compact-col">Class Highest</th>
+                            <th class="text-center tams-compact-col">Class Lowest</th>
+                            <th class="text-center tams-compact-col" data-paper-label="Class Avg.">Class Average</th>
+                            <th class="text-center" data-paper-label="Position">Subject Position</th>
+                            <th data-paper-label="Remark">Subject Teacher's Remark</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -584,20 +587,24 @@
                                 <td class="text-center tabular-nums">{{ row.exam|default:"—" }}</td>
                             {% endif %}
                             <td class="text-center tabular-nums fw-bold">{{ row.obtained }}</td>
-                            <td class="text-center tabular-nums">{{ row.percentage }}%</td>
                             <td class="text-center fw-bold {% if row.grade == 'F9' %}text-danger{% endif %}">{{ row.grade }}</td>
                             <td class="text-center tabular-nums">{{ row.grade_point }}</td>
+                            <td class="text-center tabular-nums tams-compact-col">{{ row.class_highest|default:"—" }}</td>
+                            <td class="text-center tabular-nums tams-compact-col">{{ row.class_lowest|default:"—" }}</td>
+                            <td class="text-center tabular-nums tams-compact-col">{{ row.class_average|default:"—" }}</td>
+                            <td class="text-center tabular-nums tams-compact-col">{{ row.subject_position|default:"—" }}</td>
+                            <td class="small">{{ row.remark|default:"—" }}</td>
                         </tr>
                         {% empty %}
                         <tr>
-                            <td colspan="{% if mode == 'midterm' %}7{% else %}9{% endif %}" class="text-center text-muted py-2">No completed subject results are available for this term.</td>
+                            <td colspan="{% if mode == 'midterm' %}11{% else %}13{% endif %}" class="text-center text-muted py-2">No completed subject results are available for this term.</td>
                         </tr>
                         {% endfor %}
                         {% for item in report.pending_subjects %}
                         <tr class="text-muted">
                             <td class="text-center">—</td>
                             <td class="fw-semibold subj-name-cell">{{ item.subject.name }}</td>
-                            <td colspan="{% if mode == 'midterm' %}5{% else %}7{% endif %}" class="small">
+                            <td colspan="{% if mode == 'midterm' %}9{% else %}11{% endif %}" class="small">
                                 <span class="fw-semibold">Result pending.</span>
                                 {% if item.missing_components %}Awaiting {{ item.missing_components|join:", " }}.{% else %}Assessment marks are incomplete.{% endif %}
                             </td>
@@ -612,10 +619,9 @@
                                 <td colspan="5" class="text-end text-uppercase">Totals:</td>
                             {% endif %}
                             <td class="text-center tabular-nums">{% if report.results_complete %}{{ report.total_obtained }}/{{ report.total_obtainable }}{% else %}—{% endif %}</td>
-                            <td class="text-center tabular-nums">{% if report.results_complete %}{{ report.overall_percentage }}%{% else %}Pending{% endif %}</td>
                             <td class="text-center"></td>
                             <td class="text-center tabular-nums" id="summaryGpCell" data-gpa="{{ report.term_gpa }}" data-results-complete="{{ report.results_complete|yesno:'true,false' }}">{% if report.results_complete %}{{ report.term_gpa }}{% else %}Pending{% endif %}</td>
-                            <td class="small">—</td>
+                            <td colspan="5" class="small text-muted">Class statistics, positions and remarks are shown above.</td>
                         </tr>
                     </tfoot>
                 </table>
@@ -629,31 +635,28 @@
             </div>
             {% endif %}
 
-            <!-- 5. Academic Summary & Pathway Guidance -->
-            {% if school.show_gpa_insights|default:True and report.result_insight.message or school.show_stream_guidance|default:True and report.track_guidance %}
+            <!-- 5. Academic Performance Summary -->
+            {% if school.show_gpa_insights|default:True and report.result_insight.message %}
             <div class="tams-insight-strip">
-                {% if school.show_gpa_insights|default:True and report.result_insight.message %}
-                    <div class="d-flex flex-wrap align-items-baseline gap-2">
-                        <strong style="color: var(--school-primary);">Academic Performance Summary:</strong>
-                        {% if report.result_insight.verdict %}
-                            <span class="badge tams-btn-primary">{{ report.result_insight.verdict }}</span>
-                        {% endif %}
-                        <span>{{ report.result_insight.message }}</span>
-                    </div>
-                    {% if report.pct_delta != None or report.gpa_delta != None %}
-                    <div class="small mt-2">
-                        <strong>Change from previous term (when previous results are complete):</strong>
-                        {% if report.pct_delta != None %}Percentage {% if report.pct_delta > 0 %}increased by {{ report.pct_delta|floatformat:2 }} percentage points.{% elif report.pct_delta < 0 %}decreased by {{ report.pct_delta|floatformat:2|cut:"-" }} percentage points.{% else %}did not change.{% endif %}{% endif %}
-                        {% if report.gpa_delta != None %} GPA {% if report.gpa_delta > 0 %}increased by {{ report.gpa_delta|floatformat:2 }}.{% elif report.gpa_delta < 0 %}decreased by {{ report.gpa_delta|floatformat:2|cut:"-" }}.{% else %}did not change.{% endif %}{% endif %}
-                    </div>
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                    <strong style="color: var(--school-primary);">Academic Performance Summary</strong>
+                    <span class="badge tams-btn-primary">{{ report.result_insight.verdict }}</span>
+                </div>
+                <div>{{ report.result_insight.message }}</div>
+                <div class="d-flex flex-wrap gap-3 small mt-2">
+                    {% if report.results_complete %}
+                    <span><strong>Credit passes:</strong> {{ report.result_insight.credit_count }} of {{ report.registered_subject_count }}</span>
+                    <span><strong>Failed subjects:</strong> {{ report.result_insight.failed_count }}</span>
+                    {% else %}
+                    <span><strong>Results completed:</strong> {{ report.completed_subject_count }} of {{ report.registered_subject_count }}</span>
+                    <span><strong>Pending:</strong> {{ report.pending_subject_count }}</span>
                     {% endif %}
-                {% endif %}
-                {% if school.show_stream_guidance|default:True and report.track_guidance %}
-                    <div class="{% if school.show_gpa_insights|default:True and report.result_insight.message %}tams-insight-divider{% endif %}">
-                        <strong style="color: var(--school-secondary);">Academic Pathway Guidance:</strong>
-                        <span class="fw-semibold">{{ report.track_guidance.title }}.</span>
-                        <span>{{ report.track_guidance.detail }}</span>
-                    </div>
+                </div>
+                {% if report.pct_delta != None or report.gpa_delta != None %}
+                <div class="small mt-2"><strong>Change from previous term:</strong>
+                    {% if report.pct_delta != None %}Percentage {% if report.pct_delta > 0 %}increased by {{ report.pct_delta|floatformat:2 }} percentage points.{% elif report.pct_delta < 0 %}decreased by {{ report.pct_delta|floatformat:2|cut:"-" }} percentage points.{% else %}did not change.{% endif %}{% endif %}
+                    {% if report.gpa_delta != None %} GPA {% if report.gpa_delta > 0 %}increased by {{ report.gpa_delta|floatformat:2 }}.{% elif report.gpa_delta < 0 %}decreased by {{ report.gpa_delta|floatformat:2|cut:"-" }}.{% else %}did not change.{% endif %}{% endif %}
+                </div>
                 {% endif %}
             </div>
             {% endif %}
@@ -687,11 +690,13 @@
             <!-- 7. Editable Remarks & Resumption Date -->
             <form method="POST" id="remarksForm" class="mb-2">
                 {% csrf_token %}
+                <input type="hidden" name="auto_class_teacher_remark" value="{{ report.auto_class_teacher_remark }}">
+                <input type="hidden" name="auto_principal_remark" value="{{ report.auto_principal_remark }}">
                 <div class="row g-2">
                     <div class="col-12 col-md-5">
                         <div class="tams-remark-box">
                             <div class="d-flex justify-content-between align-items-center mb-1">
-                                <label class="form-label small fw-bold text-uppercase mb-0">Class Teacher's Remarks</label>
+                                <label class="form-label small fw-bold text-uppercase mb-0">Class Teacher's Remark</label>
                                 {% if report.auto_class_teacher_remark %}
                                 <button type="button" class="btn btn-link btn-sm p-0 small no-print" style="color: var(--school-primary);" onclick="applyAutoRemark('ct')">
                                     Auto-fill
@@ -704,14 +709,14 @@
                                 rows="2"
                                 class="form-control form-control-sm tams-remark-input"
                                 data-auto="{{ report.auto_class_teacher_remark }}"
-                                placeholder="Class teacher remarks..."
+                                placeholder="Class teacher remark..."
                             >{{ report.effective_class_teacher_remark }}</textarea>
                         </div>
                     </div>
                     <div class="col-12 col-md-5">
                         <div class="tams-remark-box">
                             <div class="d-flex justify-content-between align-items-center mb-1">
-                                <label class="form-label small fw-bold text-uppercase mb-0">Principal's Remarks</label>
+                                <label class="form-label small fw-bold text-uppercase mb-0">Principal's Remark</label>
                                 {% if report.auto_principal_remark %}
                                 <button type="button" class="btn btn-link btn-sm p-0 small no-print" style="color: var(--school-primary);" onclick="applyAutoRemark('pr')">
                                     Auto-fill
@@ -724,7 +729,7 @@
                                 rows="2"
                                 class="form-control form-control-sm tams-remark-input"
                                 data-auto="{{ report.auto_principal_remark }}"
-                                placeholder="Principal's remarks..."
+                                placeholder="Principal remark..."
                             >{{ report.effective_principal_remark }}</textarea>
                         </div>
                     </div>
@@ -765,14 +770,24 @@
                 </div>
             </div>
 
-            <div class="row g-3 pt-2 mt-1 small text-center align-items-end">
-                <div class="col-4">
-                    <div class="tams-sig-line">Class Teacher's Signature &amp; Date</div>
+            <div class="row g-2 pt-2 mt-1 small align-items-end report-official-signoff">
+                <div class="col-4 text-center">
+                    {% if school.principal_signature %}
+                        <img src="{{ school.principal_signature.url }}" alt="Principal's signature" class="report-principal-signature">
+                    {% else %}
+                        <div class="report-signature-blank"></div>
+                    {% endif %}
+                    <div class="tams-sig-line">Principal's Signature</div>
                 </div>
-                <div class="col-4">
-                    <div class="tams-sig-line">Principal's Signature, Stamp &amp; Date</div>
+                <div class="col-4 text-center">
+                    {% if school.official_stamp %}
+                        <img src="{{ school.official_stamp.url }}" alt="Official school stamp" class="report-school-stamp">
+                    {% else %}
+                        <div class="report-stamp-blank"></div>
+                    {% endif %}
+                    <div class="tams-sig-line">Official School Stamp</div>
                 </div>
-                <div class="col-4">
+                <div class="col-4 text-center">
                     <div class="tams-sig-line">
                         School Resumes:
                         <strong>
@@ -805,7 +820,104 @@
     }
 
 
+    (() => {
+        const sheet = document.querySelector(".tams-sheet");
+        if (!sheet) return;
+        let paper;
+        function cleanUp() {
+            paper?.remove();
+            paper = null;
+            document.body.classList.remove("report-printing");
+        }
+
+        function preparePaper() {
+            cleanUp();
+            paper = sheet.cloneNode(true);
+            paper.classList.add("report-paper");
+            paper.setAttribute("aria-hidden", "true");
+            for (const key of ["--school-primary", "--school-secondary"]) {
+                const color = getComputedStyle(sheet).getPropertyValue(key);
+                if (color) paper.style.setProperty(key, color);
+            }
+            // Printed remarks must expand to show all edited lines.
+            paper.querySelectorAll("textarea").forEach(field => {
+                const block = document.createElement("div");
+                block.className = "remark-text";
+                block.textContent = document.getElementById(field.id).value;
+                field.replaceWith(block);
+            });
+            paper.querySelectorAll(".no-print, input, button").forEach(node => node.remove());
+            paper.querySelectorAll("[id]").forEach(node => node.removeAttribute("id"));
+            const watermark = paper.querySelector(".tams-watermark-layer");
+            const bounds = document.createElement("div");
+            bounds.className = "watermark-bounds";
+            watermark.replaceWith(bounds);
+            bounds.append(watermark);
+            paper.querySelectorAll("[data-paper-label]").forEach(cell => {
+                cell.textContent = cell.dataset.paperLabel;
+            });
+            const total = paper.querySelector("tfoot tr");
+            // Use the adjacent empty grade cell for the aggregate score.
+            const marks = total.cells[1];
+            marks.colSpan = 2;
+            marks.textContent = marks.textContent.trim().replace("/", "/\u200b");
+            total.cells[2].remove();
+            document.body.append(paper);
+            document.body.classList.add("report-printing");
+
+            // A4 is 297 mm high. Subtract the two 6 mm margins and 1.5 mm
+            // for rounding. Measure in CSS pixels, independent of screen zoom.
+            const height = 283.5 * 96 / 25.4;
+            const cells = Array.from(paper.querySelectorAll("td, th"));
+            const set = (key, value) => paper.style.setProperty("--" + key, value + "px");
+            const fits = () => paper.getBoundingClientRect().height <= height &&
+                cells.every(cell => cell.scrollWidth <= cell.clientWidth + 1);
+            function maximize(start, end, apply) {
+                let best = start;
+                for (let i = 0; i < 10; i++) {
+                    const mid = (start + end) / 2;
+                    apply(mid);
+                    if (fits()) best = start = mid;
+                    else end = mid;
+                }
+                apply(best);
+            }
+            function size(type) {
+                set("type", type);
+                set("number", Math.min(13, type));
+                set("head", Math.min(10.5, type * .86));
+                set("pad", Math.max(2, type - 7));
+                set("gap", Math.max(2, type - 7));
+                set("cell", Math.max(0, (type - 7) * .54));
+            }
+            maximize(4, 14.5, size);
+            // Spend any spare space primarily on the subject rows.
+            const baseCell = parseFloat(paper.style.getPropertyValue("--cell"));
+            const baseGap = parseFloat(paper.style.getPropertyValue("--gap"));
+            maximize(0, 12, extra => {
+                set("cell", baseCell + extra);
+                set("pad", baseGap + extra * .65);
+                set("gap", baseGap + extra * .8);
+            });
+            // Exceptional reports with many wrapped lines still keep all content.
+            if (!fits()) {
+                const widest = Math.max(1, ...cells.map(c => c.scrollWidth / Math.max(1, c.clientWidth)));
+                const ratio = Math.min(height / paper.getBoundingClientRect().height, 1 / widest);
+                // Scaling can change border rounding. Re-measure the result.
+                maximize(.05, Math.min(1, ratio * 1.05), scale => {
+                    paper.style.zoom = String(scale);
+                });
+            }
+        }
+
+        window.addEventListener("beforeprint", preparePaper);
+        window.addEventListener("afterprint", cleanUp);
+        document.getElementById("print-report").addEventListener("click", async () => {
+            await Promise.all(Array.from(sheet.querySelectorAll("img"), img => img.decode().catch(() => {})));
+            if (document.fonts) await document.fonts.ready;
+            window.print();
+        });
+    })();
 </script>
-{% endwith %}
 {% endif %}
 {% endblock %}

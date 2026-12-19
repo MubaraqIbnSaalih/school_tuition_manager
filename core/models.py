@@ -32,6 +32,12 @@ class School(models.Model):
     phone_number = models.CharField(max_length=40, blank=True, default="")
     email = models.EmailField(blank=True, null=True)
     logo = models.ImageField(upload_to="school_logos/", blank=True, null=True)
+    principal_signature = models.ImageField(
+        upload_to="school_documents/signatures/", blank=True, null=True
+    )
+    official_stamp = models.ImageField(
+        upload_to="school_documents/stamps/", blank=True, null=True
+    )
     primary_color = models.CharField(max_length=7, default="#1F5E34")
     secondary_color = models.CharField(max_length=7, default="#E06016")
     next_term_begins = models.DateField(blank=True, null=True)
@@ -302,6 +308,7 @@ class Term(models.Model):
     is_current = models.BooleanField(default=False)
     term_commenced = models.DateField(blank=True, null=True)
     next_term_begins = models.DateField(blank=True, null=True)
+    midterm_attendance_cutoff = models.DateField(blank=True, null=True)
 
     def __str__(self):
         return f"{self.name} - {self.session.name}"
@@ -771,6 +778,86 @@ class DailyAttendance(models.Model):
 
     def __str__(self):
         return f"{self.student.admission_number} | {self.date}: {self.units_present}/{self.max_daily_units}"
+
+
+class TermAttendanceSummary(models.Model):
+    PERIOD_MIDTERM = "MIDTERM"
+    PERIOD_TERMINAL = "TERMINAL"
+    PERIOD_CHOICES = (
+        (PERIOD_MIDTERM, "Mid-Term"),
+        (PERIOD_TERMINAL, "Terminal"),
+    )
+
+    student = models.ForeignKey(
+        Student, on_delete=models.CASCADE,
+        related_name="term_attendance_summaries",
+    )
+    class_level = models.ForeignKey(
+        ClassLevel, on_delete=models.CASCADE,
+        related_name="term_attendance_summaries",
+    )
+    term = models.ForeignKey(
+        Term, on_delete=models.CASCADE,
+        related_name="attendance_summaries",
+    )
+    report_period = models.CharField(
+        max_length=10, choices=PERIOD_CHOICES, default=PERIOD_TERMINAL
+    )
+    times_school_opened = models.PositiveSmallIntegerField(default=0)
+    times_present = models.PositiveSmallIntegerField(default=0)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="recorded_term_attendance_summaries",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["student", "term", "report_period"],
+                name="uniq_student_term_period_attendance_summary",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    times_present__lte=models.F("times_school_opened")
+                ),
+                name="term_att_present_lte_opened",
+            ),
+        ]
+        ordering = ["student__first_name", "student__last_name"]
+
+    def clean(self):
+        super().clean()
+        if self.times_school_opened % 2:
+            raise ValidationError(
+                "Times school opened must be an even number (two sessions per school day)."
+            )
+        if self.times_present > self.times_school_opened:
+            raise ValidationError(
+                "Times present cannot exceed times school opened."
+            )
+        if self.student_id and self.class_level_id:
+            student_class = self.student.class_level
+            if student_class and student_class.school_id != self.class_level.school_id:
+                raise ValidationError(
+                    "The student and class must belong to the same school."
+                )
+        if (
+            self.term_id and self.class_level_id
+            and self.term.session.school_id != self.class_level.school_id
+        ):
+            raise ValidationError(
+                "The term and class must belong to the same school."
+            )
+
+    def __str__(self):
+        return (
+            f"{self.student} — {self.term} ({self.get_report_period_display()}): "
+            f"{self.times_present}/{self.times_school_opened}"
+        )
 
 
 class SubjectScore(models.Model):

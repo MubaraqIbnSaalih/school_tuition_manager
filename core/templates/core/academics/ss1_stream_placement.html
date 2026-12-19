@@ -199,7 +199,9 @@
                                 {{ row.recommended_track }}
                             </span>
                             {% if row.terms_count %}
-                                <div style="font-size: 0.72rem; color: var(--stm-muted);">{{ row.terms_count }} JSS term(s)</div>
+                                <div style="font-size: 0.72rem; color: var(--stm-muted);">{{ row.terms_count }} JSS term(s) · {{ row.confidence }}</div>
+                            {% else %}
+                                <div style="font-size: 0.72rem; color: var(--stm-muted);">{{ row.confidence }}</div>
                             {% endif %}
                         </td>
                         <td class="text-end text-nowrap">
