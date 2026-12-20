@@ -708,11 +708,8 @@ def seed_subject_registrations_and_scores(students_by_class, subjects, terms, st
                     ca1 = min(15, max(0, round(total * rng.uniform(0.10, 0.18))))
                     ca2 = min(15, max(0, round(total * rng.uniform(0.10, 0.18))))
                     exam = min(70, max(0, total - ca1 - ca2))
-                    # A few genuine incomplete results exercise pending-subject states.
-                    if (student.pk + subject_index + term.id) % 97 == 0:
-                        exam_value = None
-                    else:
-                        exam_value = money(exam)
+                    # The showcase has complete results. Pending cases belong in tests.
+                    exam_value = money(exam)
                     scores.append(SubjectScore(
                         student=student, subject=subjects[subject_name], term=term,
                         ca1_score=money(ca1), ca2_score=money(ca2), exam_score=exam_value,

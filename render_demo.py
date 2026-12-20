@@ -15,7 +15,7 @@ def main():
         raise SystemExit("Demo refresh refused. Check the demo hostname in render_demo.py.")
     if not os.environ.get("DATABASE_URL"):
         raise SystemExit("Demo refresh refused. DATABASE_URL is missing.")
-    if action != "CHECK" and not re.fullmatch(r"(FILL|REBUILD)-MBC-840-[0-9]{2,6}", action):
+    if action not in {"CHECK", "CHECK-REPORTS", "REPAIR-REPORTS"} and not re.fullmatch(r"(FILL|REBUILD)-MBC-840-[0-9]{2,6}", action):
         raise SystemExit("Unrecognised TAMS_DEMO_REFRESH value. Use CHECK first.")
 
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
@@ -53,6 +53,13 @@ def main():
     if action == "CHECK":
         summary()
         print("[TAMS] Check complete. No seed changes made.")
+        return
+
+    if action in {"CHECK-REPORTS", "REPAIR-REPORTS"}:
+        from django.core.management import call_command
+        summary()
+        call_command("repair_demo_reports", apply=action == "REPAIR-REPORTS")
+        print("[TAMS] Report action complete. Remove TAMS_DEMO_REFRESH from Render.")
         return
 
     rebuild = action.startswith("REBUILD-")
