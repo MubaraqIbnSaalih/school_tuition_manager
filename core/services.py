@@ -84,6 +84,9 @@ def get_current_term(school=None):
     if not ordered:
         return None
     for term in reversed(ordered):
+        if term.is_current:
+            return term
+    for term in reversed(ordered):
         if TermEnrollment.objects.filter(term=term).exists() or StudentFee.objects.filter(term=term).exists():
             return term
     return ordered[0]
@@ -160,7 +163,7 @@ def _is_terminal_ss3_class(class_level: ClassLevel) -> bool:
     if not class_level or not class_level.name:
         return False
     normalized = re.sub(r"[^A-Z0-9]", "", class_level.name.upper())
-    return normalized in ("SS3", "SSS3")
+    return bool(re.fullmatch(r"SSS?3(?:[A-Z]|[A-Z]?(?:SCIENCE|ARTS?|COMMERCIAL))?", normalized))
 
 
 def get_next_class_level(class_level: ClassLevel, all_classes=None):
@@ -185,6 +188,17 @@ def get_next_class_level(class_level: ClassLevel, all_classes=None):
     next_norm = progression.get(cur_norm)
     if next_norm and next_norm in by_norm:
         return by_norm[next_norm]
+    # Preserve the arm within a stage. Senior stream placement is a school decision.
+    match = re.fullmatch(r"(JSS|SSS?)([123])([A-Z]*)", cur_norm)
+    if match:
+        stage, year, arm = match.groups()
+        if stage == "JSS" and year == "3":
+            senior = [c for key, c in by_norm.items() if re.fullmatch(r"SSS?1[A-Z]*", key)]
+            if len(senior) == 1 and not arm:
+                return senior[0]
+            return None
+        if year in ("1", "2"):
+            return by_norm.get(f"{stage}{int(year)+1}{arm}")
     return class_level
 
 
@@ -233,9 +247,11 @@ def preview_new_term_registration(target_term: Term, school=None):
         .order_by("class_level__name", "student__first_name", "student__last_name")
     )
 
-    already_enrolled_ids = set(
-        TermEnrollment.objects.filter(term=target_term).values_list("student_id", flat=True)
-    )
+    existing_classes = {
+        e.student_id: e.class_level for e in
+        TermEnrollment.objects.filter(term=target_term).select_related("class_level")
+    }
+    already_enrolled_ids = set(existing_classes)
 
     candidates = []
     excluded_ss3_count = 0
@@ -249,7 +265,8 @@ def preview_new_term_registration(target_term: Term, school=None):
             get_next_class_level(enr.class_level, all_classes=all_classes)
             if is_new_session
             else enr.class_level
-        ) or enr.class_level
+        )
+        suggested_class = existing_classes.get(enr.student_id, suggested_class)
 
         candidates.append(
             {
@@ -568,70 +585,48 @@ def get_debtors_grouped_by_class(
     return grouped_sections, flat_debtors
 
 
+def billing_term_ids(term):
+    """Follow explicit links only. Never infer links for legacy arrears invoices."""
+    ids = [term.pk]
+    if not term.previous_billing_term_id:
+        return ids
+    terms = get_ordered_terms(school=term.session.school)
+    prior = {t.pk: t for t in terms}
+    order = {t.pk: i for i, t in enumerate(terms)}
+    while term.previous_billing_term_id:
+        previous = prior.get(term.previous_billing_term_id)
+        if not previous or order[previous.pk] >= order[term.pk]:
+            raise ValueError("Invalid billing term order. Ask the bursar to review the term links.")
+        ids.append(previous.pk)
+        term = previous
+    return ids
+
+
 @transaction.atomic
 def rollover_term_balances(source_term: Term, target_term: Term, school=None):
-    if source_term.id == target_term.id:
-        raise ValueError("Source term and target term must be different.")
-
+    """Reference original invoices so a payment always settles one obligation."""
     school = school or source_term.session.school
-    arrears_cat, _ = FeeCategory.objects.get_or_create(
-        school=school,
-        name="Previous Term Arrears",
-        defaults={"is_optional": False},
-    )
-
-    source_fees = (
-        StudentFee.objects.filter(term=source_term)
-        .select_related("student", "category")
-        .prefetch_related("allocations__payment")
-    )
-
-    by_student = {}
-    for fee in source_fees:
-        if fee.student.status != Student.STATUS_ACTIVE:
-            continue
-        bal = get_student_fee_balance(fee)
-        if bal > ZERO:
-            by_student.setdefault(fee.student, ZERO)
-            by_student[fee.student] += bal
-
-    rolled_count = 0
-    skipped_count = 0
-    total_rolled_amount = ZERO
-
-    for student, unpaid_total in by_student.items():
-        existing = StudentFee.objects.filter(
-            student=student,
-            term=target_term,
-            category=arrears_cat,
-        ).first()
-        if existing:
-            skipped_count += 1
-            continue
-
-        StudentFee.objects.create(
-            student=student,
-            term=target_term,
-            category=arrears_cat,
-            amount=unpaid_total,
-        )
-        rolled_count += 1
-        total_rolled_amount += unpaid_total
-
-    return {
-        "rolled_count": rolled_count,
-        "skipped_count": skipped_count,
-        "total_rolled_amount": total_rolled_amount,
-    }
+    if source_term.session.school_id != school.pk or target_term.session.school_id != school.pk:
+        raise ValueError("Both terms must belong to the same school.")
+    if get_previous_term(target_term, school=school) != source_term:
+        raise ValueError("Only the immediately preceding term can be linked.")
+    target = Term.objects.select_for_update().get(pk=target_term.pk)
+    if target.previous_billing_term_id == source_term.pk:
+        return False
+    if target.previous_billing_term_id or StudentFee.objects.filter(
+        term=target, category__name__iexact="Previous Term Arrears"
+    ).exists():
+        raise ValueError("This term already has a billing link or arrears invoices. Review these first.")
+    target.previous_billing_term = source_term
+    target.save(update_fields=["previous_billing_term"])
+    target_term.previous_billing_term = source_term
+    return True
 
 
-@transaction.atomic
 def auto_rollover_for_new_term(new_term: Term, school=None):
     school = school or new_term.session.school
     prev_term = get_previous_term(new_term, school=school)
-    if not prev_term:
-        return None
-    return rollover_term_balances(prev_term, new_term, school=school)
+    return bool(prev_term and rollover_term_balances(prev_term, new_term, school=school))
 
 
 # --- Inventory Issuance ---
@@ -646,6 +641,8 @@ def issue_inventory_to_student(
 ) -> InventoryIssue:
     if quantity <= 0:
         raise ValueError("Quantity issued must be greater than zero.")
+    # Another request may already have issued stock since the form loaded.
+    item = InventoryItem.objects.select_for_update().get(pk=item.pk, school_id=item.school_id)
     if item.school_id != (
         student.class_level.school_id if student.class_level_id else
         (student.guardian.school_id if student.guardian_id else None)
@@ -675,7 +672,7 @@ def issue_inventory_to_student(
                 defaults={"is_optional": True},
             )
         charge_amount = item.unit_price * Decimal(quantity)
-        student_fee = StudentFee.objects.filter(
+        student_fee = StudentFee.objects.select_for_update().filter(
             student=student,
             term=term,
             category=category,
@@ -1001,11 +998,11 @@ def get_student_portal_fee_items(student: Student, term: Term | None = None):
     fees_qs = (
         StudentFee.objects.filter(student=student)
         .select_related("term__session", "category")
-        .prefetch_related("allocations__payment")
+        .annotate(active_paid=Sum("allocations__amount_allocated", filter=Q(allocations__payment__status=Payment.STATUS_ACTIVE)))
         .order_by("term__id", "id")
     )
     if term is not None:
-        fees_qs = fees_qs.filter(term=term)
+        fees_qs = fees_qs.filter(term_id__in=billing_term_ids(term))
 
     existing_items = []
     billed_category_ids = set()
@@ -1013,8 +1010,9 @@ def get_student_portal_fee_items(student: Student, term: Term | None = None):
     total_open_balance = ZERO
 
     for fee in fees_qs:
-        billed_category_ids.add(fee.category_id)
-        bal = get_student_fee_balance(fee)
+        if term is None or fee.term_id == term.pk:
+            billed_category_ids.add(fee.category_id)
+        bal = fee.net_amount - (fee.active_paid or ZERO)
         if bal <= ZERO:
             continue
         is_opt = bool(getattr(fee.category, "is_optional", False))

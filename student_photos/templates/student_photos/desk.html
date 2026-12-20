@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% load static tams_photos %}
+{% block title %}Student Photography | TAMS{% endblock %}
+{% block extra_head %}
+<style>
+.photo-desk{--accent:var(--school-primary,#195435);max-width:1160px;margin:auto}
+.photo-desk .photo-head{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin:0 0 1.2rem}
+.photo-desk .photo-main{display:grid;grid-template-columns:minmax(260px,2fr) minmax(0,3fr);gap:1rem;align-items:start}
+.photo-desk .card{padding:1.2rem}
+.photo-desk #filter::placeholder{color:var(--stm-muted,#94a3b8);opacity:1}
+.photo-desk .photo-head a{color:inherit;text-decoration:underline}
+.photo-desk .photo-name{font-weight:700;font-size:1.35rem;overflow-wrap:anywhere}
+.photo-desk .photo-primary{color:white;background:var(--accent);border:1px solid transparent;font-weight:600}
+.photo-desk .photo-primary:hover{filter:brightness(1.12)}
+.photo-desk progress{accent-color:var(--accent);width:100%;height:10px}
+.photo-desk .photo-roll{max-height:490px;overflow:auto;margin:0 -.5rem}
+.photo-desk .photo-roll a{display:flex;align-items:center;justify-content:space-between;gap:8px;text-decoration:none;color:inherit;padding:10px .6rem;border-radius:.4rem}
+.photo-desk .photo-roll a[aria-current],.photo-desk .photo-roll a:hover{background:color-mix(in srgb,var(--accent) 12%, transparent)}
+.photo-desk .photo-roll a[aria-current]{border-left:3px solid var(--accent)}
+.photo-desk .photo-frame{margin:1rem auto;display:grid;place-items:center;aspect-ratio:3/4;width:min(100%,210px);border-radius:.6rem;overflow:hidden;background:#edf2f6;border:1px solid #ccd8de;color:#506578}
+.photo-frame video,.photo-frame img{display:block;width:100%;height:100%;object-fit:cover;grid-area:1/1}
+.photo-desk [hidden]{display:none!important}
+.photo-desk .photo-frame svg{width:55%}
+.photo-desk .action-row{display:flex;gap:.6rem;justify-content:center;flex-wrap:wrap;margin:.65rem 0}
+.photo-desk .counts{display:flex;gap:1.5rem;flex-wrap:wrap}
+.photo-desk .counts strong{font-size:1.4rem;margin-right:5px}
+@media(max-width:800px){.photo-desk .photo-main{grid-template-columns:1fr}.photo-desk .photo-roll{max-height:300px}.photo-desk .photo-capture{grid-row:1}}
+</style>
+{% endblock %}
+{% block content %}
+<section class="photo-desk">
+ <div class="photo-head">
+  <div>
+   {% if level %}<a class="small" href="{% url 'student_photography' %}">← All classes</a>{% endif %}
+   <h2 class="fw-bold my-1">{% if level %}{{ level.name }}{% else %}Student Photography{% endif %}</h2>
+   <div class="small text-muted">{% if level %}{{ captured }} of {{ rows|length }} photographed · {{ remaining }} remaining{% else %}{{ school.name }} · Registry Desk{% endif %}</div>
+  </div>
+  {% if enabled and level %}
+  <form method="get"><label class="small fw-semibold" for="group">Switch class</label>
+   <select id="group" class="form-select" name="class" onchange="this.form.submit()">
+   {% for c in groups %}<option value="{{ c.id }}" {% if c.id == level.id %}selected{% endif %}>{{ c.name }} ({{ c.left }} left)</option>{% endfor %}
+   </select><noscript><button>Open</button></noscript>
+  </form>
+  {% endif %}
+ </div>
+ {% if not enabled %}
+ <div class="card">
+  <h5>Photography is off for this school</h5>
+  <p>When enabled, the registrar and owner can take or upload portraits. Photos appear on registry profiles, report sheets and transcripts. Admissions can continue without a photo.</p>
+  {% if owner %}
+   <p class="small">Confirm the school has permission to photograph students and use their portraits on these records. Switching this off later hides stored photos without deleting them.</p>
+   <form method="post">{% csrf_token %}<button class="btn photo-primary" name="action" value="enable">Enable student photography</button></form>
+  {% else %}<p>Ask the school owner to enable photography when the school is ready.</p>{% endif %}
+ </div>
+ {% elif not level %}
+ <div class="card mb-3">
+  <div class="counts"><span><strong>{{ total }}</strong> active students in classes</span><span><strong>{{ done }}</strong> photographed</span><span><strong>{{ left }}</strong> remaining</span></div>
+  {% if total %}<progress class="mt-2" max="{{ total }}" value="{{ done }}" aria-label="School progress"></progress>{% endif %}
+ </div>
+ <div class="card"><h5>Choose a class</h5>
+  <div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>Class</th><th>Students</th><th>Photographed</th><th>Remaining</th><th></th></tr></thead>
+  <tbody>{% for c in groups %}<tr><td class="fw-bold">{{ c.name }}</td><td>{{ c.size }}</td><td>{{ c.count_done }}</td><td>{{ c.left }}</td>
+  <td class="text-end"><a class="btn btn-sm {% if c.left %}photo-primary{% else %}btn-outline-secondary{% endif %}" href="?class={{ c.id }}">{% if c.left %}{% if c.count_done %}Continue{% else %}Start{% endif %}{% else %}View{% endif %}</a></td></tr>
+  {% empty %}<tr><td colspan="5">No classes registered.</td></tr>{% endfor %}</tbody></table></div>
+ </div>
+ {% if owner %}<form class="mt-3" method="post" onsubmit="return confirm('Hide student photos throughout TAMS? Saved photographs will be retained.')">{% csrf_token %}<button name="action" value="disable" class="btn btn-sm btn-outline-secondary">Disable photography</button></form>{% endif %}
+ {% else %}
+ <div class="photo-main">
+  <div class="card">
+   <label for="filter" class="fw-bold mb-2">Class register</label>
+   <input type="search" id="filter" class="form-control mb-2" placeholder="Name or admission number">
+   <label class="small mb-2"><input id="pending" type="checkbox"> Show only missing photos</label>
+   <div class="photo-roll">
+   {% for s in rows %}<a href="?class={{ level.pk }}&amp;student={{ s.pk }}" data-done="{{ s.done|yesno:'1,0' }}" {% if current.pk == s.pk %}aria-current="true"{% endif %}>
+   <span><strong>{{ s.first_name }} {{ s.middle_name|default:"" }} {{ s.last_name }}</strong><br><small>{{ s.admission_number }}</small></span>
+   {% if s.done %}<span class="badge text-bg-success">Saved</span>{% else %}<span class="small text-muted">Pending</span>{% endif %}</a>{% empty %}<p>No active students in this class.</p>{% endfor %}
+   </div><p class="small m-0" id="no-match" hidden>No matching students.</p>
+  </div>
+  <div class="card text-center photo-capture">
+  {% if current %}
+   <div class="photo-name">{{ current.first_name }} {{ current.middle_name|default:"" }} {{ current.last_name }}</div>
+   <div>{{ current.admission_number }} · {{ level.name }}</div>
+   <form id="portrait-form" enctype="multipart/form-data" method="post">
+    {% csrf_token %}
+    <input type="hidden" name="class" value="{{ level.pk }}"><input type="hidden" name="student" value="{{ current.pk }}">
+    <input type="hidden" name="version" value="{{ version }}">
+    <div class="photo-frame">
+     {% if current.done %}{% tams_portrait current "registry" %}{% else %}
+     <svg viewBox="0 0 120 140" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 32V6H30M90 6H115V32M5 108V134H30M90 134H115V108"/><circle cx="60" cy="53" r="23"/><path d="M19 115Q25 84 60 84T101 115"/></svg>
+     {% endif %}
+     <video id="live" autoplay muted playsinline hidden></video><img id="preview" alt="Proposed portrait" hidden>
+    </div>
+    <p role="status" id="notice" class="small mb-2">Confirm the name and admission number before saving.</p>
+    <div class="action-row">
+     <button type="button" class="btn btn-outline-secondary" id="camera">Open camera</button>
+     <button type="button" class="btn photo-primary" id="snap" hidden>Take photo</button>
+     <button type="button" class="btn btn-outline-secondary" id="cancel" hidden>Cancel</button>
+     <button type="button" class="btn btn-outline-secondary" id="choose">Choose file</button>
+     <input id="upload" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+     <input name="photo" id="prepared" type="file" hidden>
+    </div>
+    <p class="small text-muted mb-2">Centre the face in the frame. JPEG, PNG or WebP up to 6 MB.</p>
+    <div class="action-row"><button name="action" value="save" class="btn photo-primary" id="save" disabled>{% if current.done %}Replace photo{% else %}Save photo{% endif %} &amp; continue</button>
+    {% if skip %}<a class="btn btn-outline-secondary" href="?class={{ level.pk }}&amp;student={{ skip.pk }}">Skip</a>{% endif %}</div>
+    {% if current.done %}<button class="btn btn-link text-danger btn-sm" value="remove" name="action" onclick="return confirm('Remove this student’s existing photograph?')">Remove saved photo</button>{% endif %}
+    <noscript>Enable JavaScript to capture or upload a photograph.</noscript>
+   </form>
+  {% else %}<h5>{% if rows %}All photos complete{% else %}No active students{% endif %}</h5><p>Select a student in the register to review a photo.</p>{% endif %}
+  </div>
+ </div>
+ <script defer src="{% static 'student_photos/desk.js' %}"></script>
+ {% endif %}
+</section>
+{% endblock %}

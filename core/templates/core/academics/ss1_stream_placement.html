@@ -174,7 +174,7 @@
                         <th>Class</th>
                         <th class="text-center">Avg (%)</th>
                         <th class="text-center">
-                            {% if school.show_cgpa_on_reports|default:True %}GPA / CGPA{% else %}GPA{% endif %}
+                            {% if school.show_cgpa_on_reports %}GPA / CGPA{% else %}GPA{% endif %}
                         </th>
                         <th>GPA vs. Percentage Summary</th>
                         <th>Recommended SS 1 Track</th>
@@ -191,7 +191,7 @@
                         <td class="small text-nowrap">{{ row.class_level.name }}</td>
                         <td class="text-center tabular-nums fw-semibold">{{ row.percentage }}%</td>
                         <td class="text-center tabular-nums text-nowrap">
-                            {{ row.term_gpa }}{% if school.show_cgpa_on_reports|default:True %} / <strong>{{ row.cgpa }}</strong>{% endif %}
+                            {{ row.term_gpa }}{% if school.show_cgpa_on_reports %} / <strong>{{ row.cgpa }}</strong>{% endif %}
                         </td>
                         <td class="small">{{ row.statement }}</td>
                         <td>

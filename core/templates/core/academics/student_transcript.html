@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load tams_photos %}
 {% load static %}
 {% block title %}Cumulative Transcript — {{ student.first_name }} {{ student.last_name }} | TAMS{% endblock %}
 
@@ -88,14 +89,17 @@
                     <div class="small text-white-50">{{ transcript.school.address|default:"" }}</div>
                 </div>
             </div>
+            {% tams_portrait student "transcript" %}
             <div class="text-md-end">
                 <div class="fw-bold fs-5 text-white">{{ student.first_name }} {{ student.last_name }}</div>
                 <div class="small tabular-nums text-white-50">Admission No: {{ student.admission_number }}</div>
+                {% if school.show_cgpa_on_reports %}
                 <div class="mt-2">
                     <span class="badge fs-6 tabular-nums text-white" style="background-color: var(--school-secondary);">
-                        Cumulative CGPA: {% if transcript.cgpa_available %}{{ transcript.cgpa }} / 5.00{% else %}Pending{% endif %}
+                        CGPA: {% if transcript.cgpa_available %}{{ transcript.cgpa }} / 5.00{% else %}Pending{% endif %}
                     </span>
                 </div>
+                {% endif %}
             </div>
         </div>
 
@@ -109,8 +113,8 @@
                     <div class="small tabular-nums">
                         Average: <strong>{% if block.results_complete %}{{ block.overall_percentage }}%{% else %}Pending{% endif %}</strong> |
                         Term GPA: <strong>{% if block.results_complete %}{{ block.term_gpa }}{% else %}Pending{% endif %}</strong> |
-                        CGPA to Date: <strong style="color: var(--school-secondary);">{% if block.cgpa_available %}{{ block.cgpa }}{% else %}Pending{% endif %}</strong> |
-                        Attendance: <strong>{{ block.attendance.units_obtained }}/{{ block.attendance.units_obtainable }}</strong> ({{ block.attendance.percentage }}%)
+                        {% if school.show_cgpa_on_reports %}CGPA to Date: <strong style="color: var(--school-secondary);">{% if block.cgpa_available %}{{ block.cgpa }}{% else %}Pending{% endif %}</strong> |
+                        {% endif %}Attendance: {% if block.attendance.source == "unrecorded" %}—{% else %}<strong>{{ block.attendance.times_present }}/{{ block.attendance.times_school_opened }}</strong>{% endif %}
                     </div>
                 </div>
 
@@ -137,9 +141,9 @@
                             {% for row in block.score_rows %}
                             <tr>
                                 <td class="fw-semibold">{{ row.subject.name }}</td>
-                                <td class="text-center tabular-nums">{{ row.ca1|default:"—" }}</td>
-                                <td class="text-center tabular-nums">{{ row.ca2|default:"—" }}</td>
-                                <td class="text-center tabular-nums">{{ row.exam|default:"—" }}</td>
+                                <td class="text-center tabular-nums">{{ row.ca1|default_if_none:"—" }}</td>
+                                <td class="text-center tabular-nums">{{ row.ca2|default_if_none:"—" }}</td>
+                                <td class="text-center tabular-nums">{{ row.exam|default_if_none:"—" }}</td>
                                 <td class="text-center tabular-nums fw-bold">{{ row.obtained }}</td>
                                 <td class="text-center tabular-nums">{{ row.percentage }}%</td>
                                 <td class="text-center fw-bold">{{ row.grade }}</td>

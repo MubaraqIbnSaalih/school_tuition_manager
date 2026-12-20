@@ -691,6 +691,7 @@
                     <div class="sidebar-section-label">Registry Desk</div>
                     <a href="{% url 'student_list' %}" class="{% if url_name == 'student_list' or url_name == 'student_detail' %}active{% endif %}">Student &amp; Term Roster</a>
                     <a href="{% url 'register_student_start' %}" class="{% if url_name == 'register_student_start' or url_name == 'register_student' or url_name == 'register_student_class' or url_name == 'register_student_in_class' %}active{% endif %}">Admit Student</a>
+                    <a href="{% url 'student_photography' %}" class="{% if url_name == 'student_photography' %}active{% endif %}">Student Photography</a>
                     <a href="{% url 'payment_access_pins' %}" class="{% if url_name == 'payment_access_pins' %}active{% endif %}">Payment Access PINs</a>
                     <a href="{% url 'register_teacher' %}" class="{% if url_name == 'register_teacher' %}active{% endif %}">Add Staff / Teacher</a>
                     <a href="{% url 'new_term_registration' %}" class="{% if url_name == 'new_term_registration' %}active{% endif %}">New Term Sync</a>

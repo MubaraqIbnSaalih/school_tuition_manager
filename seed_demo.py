@@ -507,11 +507,7 @@ def ensure_student_fees(students_by_class, terms, categories, rng):
                     fee, _ = StudentFee.objects.get_or_create(
                         student=student, term=term, category=categories[cat_name],
                         defaults={
-                            # The model's normal invoice generator uses only six
-                            # random hex characters, which is too small for a
-                            # large demo dataset. Use a stable, per-fee identifier
-                            # so reruns remain idempotent and collisions are
-                            # practically eliminated.
+                            # Stable identifiers preserve the demo invoices across reruns.
                             "invoice_number": (
                                 "D-" + hashlib.sha256(
                                     f"tams-demo-fee:{student.pk}:{term.pk}:{categories[cat_name].pk}".encode("utf-8")
@@ -593,13 +589,14 @@ def settle_fees(fees, bank_accounts, bursar, rng):
             if not created:
                 continue
             remaining = payment.amount
-            for fee, balance in outstanding:
+            for item in outstanding:
+                fee, balance = item
                 allocation = min(balance, remaining)
                 if allocation > ZERO:
                     PaymentAllocation.objects.create(
                         payment=payment, student_fee=fee, amount_allocated=allocation
                     )
-                    balance -= allocation
+                    item[1] -= allocation  # Keep the reduced balance for the next instalment.
                     remaining -= allocation
                 if remaining <= ZERO:
                     break
@@ -672,24 +669,31 @@ def ensure_academic_setup(school, classes, subjects, terms, staff):
                 )
 
 
+def _enrolled_class_map(students, term):
+    return {
+        sid: (class_id, name) for sid, class_id, name in
+        TermEnrollment.objects.filter(
+            student_id__in=[student.pk for student in students], term=term
+        ).order_by().values_list("student_id", "class_level_id", "class_level__name")
+    }
+
+
 def seed_subject_registrations_and_scores(students_by_class, subjects, terms, staff, rng):
+    # One class and term per batch. Unique keys keep existing edits intact on reruns.
     profile_by_index = ("high", "steady", "mixed", "support")
-    for class_name, students in students_by_class.items():
+    for students in students_by_class.values():
         for term in terms:
-            for index, student in enumerate(students):
-                enrollment = student.enrollments.filter(term=term).select_related("class_level").first()
-                if enrollment is None:
+            enrolled = _enrolled_class_map(students, term)
+            registrations, scores, remarks = [], [], []
+            for student in students:
+                if student.pk not in enrolled:
                     continue
-                enrolled_class_name = enrollment.class_level.name
-                stage = class_stage(enrolled_class_name)
-                subject_names = subjects_for_class(enrolled_class_name, student.pk)
-                # Every student gets a term-specific registration, with a small
-                # number of elective differences to avoid identical transcripts.
+                subject_names = subjects_for_class(enrolled[student.pk][1], student.pk)
                 for subject_name in subject_names:
-                    StudentSubject.objects.get_or_create(
+                    registrations.append(StudentSubject(
                         student=student, subject=subjects[subject_name], term=term,
-                        defaults={"is_active": True, "assigned_by": staff["registrar"]},
-                    )
+                        is_active=True, assigned_by=staff["registrar"],
+                    ))
                 profile = profile_by_index[(student.pk + term.id) % len(profile_by_index)]
                 for subject_index, subject_name in enumerate(subject_names):
                     # Stable but varied profiles; scores are within the 15/15/70 scheme.
@@ -709,37 +713,29 @@ def seed_subject_registrations_and_scores(students_by_class, subjects, terms, st
                         exam_value = None
                     else:
                         exam_value = money(exam)
-                    SubjectScore.objects.get_or_create(
+                    scores.append(SubjectScore(
                         student=student, subject=subjects[subject_name], term=term,
-                        defaults={
-                            "ca1_score": money(ca1),
-                            "ca2_score": money(ca2),
-                            "exam_score": exam_value,
-                            "teacher_remark": rng.choice(REMARKS),
-                            "entered_by": staff["teacher1"],
-                            "updated_by": staff["teacher1"],
-                        },
-                    )
-                TermReportRemark.objects.get_or_create(
-                    student=student, term=term,
-                    defaults={
-                        "class_teacher_remark": rng.choice(REMARKS),
-                        "principal_remark": "Continue to work hard and maintain good conduct.",
-                        "updated_by": staff["headteacher"],
-                    },
-                )
+                        ca1_score=money(ca1), ca2_score=money(ca2), exam_score=exam_value,
+                        teacher_remark=rng.choice(REMARKS),
+                        entered_by=staff["teacher1"], updated_by=staff["teacher1"],
+                    ))
+                remarks.append(TermReportRemark(
+                    student=student, term=term, class_teacher_remark=rng.choice(REMARKS),
+                    principal_remark="Continue to work hard and maintain good conduct.",
+                    updated_by=staff["headteacher"],
+                ))
+            StudentSubject.objects.bulk_create(registrations, batch_size=400, ignore_conflicts=True)
+            SubjectScore.objects.bulk_create(scores, batch_size=400, ignore_conflicts=True)
+            TermReportRemark.objects.bulk_create(remarks, batch_size=400, ignore_conflicts=True)
 
 
 def seed_attendance(students_by_class, terms, staff, rng):
-    for class_name, students in students_by_class.items():
+    for students in students_by_class.values():
         for term in terms:
-            enrolled_ids = {
-                candidate.pk
-                for candidate in students
-                if candidate.enrollments.filter(term=term).exists()
-            }
-            if not enrolled_ids:
+            enrolled = _enrolled_class_map(students, term)
+            if not enrolled:
                 continue
+            attendance = []
             start = term.term_commenced or date(2026, 9, 14)
             school_days = []
             cursor = start
@@ -748,10 +744,7 @@ def seed_attendance(students_by_class, terms, staff, rng):
                     school_days.append(cursor)
                 cursor += timedelta(days=1)
             for student in students:
-                if student.id not in enrolled_ids:
-                    continue
-                enrollment = student.enrollments.filter(term=term).first()
-                if enrollment is None:
+                if student.pk not in enrolled:
                     continue
                 for day in school_days:
                     roll = rng.random()
@@ -763,17 +756,12 @@ def seed_attendance(students_by_class, terms, staff, rng):
                         status, units, note = DailyAttendance.STATUS_ABSENT, ZERO, "Absent"
                     else:
                         status, units, note = DailyAttendance.STATUS_EXCUSED, ZERO, "Approved absence"
-                    DailyAttendance.objects.get_or_create(
-                        student=student, term=term, date=day,
-                        defaults={
-                            "class_level": enrollment.class_level,
-                            "status": status,
-                            "units_present": units,
-                            "max_daily_units": Decimal("2.0"),
-                            "note": note,
-                            "recorded_by": staff["teacher1"],
-                        },
-                    )
+                    attendance.append(DailyAttendance(
+                        student=student, term=term, date=day, class_level_id=enrolled[student.pk][0],
+                        status=status, units_present=units, max_daily_units=Decimal("2.0"),
+                        note=note, recorded_by=staff["teacher1"],
+                    ))
+            DailyAttendance.objects.bulk_create(attendance, batch_size=400, ignore_conflicts=True)
 
 
 def seed_inventory(school, categories, students_by_class, terms, staff):
@@ -872,8 +860,10 @@ def run(args):
     students_by_class = create_students(
         school, classes, guardians, args.students_per_class, rng
     )
+    print("[TAMS demo] Preparing term enrolments...", flush=True)
     build_enrolments(students_by_class, terms, classes)
     categories = ensure_fees(school, classes, terms)
+    print("[TAMS demo] Preparing fees...", flush=True)
     fees = ensure_student_fees(students_by_class, terms, categories, rng)
     bank_accounts = []
     for bank_name, account_number in (
@@ -887,10 +877,13 @@ def run(args):
         bank_accounts.append(account)
 
     ensure_academic_setup(school, classes, subjects, terms, staff)
+    print("[TAMS demo] Preparing subject registrations and marks...", flush=True)
     seed_subject_registrations_and_scores(
         students_by_class, subjects, terms, staff, rng
     )
+    print("[TAMS demo] Preparing attendance...", flush=True)
     seed_attendance(students_by_class, terms, staff, rng)
+    print("[TAMS demo] Preparing payments...", flush=True)
     settle_fees(fees, bank_accounts, staff["bursar"], rng)
     seed_voided_payments(students_by_class, terms, staff["proprietor"])
     seed_inventory(school, categories, students_by_class, terms, staff)

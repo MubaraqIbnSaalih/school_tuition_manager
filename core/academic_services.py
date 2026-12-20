@@ -736,31 +736,17 @@ def _score_for_mode(
     c1_max = Decimal(str(getattr(scheme, "max_ca1", None) or ZERO))
     c2_max = Decimal(str(getattr(scheme, "max_ca2", None) or ZERO))
     exam_max = Decimal(str(getattr(scheme, "max_exam", None) or ZERO))
-    c1 = Decimal(str(sc.ca1_score)) if sc.ca1_score is not None else ZERO
-    c2 = Decimal(str(sc.ca2_score)) if sc.ca2_score is not None else ZERO
-    ex = Decimal(str(sc.exam_score)) if sc.exam_score is not None else ZERO
-
-    if is_midterm:
-        required = [(sc.ca1_score, c1_max)]
-        if not scheme.midterm_uses_ca1_only:
-            required.append((sc.ca2_score, c2_max))
-        required = [(value, maximum) for value, maximum in required if maximum > ZERO]
-        if not required or any(value is None for value, _ in required):
-            return False, ZERO, ZERO
-        obtained = c1 if scheme.midterm_uses_ca1_only else c1 + c2
-        maximum = sum((item[1] for item in required), ZERO)
-        return True, obtained, maximum
-
-    required = [
-        (sc.ca1_score, c1_max),
-        (sc.ca2_score, c2_max),
-        (sc.exam_score, exam_max),
-    ]
-    required = [(value, maximum) for value, maximum in required if maximum > ZERO]
-    if not required or any(value is None for value, _ in required):
+    parts = [(sc.ca1_score, c1_max)]
+    if not is_midterm or not scheme.midterm_uses_ca1_only:
+        parts.append((sc.ca2_score, c2_max))
+    if not is_midterm:
+        parts.append((sc.exam_score, exam_max))
+    required = [(v, maximum) for v, maximum in parts if maximum > ZERO]
+    if not required or any(v is None for v, _ in required):
         return False, ZERO, ZERO
-    maximum = sum((item[1] for item in required), ZERO)
-    return True, c1 + c2 + ex, maximum
+    obtained = sum((Decimal(str(v)) for v, _ in required), ZERO)
+    maximum = sum((m for _, m in required), ZERO)
+    return True, obtained, maximum
 
 
 def _build_placement_cohort_context(
@@ -769,19 +755,14 @@ def _build_placement_cohort_context(
     scheme: AssessmentScheme,
     is_midterm: bool = False,
 ) -> dict:
-    """Build shared class statistics once for an SS1 placement page.
-
-    The normal student report builder can still be used everywhere else. On a
-    placement page, however, every student's report belongs to the same class
-    cohort. Precomputing these shared values avoids rebuilding the entire class
-    ranking and re-querying every classmate's scores once per student.
-    """
+    """Build class statistics and ranks for report cards and placement."""
     class_student_ids = list(
         TermEnrollment.objects.filter(term=term, class_level=class_level).values_list(
             "student_id", flat=True
         )
     )
-    if not class_student_ids:
+    enrolled = bool(class_student_ids)
+    if not enrolled:
         class_student_ids = list(
             Student.objects.filter(class_level=class_level).values_list("id", flat=True)
         )
@@ -820,13 +801,35 @@ def _build_placement_cohort_context(
         if values
     }
 
+    if enrolled:
+        # Bulk equivalent of get_student_registered_subjects for a single term class.
+        scope = Q(term=term) | Q(term__isnull=True)
+        active = set(Subject.objects.filter(school_id=class_level.school_id, is_active=True)
+                     .values_list("pk", flat=True))
+        compulsory = set(ClassSubject.objects.filter(scope, class_level=class_level, is_compulsory=True)
+                         .values_list("subject_id", flat=True))
+        overrides = {}
+        for sid, subject_id, enabled in StudentSubject.objects.filter(
+            scope, student_id__in=class_student_ids
+        ).values_list("student_id", "subject_id", "is_active"):
+            overrides.setdefault(sid, (set(), set()))[int(enabled)].add(subject_id)
+
     cohort_entries = []
     for cohort_student in cohort_students:
-        registered_ids = list(
-            get_student_registered_subjects(cohort_student, term=term).values_list(
-                "id", flat=True
-            )
-        )
+        if enrolled:
+            sid = cohort_student.id
+            if sid in overrides:
+                removed, added = overrides[sid]
+                registered_ids = ((compulsory - removed) | added) & active
+            elif compulsory:
+                registered_ids = compulsory & active
+            else:
+                registered_ids = {s.subject_id for s in scores_by_student.get(sid, [])} & active
+        else:
+            # Legacy rosters may contain students with a different term class.
+            registered_ids = list(get_student_registered_subjects(
+                cohort_student, term=term
+            ).values_list("id", flat=True))
         if not registered_ids:
             continue
 
@@ -917,48 +920,14 @@ def build_student_term_report(
         ).select_related("subject")
     }
 
-    if placement_context is not None:
-        class_student_ids = placement_context["class_student_ids"]
-        class_subj_avg_map = placement_context["class_subj_avg_map"]
-        class_subj_high_map = placement_context["class_subj_high_map"]
-        class_subj_low_map = placement_context.get("class_subj_low_map", {})
-        class_subj_values_map = placement_context.get("class_subj_values_map", {})
-    else:
-        class_student_ids = (
-            list(
-                TermEnrollment.objects.filter(term=term, class_level=class_level).values_list(
-                    "student_id", flat=True
-                )
-            )
-            if class_level
-            else []
-        )
-        if not class_student_ids and class_level:
-            class_student_ids = list(
-                Student.objects.filter(class_level=class_level).values_list("id", flat=True)
-            )
-
-        class_subj_pcts: dict[int, list[Decimal]] = {}
-        all_class_scores = SubjectScore.objects.filter(
-            student_id__in=class_student_ids, term=term, subject_id__in=offered_subject_ids
-        )
-        for csc in all_class_scores:
-            has_s, c_obt, c_max = _score_for_mode(csc, scheme, is_midterm=is_midterm)
-            if has_s and c_max > ZERO:
-                class_subj_pcts.setdefault(csc.subject_id, []).append(_q2(c_obt))
-
-        class_subj_avg_map = {
-            sid: _q2(sum(vals, ZERO) / Decimal(len(vals)))
-            for sid, vals in class_subj_pcts.items()
-            if vals
-        }
-        class_subj_high_map = {
-            sid: max(vals) for sid, vals in class_subj_pcts.items() if vals
-        }
-        class_subj_low_map = {
-            sid: min(vals) for sid, vals in class_subj_pcts.items() if vals
-        }
-        class_subj_values_map = class_subj_pcts
+    if placement_context is None and class_level:
+        placement_context = _build_placement_cohort_context(class_level, term, scheme, is_midterm)
+    stats = placement_context or {}
+    class_student_ids = stats.get("class_student_ids", [])
+    class_subj_avg_map = stats.get("class_subj_avg_map", {})
+    class_subj_high_map = stats.get("class_subj_high_map", {})
+    class_subj_low_map = stats.get("class_subj_low_map", {})
+    class_subj_values_map = stats.get("class_subj_values_map", {})
 
     score_rows = []
     pending_subjects = []
@@ -975,9 +944,8 @@ def build_student_term_report(
         )
         if not has_s:
             missing = []
-            if not sc or (scheme.max_ca1 and sc.ca1_score is None):
-                if scheme.max_ca1 and (not is_midterm or scheme.midterm_uses_ca1_only or not is_midterm):
-                    missing.append("CA 1")
+            if scheme.max_ca1 and (not sc or sc.ca1_score is None):
+                missing.append("CA 1")
             if not is_midterm or not scheme.midterm_uses_ca1_only:
                 if scheme.max_ca2 and (not sc or sc.ca2_score is None):
                     missing.append("CA 2")
@@ -1037,47 +1005,10 @@ def build_student_term_report(
         strengths = [r for r in ranked_subjects if r["percentage"] >= Decimal("70.00")][:3]
     weaknesses = [r for r in reversed(ranked_subjects) if r["percentage"] < Decimal("50.00")][:3]
 
-    if placement_context is not None:
-        class_position_label = (
-            placement_context["rank_by_student_id"].get(student.id, "Pending")
-            if results_complete
-            else "Pending"
-        )
-    else:
-        cohort_students = {st.id: st for st in Student.objects.filter(id__in=class_student_ids)}
-        cohort_entries = []
-        for sid in class_student_ids:
-            cohort_st = cohort_students.get(sid)
-            if not cohort_st:
-                continue
-            st_reg_ids = list(
-                get_student_registered_subjects(cohort_st, term=term).values_list("id", flat=True)
-            )
-            s_scores = list(
-                SubjectScore.objects.filter(student_id=sid, term=term, subject_id__in=st_reg_ids)
-            )
-            if not s_scores:
-                continue
-            s_obt = ZERO
-            s_max = ZERO
-            complete_count = 0
-            for sc in s_scores:
-                has_s, item_obt, item_max = _score_for_mode(sc, scheme, is_midterm=is_midterm)
-                if has_s:
-                    s_obt += item_obt
-                    s_max += item_max
-                    complete_count += 1
-            if s_max <= ZERO or complete_count < len(st_reg_ids):
-                continue
-            s_pct = _q2((s_obt / s_max) * HUNDRED)
-            cohort_entries.append({"student_id": sid, "percentage": s_pct})
-
-        cohort_entries.sort(key=lambda e: e["percentage"], reverse=True)
-        assign_tie_aware_ranks(cohort_entries, score_key="percentage")
-        my_rank_entry = next((e for e in cohort_entries if e["student_id"] == student.id), None)
-        class_position_label = (
-            my_rank_entry["position_label"] if (results_complete and my_rank_entry) else "Pending"
-        )
+    class_position_label = (
+        stats.get("rank_by_student_id", {}).get(student.id, "Pending")
+        if results_complete else "Pending"
+    )
 
     ordered_terms = list(get_ordered_terms(school=school))
     cgpa_gp_sum = ZERO
@@ -1298,7 +1229,7 @@ def build_class_broadsheet(
 
         for subj in subjects:
             sc = score_lookup.get((st.id, subj.id))
-            if subj.id not in reg_ids and not sc:
+            if subj.id not in reg_ids:
                 ordered_cells.append(None)
                 cells_by_id[subj.id] = None
                 continue
@@ -1316,20 +1247,7 @@ def build_class_broadsheet(
             has_any_score = True
             if subj.id in reg_ids:
                 completed_registered_ids.add(subj.id)
-            c1 = Decimal(str(sc.ca1_score)) if sc.ca1_score is not None else ZERO
-            c2 = Decimal(str(sc.ca2_score)) if sc.ca2_score is not None else ZERO
-            ex = Decimal(str(sc.exam_score)) if sc.exam_score is not None else ZERO
-
-            if is_midterm and scheme.midterm_uses_ca1_only:
-                obt = c1
-                mx = Decimal(str(scheme.max_ca1 or Decimal("15.00")))
-            elif is_midterm:
-                obt = c1 + c2
-                mx = Decimal(str(scheme.max_ca1 or ZERO)) + Decimal(str(scheme.max_ca2 or ZERO))
-            else:
-                obt = c1 + c2 + ex
-                mx = _scheme_max_total(scheme)
-
+            obt, mx = obtained_value, obtainable_value
             pct = _q2((obt / mx) * HUNDRED) if mx > ZERO else ZERO
             letter, gp, _ = grade_from_percentage(pct)
             w = Decimal(str(subj.credit_weight or ONE))
@@ -1558,20 +1476,7 @@ def build_subject_broadsheet(
             )
             continue
 
-        c1 = Decimal(str(sc.ca1_score)) if sc.ca1_score is not None else ZERO
-        c2 = Decimal(str(sc.ca2_score)) if sc.ca2_score is not None else ZERO
-        ex = Decimal(str(sc.exam_score)) if sc.exam_score is not None else ZERO
-
-        if is_midterm and scheme.midterm_uses_ca1_only:
-            obt = c1
-            mx = Decimal(str(scheme.max_ca1 or Decimal("15.00")))
-        elif is_midterm:
-            obt = c1 + c2
-            mx = Decimal(str(scheme.max_ca1 or ZERO)) + Decimal(str(scheme.max_ca2 or ZERO))
-        else:
-            obt = c1 + c2 + ex
-            mx = _scheme_max_total(scheme)
-
+        obt, mx = _obtained, _obtainable
         pct = _q2((obt / mx) * HUNDRED) if mx > ZERO else ZERO
         letter, gp, auto_remark = grade_from_percentage(pct)
         scored_pcts.append(pct)

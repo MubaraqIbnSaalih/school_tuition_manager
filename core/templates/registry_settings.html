@@ -48,8 +48,8 @@
             <div class="card-body p-3 p-md-4">
                 <form method="post" class="mb-3" novalidate>
                     {% csrf_token %}
-                    <div class="mb-2">{{ term_form.session }}</div>
-                    <div class="mb-2">{{ term_form.name }}</div>
+                    <div class="mb-2">{{ term_form.session }}{{ term_form.session.errors }}</div>
+                    <div class="mb-2">{{ term_form.name }}{{ term_form.name.errors }}</div>
                     <button type="submit" name="add_term" class="btn btn-sm w-100 text-white fw-semibold" style="background-color: var(--school-primary); border-color: var(--school-primary);">Add Term</button>
                 </form>
                 <ul class="list-group list-group-flush">
@@ -58,6 +58,10 @@
                             <span>{{ t.name }} &mdash; <small style="color: var(--stm-muted);">{{ t.session.name }}</small></span>
                             {% if t.is_current %}
                                 <span class="badge bg-success">Current</span>
+                            {% else %}
+                                <form method="post" onsubmit="return confirm('Use this term as the default for TAMS and the parent payment portal?')">
+                                    {% csrf_token %}<button type="submit" name="make_current" value="{{ t.pk }}" class="btn btn-sm btn-outline-secondary">Make current</button>
+                                </form>
                             {% endif %}
                         </li>
                     {% empty %}

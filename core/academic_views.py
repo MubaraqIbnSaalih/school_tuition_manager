@@ -9,6 +9,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q
 from django.http import HttpResponse
+from django.views.decorators.cache import never_cache
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
@@ -55,7 +56,7 @@ from .models import (
     TermAttendanceSummary,
 )
 from .pdf_exports import build_ss1_placement_pdf
-from .services import ZERO, get_ordered_terms
+from .services import ZERO, get_ordered_terms, get_current_term
 from .workspace_guards import require_academics_access
 
 User = get_user_model()
@@ -78,7 +79,7 @@ def _get_selected_term(request, school: School | None) -> Term | None:
         match = next((t for t in ordered_terms if str(t.id) == str(term_id)), None)
         if match:
             return match
-    return ordered_terms[-1] if ordered_terms else None
+    return get_current_term(school=school) if school else None
 
 
 def _get_students_for_class_term(class_level: ClassLevel, term: Term) -> list[Student]:
@@ -1472,6 +1473,7 @@ def report_card_lookup(request):
 
 @login_required
 @require_academics_access
+@never_cache
 def student_report_card(request, student_id):
     school = _get_school(request)
     if not school:
@@ -1607,6 +1609,7 @@ def transcript_lookup(request):
 
 @login_required
 @require_academics_access
+@never_cache
 def student_transcript(request, student_id):
     if not can_view_broadsheets_and_reports(request.user):
         messages.error(request, "You do not have permission to view transcripts.")

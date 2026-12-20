@@ -306,6 +306,12 @@ class Term(models.Model):
     session = models.ForeignKey(AcademicSession, on_delete=models.CASCADE, related_name="terms")
     name = models.CharField(max_length=50, choices=TERM_CHOICES)
     is_current = models.BooleanField(default=False)
+    # Existing terms retain their original invoice scope. New terms can reference
+    # earlier open invoices without posting an additional charge to the ledger.
+    previous_billing_term = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.RESTRICT,
+        related_name="following_billing_terms", editable=False,
+    )
     term_commenced = models.DateField(blank=True, null=True)
     next_term_begins = models.DateField(blank=True, null=True)
     midterm_attendance_cutoff = models.DateField(blank=True, null=True)
@@ -368,7 +374,7 @@ class StudentFee(models.Model):
     def save(self, *args, **kwargs):
         if not self.invoice_number:
             year = timezone.now().year
-            self.invoice_number = f"INV-{year}-{uuid.uuid4().hex[:6].upper()}"
+            self.invoice_number = f"INV-{year}-{uuid.uuid4().hex[:16].upper()}"
         super().save(*args, **kwargs)
 
     def __str__(self):

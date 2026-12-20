@@ -110,6 +110,7 @@
                             <td class="text-nowrap" style="color: var(--stm-muted);">{{ item.prev_class.name|default:"—" }}</td>
                             <td class="text-nowrap">
                                 <select name="target_class_{{ item.student.id }}" class="form-select form-select-sm w-auto">
+                                    {% if not item.suggested_class %}<option value="" selected>Choose destination class</option>{% endif %}
                                     {% for cls in all_classes %}
                                         <option value="{{ cls.id }}" {% if item.suggested_class and cls.id == item.suggested_class.id %}selected{% endif %}>
                                             {{ cls.name }}{% if is_new_session and item.prev_class and cls.id == item.prev_class.id %} (Repeat){% elif is_new_session and item.suggested_class and cls.id == item.suggested_class.id %} (Promoted){% endif %}
@@ -158,6 +159,10 @@
     const counterEl = document.getElementById("returningCounter");
 
     function updateCounter() {
+        checkboxes.forEach(cb => {
+            const dest = cb.closest("tr").querySelector("select");
+            if (dest) dest.required = cb.checked;
+        });
         const checkedCount = checkboxes.filter((cb) => cb.checked).length;
         if (counterEl) {
             counterEl.textContent = checkedCount;

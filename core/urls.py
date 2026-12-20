@@ -2,7 +2,10 @@ from django.urls import path
 from . import views, academic_views
 from django.conf import settings
 from django.conf.urls.static import static
+from student_photos.views import photography
+
 urlpatterns = [
+    path("registry/photography/", photography, name="student_photography"),
     # --- Portal Home (Desk Picker) ---
     path("", views.desk_home, name="desk_home"),
     path("role-home/", academic_views.role_homepage_view, name="role_homepage"),

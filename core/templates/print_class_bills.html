@@ -57,7 +57,7 @@
                     {% for fee in student.fees.all %}
                     <tr>
                         <td class="text-nowrap"><code>{{ fee.invoice_number }}</code></td>
-                        <td class="text-nowrap">{{ fee.term.name }}</td>
+                        <td class="text-nowrap">{{ fee.term.name }} · {{ fee.term.session.name }}</td>
                         <td class="fw-semibold text-nowrap">{{ fee.category.name }}</td>
                         <td class="text-end text-nowrap">&#8358;{{ fee.amount|intcomma }}</td>
                         <td class="text-end text-nowrap" style="color: var(--stm-muted);">&#8358;{{ fee.discount_amount|intcomma }}</td>

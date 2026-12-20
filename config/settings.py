@@ -26,7 +26,11 @@ SECRET_KEY = os.environ.get(
     "django-insecure-dev-only-change-in-production",
 ).strip()
 
-DEBUG = os.environ.get("DEBUG", "True").strip().lower() in ("1", "true", "yes", "on")
+DEBUG = os.environ.get("DEBUG", "False" if os.environ.get("RENDER") else "True").strip().lower() in ("1", "true", "yes", "on")
+
+if not DEBUG and not os.environ.get("SECRET_KEY", "").strip():
+    from django.core.exceptions import ImproperlyConfigured
+    raise ImproperlyConfigured("Set a private SECRET_KEY before running with DEBUG disabled.")
 
 raw_allowed_hosts = os.environ.get("ALLOWED_HOSTS", "")
 ALLOWED_HOSTS = [h.strip() for h in raw_allowed_hosts.split(",") if h.strip()]
@@ -47,6 +51,7 @@ if not CSRF_TRUSTED_ORIGINS:
     ]
 
 INSTALLED_APPS = [
+    "student_photos",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -147,3 +152,5 @@ EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 LOGIN_REDIRECT_URL = "desk_home"
 LOGOUT_REDIRECT_URL = "login"
 LOGIN_URL = "login"
+# New Term Sync posts a checkbox and a class selection for each student.
+DATA_UPLOAD_MAX_NUMBER_FIELDS = 5000

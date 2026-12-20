@@ -190,7 +190,7 @@ def payment_access_pins(request):
     if not school:
         messages.error(request, "No school is assigned to this account.")
         return redirect("desk_home")
-    students = Student.objects.filter(Q(class_level__school=school) | Q(guardian__school=school)).select_related("class_level", "guardian").distinct().order_by("class_level__name", "first_name", "last_name")
+    students = Student.objects.filter(Q(class_level__school=school) | Q(guardian__school=school)).select_related("class_level", "guardian", "payment_access_pin").distinct().order_by("class_level__name", "first_name", "last_name")
     class_id = request.GET.get("class", "")
     query = (request.GET.get("q") or "").strip()
     if class_id.isdigit():
@@ -330,42 +330,45 @@ def dashboard(request):
     if not selected_term:
         selected_term = get_current_term(school=school)
 
-    total_expected = ZERO
-    total_collected = ZERO
-
+    from django.db.models import Count, Sum, F
+    # One fee query and one enrolment query, irrespective of school size.
+    # Use the selected term's class for historical collections.
+    total_expected = total_collected = ZERO
+    by_class = {}
+    enrolment = {}
+    counts = {}
     if selected_term:
+        for student_id, class_id, status in TermEnrollment.objects.filter(
+                term=selected_term, class_level__school=school
+        ).order_by().values_list("student_id", "class_level_id", "status"):
+            enrolment[student_id] = class_id
+            if status == Student.STATUS_ACTIVE:
+                counts[class_id] = counts.get(class_id, 0) + 1
         term_fees = StudentFee.objects.filter(
-            term=selected_term,
-            student__class_level__school=school,
-        ).prefetch_related("allocations__payment")
-
+            term=selected_term, student__class_level__school=school,
+        ).annotate(
+            paid_total=Sum("allocations__amount_allocated", filter=Q(allocations__payment__status=Payment.STATUS_ACTIVE)),
+            snapshot_class_id=F("student__class_level_id"),
+        )
         for fee in term_fees:
-            total_expected += fee.net_amount
-            total_collected += get_student_fee_paid_total(fee)
+            expected = fee.net_amount
+            paid = fee.paid_total or ZERO
+            total_expected += expected
+            total_collected += paid
+            key = enrolment.get(fee.student_id, fee.snapshot_class_id)
+            amounts = by_class.setdefault(key, [ZERO, ZERO])
+            amounts[0] += expected
+            amounts[1] += paid
 
     total_outstanding = total_expected - total_collected
-    collection_percentage = (
-        float(total_collected / total_expected * 100) if total_expected > ZERO else 0.0
+    collection_percentage = float(total_collected / total_expected * 100) if total_expected else 0.0
+    classes = ClassLevel.objects.filter(school=school).annotate(
+        current_count=Count("students", filter=Q(students__status=Student.STATUS_ACTIVE))
     )
-
-    classes = ClassLevel.objects.filter(school=school)
     class_data = []
-
     for cls in classes:
-        cls_expected = ZERO
-        cls_collected = ZERO
-        cls_students = Student.objects.filter(class_level=cls).prefetch_related(
-            "fees__allocations__payment"
-        )
-        student_count = cls_students.filter(status=Student.STATUS_ACTIVE).count()
-
-        for student in cls_students:
-            for fee in student.fees.all():
-                if selected_term and fee.term_id != selected_term.id:
-                    continue
-                cls_expected += fee.net_amount
-                cls_collected += get_student_fee_paid_total(fee)
-
+        student_count = counts.get(cls.pk, 0) if enrolment else cls.current_count
+        cls_expected, cls_collected = by_class.get(cls.pk, (ZERO, ZERO))
         cls_outstanding = cls_expected - cls_collected
         cls_rate = float(cls_collected / cls_expected * 100) if cls_expected > ZERO else 0.0
 
@@ -869,7 +872,7 @@ def student_list(request):
     if not selected_term:
         selected_term = current_term
 
-    if selected_term and not TermEnrollment.objects.filter(term__session__school=school).exists():
+    if selected_term and selected_term == current_term and not TermEnrollment.objects.filter(term__session__school=school).exists():
         existing_students = Student.objects.filter(class_level__school=school).select_related("class_level")
         for st in existing_students:
             if st.class_level:
@@ -1113,6 +1116,20 @@ def new_term_registration(request):
         }
         generate_bills = request.POST.get("generate_bills") == "1"
 
+        allowed = {c.id: c for c in all_classes}
+        choices = {}
+        for item in candidates:
+            sid = item["student"].pk
+            if sid not in returning_ids:
+                continue
+            raw = request.POST.get(f"target_class_{sid}")
+            choice = (item["suggested_class"] if raw is None else
+                      allowed.get(int(raw)) if raw.isdecimal() and len(raw) <= 18 else None)
+            if choice is None or choice.pk not in allowed:
+                messages.error(request, "Choose a destination class for every returning student before syncing.")
+                return redirect(f"{request.path}?term_id={target_term.pk}")
+            choices[sid] = choice
+
         created_count = 0
         updated_count = 0
         invoices_created = 0
@@ -1121,12 +1138,7 @@ def new_term_registration(request):
             for item in candidates:
                 st = item["student"]
                 if st.id in returning_ids:
-                    raw_cls_id = (request.POST.get(f"target_class_{st.id}") or "").strip()
-                    dest_class = (
-                        ClassLevel.objects.filter(id=int(raw_cls_id), school=school).first()
-                        if raw_cls_id.isdigit()
-                        else item["suggested_class"]
-                    ) or item["suggested_class"]
+                    dest_class = choices[st.id]
 
                     _, created = TermEnrollment.objects.update_or_create(
                         student=st,
@@ -1273,20 +1285,31 @@ def export_student_roster_pdf(request):
 
 
 @login_required
+@never_cache
 def student_detail(request, student_id):
-    student = get_object_or_404(Student, id=student_id, class_level__school=_get_request_school(request))
-    fees = list(student.fees.select_related("term", "category").all())
+    from django.db.models import Sum
+    from .workspace_guards import get_effective_role
+
+    school = _get_request_school(request)
+    role = get_effective_role(request.user)
+    finance = bool(school and school.enable_bursary_module and user_can_manage_finance(request.user))
+    if not school or (not finance and role not in (StaffProfile.ROLE_OWNER, StaffProfile.ROLE_REGISTRAR)):
+        return HttpResponseForbidden("Student profiles are restricted to registry and bursary staff.")
+    student = get_object_or_404(Student, id=student_id, class_level__school=school)
+    fees = list(student.fees.select_related("term", "category").annotate(
+        active_paid=Sum("allocations__amount_allocated", filter=Q(allocations__payment__status=Payment.STATUS_ACTIVE))
+    )) if finance else []
     total_owed = ZERO
     total_paid = ZERO
 
     for fee in fees:
-        fee.paid = get_student_fee_paid_total(fee)
-        fee.balance = get_student_fee_balance(fee)
+        fee.paid = fee.active_paid or ZERO
+        fee.balance = fee.net_amount - fee.paid
         total_owed += fee.net_amount
         total_paid += fee.paid
 
     bank_accounts = BankAccount.objects.filter(is_active=True, school=_get_request_school(request))
-    can_finance = user_can_manage_finance(request.user)
+    can_finance = finance
     default_desk = "bursary" if can_finance else "registry"
     desk = (request.GET.get("desk") or default_desk).strip().lower()
     active_workspace = "bursary" if (desk == "bursary" and can_finance) else "registry"
@@ -1979,13 +2002,8 @@ def financial_reports(request):
         source_term = get_object_or_404(Term, id=source_id, session__school=school)
         target_term = get_object_or_404(Term, id=target_id, session__school=school)
         try:
-            result = rollover_term_balances(source_term, target_term, school=school)
-            messages.success(
-                request,
-                f"Rolled over unpaid balances for {result['rolled_count']} student(s) "
-                f"(₦{result['total_rolled_amount']:,.2f}) from {source_term} to {target_term}. "
-                f"Skipped {result['skipped_count']} already rolled over.",
-            )
+            linked = rollover_term_balances(source_term, target_term, school=school)
+            messages.success(request, "Earlier invoices linked." if linked else "These terms are already linked.")
         except ValueError as exc:
             messages.error(request, str(exc))
         return redirect("financial_reports")
@@ -2218,10 +2236,13 @@ def generate_invoices(request, class_id):
             )
             return redirect("class_detail", class_id=class_level.id)
 
-        students = Student.objects.filter(
-            class_level=class_level,
-            status=Student.STATUS_ACTIVE,
-        )
+        if TermEnrollment.objects.filter(term=term).exists():
+            students = Student.objects.filter(
+                enrollments__term=term, enrollments__class_level=class_level,
+                enrollments__status=Student.STATUS_ACTIVE,
+            )
+        else:
+            students = Student.objects.filter(class_level=class_level, status=Student.STATUS_ACTIVE)
         if not students.exists():
             messages.warning(request, f"There are no active students registered in {class_level.name}.")
             return redirect("class_detail", class_id=class_level.id)
@@ -2247,7 +2268,8 @@ def generate_invoices(request, class_id):
             request,
             f"Success: Generated {count_created} new invoices for active students. (Skipped {count_skipped} that already existed).",
         )
-        return redirect("print_class_bills", class_id=class_level.id)
+        bills = reverse("print_class_bills", args=[class_level.pk])
+        return redirect(f"{bills}?term={term.pk}")
 
     return redirect("class_detail", class_id=class_level.id)
 
@@ -2257,7 +2279,21 @@ def generate_invoices(request, class_id):
 def print_class_bills(request, class_id):
     school = _get_request_school(request)
     class_level = get_object_or_404(ClassLevel, id=class_id, school=school)
-    students = Student.objects.filter(class_level=class_level).prefetch_related("fees__category", "fees__term")
+    from django.db.models import Prefetch
+    term_id = request.GET.get("term")
+    students = Student.objects.filter(class_level=class_level)
+    fees = StudentFee.objects.select_related("category", "term__session")
+    if term_id:
+        term = get_object_or_404(Term, pk=term_id, session__school=school)
+        fees = fees.filter(term=term)
+        if TermEnrollment.objects.filter(term=term).exists():
+            students = Student.objects.filter(
+                enrollments__term=term, enrollments__class_level=class_level,
+                enrollments__status=Student.STATUS_ACTIVE,
+            )
+        else:
+            students = students.filter(status=Student.STATUS_ACTIVE)
+    students = students.select_related("guardian").prefetch_related(Prefetch("fees", queryset=fees))
 
     context = {
         "class_level": class_level,
@@ -2512,6 +2548,10 @@ def parent_payment_portal(request):
                 if not row["is_optional"]:
                     selected_compulsory_total += row["balance"]
 
+        allowed_ids = {row["fee"].pk for row in portal_data["existing_items"]}
+        if not set(selected_fee_ids).issubset(allowed_ids):
+            messages.error(request, "The list of payable fees has changed. Review the updated balance.")
+            return redirect("parent_payment_portal")
         max_payable_now = selected_existing_total + added_optional_total
         if max_payable_now <= ZERO:
             messages.error(request, "Select at least one fee item or optional fee to pay.")
@@ -2636,22 +2676,31 @@ def registry_settings(request):
                 messages.success(request, "Academic Session added.")
                 return redirect("registry_settings")
 
+        elif "make_current" in request.POST:
+            with transaction.atomic():
+                School.objects.select_for_update().get(pk=school.pk)
+                term = get_object_or_404(Term, pk=request.POST.get("make_current"), session__school=school)
+                Term.objects.filter(session__school=school, is_current=True).update(is_current=False)
+                term.is_current = True
+                term.save(update_fields=["is_current"])
+            messages.success(request, f"{term} is now the current term.")
+            return redirect("registry_settings")
         elif "add_term" in request.POST:
             term_form = TermForm(request.POST)
+            term_form.fields["session"].queryset = AcademicSession.objects.filter(school=school)
             if term_form.is_valid():
-                new_term = term_form.save()
-                auto_res = auto_rollover_for_new_term(new_term, school=school)
-                if auto_res and auto_res["rolled_count"] > 0:
-                    messages.success(
-                        request,
-                        f"Term added. Rolled over ₦{auto_res['total_rolled_amount']:,.2f} in unpaid balances "
-                        f"for {auto_res['rolled_count']} active student(s). Go to New Term Registration to sync the roster.",
-                    )
-                else:
-                    messages.success(
-                        request,
-                        "Term added. Go to New Term Registration to sync the student roster.",
-                    )
+                with transaction.atomic():
+                    School.objects.select_for_update().get(pk=school.pk)
+                    session = term_form.cleaned_data["session"]
+                    if session.school_id != school.pk:
+                        return HttpResponseForbidden("Choose a session from this school.")
+                    if Term.objects.filter(session=session, name=term_form.cleaned_data["name"]).exists():
+                        messages.error(request, "This term already exists in the selected session.")
+                        return redirect("registry_settings")
+                    new_term = term_form.save()
+                    linked = auto_rollover_for_new_term(new_term, school=school)
+                note = " Earlier unpaid invoices remain payable under their original numbers." if linked else ""
+                messages.success(request, "Term added." + note + " Use New Term Registration to sync the roster.")
                 return redirect("registry_settings")
 
         elif "add_class" in request.POST:
@@ -2668,6 +2717,7 @@ def registry_settings(request):
         class_form = ClassLevelForm()
 
     sessions = AcademicSession.objects.filter(school=school)
+    term_form.fields["session"].queryset = sessions
     terms = Term.objects.filter(session__school=school).select_related("session")
     classes = ClassLevel.objects.filter(school=school).order_by("name")
 

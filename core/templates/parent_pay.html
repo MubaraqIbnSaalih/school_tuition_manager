@@ -111,6 +111,7 @@
             <input type="hidden" name="action" value="checkout">
             <input type="hidden" name="admission_number" value="{{ admission_number }}">
 
+            {% if active_term.previous_billing_term_id %}<p class="small">Earlier unpaid fees appear under the original invoice and term. Payments reduce that invoice’s balance.</p>{% endif %}
             <h6 class="fw-bold mb-3">2. Review Assigned Fees (Uncheck Optional Fees You Are Not Paying Now)</h6>
             <div class="table-responsive tabular-nums mb-4">
                 <table class="table table-hover align-middle mb-0">
@@ -141,7 +142,7 @@
                                 {% endif %}
                             </td>
                             <td class="text-nowrap"><code>{{ row.fee.invoice_number }}</code></td>
-                            <td class="fw-semibold text-nowrap">{{ row.fee.category.name }}</td>
+                            <td class="fw-semibold text-nowrap">{{ row.fee.category.name }}<br><small class="text-muted">{{ row.fee.term }}</small></td>
                             <td class="text-nowrap">
                                 {% if row.is_optional %}
                                     <span class="badge" style="background-color: var(--school-secondary-soft); color: var(--school-secondary);">Optional</span>

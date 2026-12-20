@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load tams_photos %}
 {% load static %}
 {% block title %}Report Card — {{ student.first_name }} {{ student.last_name }} | TAMS{% endblock %}
 
@@ -423,6 +424,9 @@
     }
     .report-paper .report-principal-signature, .report-paper .report-school-stamp { max-height: 4.3em; }
     .report-paper .report-signature-blank, .report-paper .report-stamp-blank { height: 4.3em; }
+    .tams-student-strip:has(> .tams-id-photo) { display:flex; gap:10px; align-items:center; }
+    .tams-student-strip > .tams-id-photo + .row { flex:1; min-width:0; }
+    .report-paper .tams-student-strip .tams-id-photo { width:4.2em; height:5.6em; }
 </style>
 {% endblock %}
 
@@ -517,6 +521,7 @@
 
             <!-- 2. Student Identity Strip -->
             <div class="tams-student-strip small">
+                {% tams_portrait student "report" selected_term %}
                 <div class="row g-2 align-items-center">
                     <div class="col-12 col-md-4">
                         <span class="text-muted text-uppercase fw-semibold" style="font-size: 0.72rem;">Student Name:</span>
@@ -542,7 +547,7 @@
                 <div class="tams-summary-cell"><div class="tams-summary-label">Subjects Registered</div><div class="tams-summary-val">{{ report.registered_subject_count }}</div></div>
                 <div class="tams-summary-cell"><div class="tams-summary-label">Total Marks Obtainable</div><div class="tams-summary-val">{% if report.results_complete %}{{ report.total_obtainable }}{% else %}—{% endif %}</div></div>
                 <div class="tams-summary-cell"><div class="tams-summary-label">Marks Obtained</div><div class="tams-summary-val">{% if report.results_complete %}{{ report.total_obtained }}{% else %}—{% endif %}</div></div>
-                <div class="tams-summary-cell accent-secondary"><div class="tams-summary-label">{% if school.show_cgpa_on_reports|default:True %}Term GPA / Cumulative GPA{% else %}Term GPA{% endif %}</div><div class="tams-summary-val" style="color: var(--school-primary);">{% if report.results_complete %}{{ report.term_gpa }}{% if school.show_cgpa_on_reports|default:True %} / {{ report.cgpa }}{% endif %}{% else %}Pending{% endif %}</div></div>
+                <div class="tams-summary-cell accent-secondary"><div class="tams-summary-label">{% if school.show_cgpa_on_reports %}Term GPA / Cumulative GPA{% else %}Term GPA{% endif %}</div><div class="tams-summary-val" style="color: var(--school-primary);">{% if report.results_complete %}{{ report.term_gpa }}{% if school.show_cgpa_on_reports %} / {{ report.cgpa }}{% endif %}{% else %}Pending{% endif %}</div></div>
                 <div class="tams-summary-cell"><div class="tams-summary-label">Class Position</div><div class="tams-summary-val">{{ report.class_position_label }} ({{ report.class_roll_count }})</div></div>
                 {% if mode == "terminal" %}
                 <div class="tams-summary-cell"><div class="tams-summary-label">Times School Opened</div><div class="tams-summary-val">{% if report.attendance.source == "unrecorded" %}—{% else %}{{ report.attendance.times_school_opened }}{% endif %}</div></div>
@@ -582,16 +587,16 @@
                             {% if mode == "midterm" %}
                                 <td class="text-center tabular-nums">{{ row.obtained }}</td>
                             {% else %}
-                                <td class="text-center tabular-nums">{{ row.ca1|default:"—" }}</td>
-                                <td class="text-center tabular-nums">{{ row.ca2|default:"—" }}</td>
-                                <td class="text-center tabular-nums">{{ row.exam|default:"—" }}</td>
+                                <td class="text-center tabular-nums">{{ row.ca1|default_if_none:"—" }}</td>
+                                <td class="text-center tabular-nums">{{ row.ca2|default_if_none:"—" }}</td>
+                                <td class="text-center tabular-nums">{{ row.exam|default_if_none:"—" }}</td>
                             {% endif %}
                             <td class="text-center tabular-nums fw-bold">{{ row.obtained }}</td>
                             <td class="text-center fw-bold {% if row.grade == 'F9' %}text-danger{% endif %}">{{ row.grade }}</td>
                             <td class="text-center tabular-nums">{{ row.grade_point }}</td>
-                            <td class="text-center tabular-nums tams-compact-col">{{ row.class_highest|default:"—" }}</td>
-                            <td class="text-center tabular-nums tams-compact-col">{{ row.class_lowest|default:"—" }}</td>
-                            <td class="text-center tabular-nums tams-compact-col">{{ row.class_average|default:"—" }}</td>
+                            <td class="text-center tabular-nums tams-compact-col">{{ row.class_highest|default_if_none:"—" }}</td>
+                            <td class="text-center tabular-nums tams-compact-col">{{ row.class_lowest|default_if_none:"—" }}</td>
+                            <td class="text-center tabular-nums tams-compact-col">{{ row.class_average|default_if_none:"—" }}</td>
                             <td class="text-center tabular-nums tams-compact-col">{{ row.subject_position|default:"—" }}</td>
                             <td class="small">{{ row.remark|default:"—" }}</td>
                         </tr>
@@ -636,7 +641,7 @@
             {% endif %}
 
             <!-- 5. Academic Performance Summary -->
-            {% if school.show_gpa_insights|default:True and report.result_insight.message %}
+            {% if school.show_gpa_insights and report.result_insight.message %}
             <div class="tams-insight-strip">
                 <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
                     <strong style="color: var(--school-primary);">Academic Performance Summary</strong>
