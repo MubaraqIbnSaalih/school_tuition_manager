@@ -1,5 +1,5 @@
 """Reconcile synthetic academic records. Never call this from a report or a migration."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 from decimal import Decimal, ROUND_HALF_UP
 import random
 import re
@@ -18,6 +18,18 @@ DEMO = "Matrix Bolt College"
 COMBINED = {"Civic & Social Studies", "Civic and Social Studies"}
 SPLIT = {"Civic Education", "Social Studies"}
 FIELDS = ("ca1_score", "ca2_score", "exam_score")
+
+
+# Exact course names from the earlier 504-student Matrix Bolt fixture.
+# Preserve distinct subject IDs and reject unrelated courses.
+LEGACY_SUBJECTS = {
+    "Computer & ICT", "Government & Literature", "Cultural & Creative Arts",
+    "Animal Husbandry", "Data Processing", "Marketing",
+}
+
+
+class UnrecognisedCourses(CommandError):
+    """Abort the academic transaction while allowing a safe code deployment."""
 
 
 def guard():
@@ -50,7 +62,7 @@ def catalogue(school, students):
     return enrolments
 
 
-def registrations(enrolments, active):
+def registrations(enrolments, active, excluded):
     # Match get_student_registered_subjects in bulk, including explicit exemptions.
     compulsory = defaultdict(set)
     assigned = defaultdict(set)
@@ -71,7 +83,7 @@ def registrations(enrolments, active):
         add = assigned[student, None] | assigned[student, term]
         remove = dropped[student, None] | dropped[student, term]
         ids = ((base - remove) | add) if base or add or remove else scored[student, term]
-        if not (ids & active):
+        if not (ids & active) and (student, term) not in excluded:
             raise CommandError("An enrolled student has no active subjects. Check academic setup first.")
         result[student, term] = ids & active
     return result
@@ -117,14 +129,20 @@ def retire_duplicate(subject, enrolments, targets):
 def scan(school, students, enrolments, apply):
     import seed_demo
     names = dict(Subject.objects.filter(school=school, is_active=True).values_list("pk", "name"))
-    registered = registrations(enrolments, set(names))
+    # Rosters are historical. A pupil who left later can still have an active
+    # earlier term. Keep inactive rows in scope for the duplicate history guard.
+    excluded = set(TermEnrollment.objects.exclude(status=Student.STATUS_ACTIVE)
+                   .order_by().values_list("student_id", "term_id"))
+    registered = registrations(enrolments, set(names), excluded)
     split = {pk for pk, name in names.items() if name in SPLIT}
     combined = {pk for pk, name in names.items() if name in COMBINED}
     duplicates = defaultdict(set)
-    allowed = set(seed_demo.SUBJECTS) | COMBINED | {"Computer & ICT", "Government & Literature"}
+    allowed = set(seed_demo.SUBJECTS) | COMBINED | LEGACY_SUBJECTS
+    unknown = Counter()
     schemes = {}
     creates, updates = [], []
-    stats = dict(reports=len(enrolments), duplicates=0, missing_rows=0,
+    stats = dict(reports=len(enrolments) - len(excluded), duplicates=0,
+                 skipped_inactive=len(excluded), missing_rows=0,
                  missing_ca1=0, missing_ca2=0, missing_exam=0, pending=0)
     for tid in sorted({t for _, t in enrolments}):
         rows = SubjectScore.objects.filter(term_id=tid).order_by()
@@ -132,7 +150,7 @@ def scan(school, students, enrolments, apply):
             rows = rows.select_for_update()
         scores = {(r.student_id, r.subject_id): r for r in rows}
         for (student, term_id), ids in registered.items():
-            if tid != term_id:
+            if tid != term_id or (student, term_id) in excluded:
                 continue
             cls, term = enrolments[student, tid]
             if (cls.pk, tid) not in schemes:
@@ -152,9 +170,10 @@ def scan(school, students, enrolments, apply):
                     continue
                 if row and _score_for_mode(row, scheme, is_midterm=False)[0]:
                     continue
-                if names[subject] not in allowed:
-                    raise CommandError("Unknown pending subject outside the demo curriculum. Review manually.")
                 pending = True
+                if names[subject] not in allowed:
+                    unknown[names[subject]] += 1
+                    continue
                 if not row:
                     stats["missing_rows"] += 1
                     row = SubjectScore(student_id=student, term_id=tid, subject_id=subject)
@@ -169,6 +188,12 @@ def scan(school, students, enrolments, apply):
                     row.updated_at = timezone.now()
                     (updates if row.pk else creates).append(row)
             stats["pending"] += int(pending)
+    if unknown:
+        # Aggregate diagnostics only, without admission numbers or student names.
+        summary = ", ".join(f"{ascii(name)} ({count})" for name, count in sorted(unknown.items()))
+        if apply:
+            raise UnrecognisedCourses(f"Unrecognised pending subjects: {summary}")
+        stats["unrecognised_subjects"] = summary
     if apply:
         for subject, targets in duplicates.items():
             retire_duplicate(subject, enrolments, targets)
@@ -178,7 +203,7 @@ def scan(school, students, enrolments, apply):
             for subject, targets in duplicates.items():
                 for key in targets:
                     registered[key].discard(subject)
-            if registrations(enrolments, set(names)) != registered:
+            if registrations(enrolments, set(names), excluded) != registered:
                 raise CommandError("Registration verification failed. Rolled back.")
     return stats
 
@@ -193,7 +218,7 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         from django.db import connection
         apply = options["apply"]
-        if (connection.vendor == "postgresql" and apply):
+        if connection.vendor == "postgresql" and apply:
             with connection.cursor() as cursor:
                 cursor.execute("SELECT pg_try_advisory_xact_lock(706915421, 840)")
                 if not cursor.fetchone()[0]:

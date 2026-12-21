@@ -150,3 +150,60 @@ class DemoReportsTests(TestCase):
                 render_demo.main()
                 mocked.assert_called_with("repair_demo_reports",apply=True)
             reseed.assert_not_called()
+
+    def test_old_504_subject_names_supported_for_active_demo_enrolments(self):
+        for name in ("Cultural & Creative Arts", "Animal Husbandry", "Data Processing", "Marketing"):
+            subject = Subject.objects.create(school=self.school, name=name)
+            StudentSubject.objects.create(student=self.student, term=self.term, subject=subject)
+        self.student.admission_number = "MBC/2026/001"
+        self.student.save()
+        self.assertIn("pending=0", self.run_repair())
+        report = build_student_term_report(self.student, self.term, include_track_guidance=False)
+        self.assertTrue(report["results_complete"])
+        self.assertEqual(report["registered_subject_count"], 6)
+
+    def test_withdrawn_legacy_student_receives_no_synthetic_marks(self):
+        other = Student.objects.create(
+            admission_number="MBC/2026/040", first_name="Left", last_name="School",
+            class_level=self.level, status=Student.STATUS_WITHDRAWN,
+        )
+        TermEnrollment.objects.create(student=other, class_level=self.level, term=self.term,
+                                      status=Student.STATUS_WITHDRAWN)
+        course = Subject.objects.create(school=self.school, name="Data Processing")
+        StudentSubject.objects.create(student=other, subject=course)
+        out = self.run_repair()
+        self.assertIn("reports=1 ", out)
+        self.assertIn("skipped_inactive=1", out)
+        self.assertIn("pending=0", out)
+        self.assertFalse(SubjectScore.objects.filter(student=other).exists())
+        self.assertFalse(StudentSubject.objects.filter(student=other, subject=self.old).exists())
+        self.assertEqual(SubjectScore.objects.filter(student=self.student).count(), 2)
+
+    def test_preview_lists_unknown_subjects_without_exposing_students(self):
+        for name in ("Local course", "Other course"):
+            extra = Subject.objects.create(school=self.school, name=name)
+            StudentSubject.objects.create(student=self.student, subject=extra)
+        out = self.run_repair(False)
+        self.assertIn("Local course", out)
+        self.assertIn("Other course", out)
+        self.assertNotIn(self.student.admission_number, out)
+        self.assertFalse(SubjectScore.objects.exists())
+        with self.assertRaisesRegex(CommandError, "Local course"):
+            self.run_repair()
+        self.assertFalse(SubjectScore.objects.exists())
+        self.legacy.refresh_from_db()
+        self.assertTrue(self.legacy.is_compulsory)
+
+    def test_render_pauses_when_subject_still_unknown(self):
+        from .management.commands.repair_demo_reports import UnrecognisedCourses
+        import render_demo
+        with patch.dict("os.environ", {"TAMS_DEMO_REFRESH": "REPAIR-REPORTS",
+                                      "RENDER_EXTERNAL_HOSTNAME": render_demo.DEMO_HOST,
+                                      "DATABASE_URL": "local-test-only"}), \
+             patch("django.db.connection.vendor", "postgresql"), \
+             patch("django.core.management.call_command", side_effect=UnrecognisedCourses("Local course")), \
+             patch("sys.stdout", new_callable=StringIO) as out:
+            render_demo.main()
+            self.assertIn("REPAIR PAUSED", out.getvalue())
+            self.assertIn("Local course", out.getvalue())
+            self.assertNotIn("Report action complete", out.getvalue())

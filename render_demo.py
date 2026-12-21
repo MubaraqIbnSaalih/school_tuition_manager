@@ -57,8 +57,15 @@ def main():
 
     if action in {"CHECK-REPORTS", "REPAIR-REPORTS"}:
         from django.core.management import call_command
+        from core.management.commands.repair_demo_reports import UnrecognisedCourses
         summary()
-        call_command("repair_demo_reports", apply=action == "REPAIR-REPORTS")
+        try:
+            call_command("repair_demo_reports", apply=action == "REPAIR-REPORTS")
+        except UnrecognisedCourses as exc:
+            # The atomic command has rolled back. Keep the previous results intact.
+            print(f"[TAMS] REPAIR PAUSED. No report changes committed. {exc}")
+            print("[TAMS] Remove TAMS_DEMO_REFRESH and review the listed subjects.")
+            return
         print("[TAMS] Report action complete. Remove TAMS_DEMO_REFRESH from Render.")
         return
 
