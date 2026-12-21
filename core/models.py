@@ -139,7 +139,7 @@ class StaffProfile(models.Model):
 
     @property
     def can_void_payments(self):
-        return self.role == self.ROLE_OWNER
+        return self.role in (self.ROLE_OWNER, self.ROLE_BURSAR)
 
     @property
     def can_manage_settings(self):
@@ -507,7 +507,11 @@ class Payment(models.Model):
         if not self.reference_number:
             self.reference_number = f"REF-{uuid.uuid4().hex[:6].upper()}"
         if self.status == self.STATUS_VOID and not self.voided_at:
-            self.voided_at = timezone.now()
+            # Never invent a time for a legacy void during a later edit.
+            if self._state.adding or type(self).objects.filter(pk=self.pk, status=self.STATUS_ACTIVE).exists():
+                self.voided_at = timezone.now()
+                if kwargs.get("update_fields") is not None and "status" in kwargs["update_fields"]:
+                    kwargs["update_fields"] = set(kwargs["update_fields"]) | {"voided_at"}
         super().save(*args, **kwargs)
 
     def __str__(self):

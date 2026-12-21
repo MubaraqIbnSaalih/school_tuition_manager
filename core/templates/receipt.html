@@ -105,7 +105,7 @@
         <div class="row g-3 mb-4 small">
             <div class="col-12 col-sm-6">
                 <div class="text-muted">Received From</div>
-                <div class="fw-bold fs-6">{{ payment.payer_name|default:payment.guardian.name|default:"—" }}</div>
+                <div class="fw-bold fs-6">{% firstof payment.payer_name payment.guardian.name "—" %}</div>
                 {% if payment.guardian and payment.guardian.phone_number %}
                     <div class="text-muted">Phone: {{ payment.guardian.phone_number }}</div>
                 {% endif %}

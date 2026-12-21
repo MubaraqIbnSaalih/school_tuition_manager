@@ -1736,6 +1736,9 @@ def allocate_payment(request, payment_id):
 @login_required
 @require_bursary_access
 def payment_detail(request, payment_id):
+    school = _get_request_school(request)
+    if not school or not school.enable_bursary_module:
+        return HttpResponseForbidden("Select a school with Bursary enabled.")
     payment = get_object_or_404(
         Payment.objects.filter(Q(student__class_level__school=_get_request_school(request)) | Q(guardian__school=_get_request_school(request)) | Q(allocations__student_fee__student__class_level__school=_get_request_school(request))).select_related("student", "guardian", "bank_account", "recorded_by", "voided_by").distinct(),
         id=payment_id,
@@ -1756,14 +1759,22 @@ def payment_detail(request, payment_id):
 def void_payment_view(request, payment_id):
     """Void a payment with a reason instead of permanently deleting ledger history."""
     if not user_can_void_payments(request.user):
-        messages.error(request, "Only a Proprietor/Owner account is permitted to void payments.")
+        messages.error(request, "A bursar or proprietor account with school access is required to void payments.")
         return redirect("payment_detail", payment_id=payment_id)
 
     if request.method == "POST":
-        payment = get_object_or_404(Payment.objects.filter(Q(student__class_level__school=_get_request_school(request)) | Q(guardian__school=_get_request_school(request)) | Q(allocations__student_fee__student__class_level__school=_get_request_school(request))).distinct(), id=payment_id)
+        school = _get_request_school(request)
+        if not school or not school.enable_bursary_module:
+            return HttpResponseForbidden("Select a school with Bursary enabled.")
+        payment = get_object_or_404(
+            Payment.objects.filter(
+                Q(student__class_level__school=school) | Q(guardian__school=school)
+                | Q(allocations__student_fee__student__class_level__school=school)
+            ).distinct(), id=payment_id,
+        )
         reason = request.POST.get("void_reason", "")
         try:
-            void_payment(payment, reason, voided_by=request.user)
+            void_payment(payment, reason, voided_by=request.user, school=school)
             messages.success(
                 request,
                 f"Payment {payment.reference_number} (₦{payment.amount:,.2f}) has been voided. Balances restored.",

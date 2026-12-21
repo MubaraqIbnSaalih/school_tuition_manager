@@ -5,7 +5,9 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from django.conf import settings
-from django.core.exceptions import ValidationError
+from django.contrib.auth import get_user_model
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.utils import timezone
 from decimal import Decimal
 
 from django.db import transaction
@@ -57,8 +59,14 @@ def user_can_manage_finance(user) -> bool:
 
 
 def user_can_void_payments(user) -> bool:
-    """Only Proprietor/Owner or Django superuser may void a payment."""
-    return get_user_role(user) == StaffProfile.ROLE_OWNER
+    """Require an active account and an explicit finance role."""
+    if not user or not user.is_authenticated or not user.is_active:
+        return False
+    if user.is_superuser:
+        return True
+    profile = getattr(user, "staff_profile", None)
+    return bool(profile and profile.school_id and profile.can_void_payments
+                and profile.school.enable_bursary_module)
 
 
 def user_can_manage_student_status(user) -> bool:
@@ -336,17 +344,52 @@ def get_paystack_inflows() -> Decimal:
 
 # --- Voiding Payments ---
 @transaction.atomic
-def void_payment(payment: Payment, reason: str, voided_by=None) -> Payment:
+def void_payment(payment: Payment, reason: str, voided_by=None, *, school=None) -> Payment:
+    """Cancel an active payment without losing its original allocations."""
+    if not voided_by or not voided_by.is_authenticated or not voided_by.pk:
+        raise PermissionDenied("A bursar or owner account is required.")
+    # Recheck the current account in case its role changed after the form opened.
+    actor = get_user_model().objects.select_related(
+        "staff_profile__school"
+    ).filter(pk=voided_by.pk).first()
+    if not user_can_void_payments(actor):
+        raise PermissionDenied("A bursar or owner account is required.")
+    assigned = getattr(getattr(actor, "staff_profile", None), "school", None)
+    if assigned is not None and school is not None and school != assigned:
+        raise PermissionDenied("This account belongs to another school.")
+    school = assigned or school
+    if not school or not school.enable_bursary_module:
+        raise PermissionDenied("Select an authorised school before voiding.")
     cleaned_reason = (reason or "").strip()
     if not cleaned_reason:
         raise ValueError("A void reason is required to void a payment.")
-    if payment.status == Payment.STATUS_VOID:
-        raise ValueError("This payment has already been voided.")
 
-    payment.status = Payment.STATUS_VOID
-    payment.void_reason = cleaned_reason
-    payment.voided_by = voided_by
-    payment.save(update_fields=["status", "void_reason", "voided_by"])
+    # Lock just the payment row. Legacy records can be linked through
+    # a guardian or an allocation instead of a direct student association.
+    current = Payment.objects.select_for_update().get(pk=payment.pk)
+    schools = set()
+    if current.student_id and current.student.class_level_id:
+        schools.add(current.student.class_level.school_id)
+    if current.guardian_id:
+        schools.add(current.guardian.school_id)
+    for student_school, term_school in current.allocations.values_list(
+        "student_fee__student__class_level__school_id", "student_fee__term__session__school_id"
+    ):
+        schools.add(term_school)
+        if student_school is not None:
+            schools.add(student_school)
+    if schools != {school.pk} or (current.bank_account_id and current.bank_account.school_id != school.pk):
+        raise PermissionDenied("The payment and its allocations must belong to this school.")
+
+    # A repeated request must never overwrite the first cancellation.
+    cancelled_at = timezone.now()
+    changed = Payment.objects.filter(pk=current.pk, status=Payment.STATUS_ACTIVE).update(
+        status=Payment.STATUS_VOID, void_reason=cleaned_reason,
+        voided_by=voided_by, voided_at=cancelled_at,
+    )
+    if not changed:
+        raise ValueError("This payment has already been voided.")
+    payment.refresh_from_db()
     return payment
 
 

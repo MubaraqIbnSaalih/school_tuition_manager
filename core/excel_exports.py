@@ -630,7 +630,7 @@ def build_payments_workbook(school, payment_rows: list[dict], filters_summary: s
 
     _apply_banner(
         ws,
-        max_col=10,
+        max_col=13,
         title="Payment Audit Log",
         school_name=school_name,
         subtitle=f"Filters: {filters_summary}",
@@ -657,6 +657,9 @@ def build_payments_workbook(school, payment_rows: list[dict], filters_summary: s
         "Amount",
         "Allocated",
         "Recorded By",
+        "Voided By",
+        "Voided At (local time)",
+        "Void Reason",
     ]
     header_row = 7
     ws.row_dimensions[header_row].height = 23
@@ -689,9 +692,15 @@ def build_payments_workbook(school, payment_rows: list[dict], filters_summary: s
             _to_float(p.amount),
             _to_float(item.get("allocated", ZERO)),
             p.recorded_by.username if p.recorded_by else "System",
+            p.voided_by.username if p.voided_by else "",
+            timezone.localtime(p.voided_at).strftime("%Y-%m-%d %H:%M:%S %Z")
+            if p.voided_at else ("Time unavailable" if p.status == "VOID" else ""),
+            p.void_reason or "",
         ]
         for col_idx, val in enumerate(vals, start=1):
             c = ws.cell(row=curr, column=col_idx, value=val)
+            if isinstance(val, str):
+                c.data_type = "s"  # Export user-entered text literally.
             c.border = CELL_BORDER
             if fill:
                 c.fill = fill
@@ -718,7 +727,7 @@ def build_payments_workbook(school, payment_rows: list[dict], filters_summary: s
     tot_c.font = SUCCESS_BOLD
     tot_c.alignment = Alignment(horizontal="right", vertical="center")
 
-    for c_i in range(1, 11):
+    for c_i in range(1, len(headers) + 1):
         ws.cell(row=curr, column=c_i).fill = TOTAL_FILL
         ws.cell(row=curr, column=c_i).border = TOTAL_BORDER
 
