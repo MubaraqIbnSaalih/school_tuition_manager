@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-set -o errexit
-
+set -e
 pip install -r requirements.txt
 python manage.py collectstatic --noinput
-python manage.py migrate --noinput
 
-# Opt in only on the disposable TAMS demo. Keep this out of Gunicorn startup.
-if [[ -n "${TAMS_DEMO_REFRESH:-}" ]]; then
-    python -u render_demo.py
+if [[ "${DJANGO_SETTINGS_MODULE:-}" == "config.mbc_demo" ]]; then
+    python -u demo_school.py --prepare
+else
+    python manage.py migrate --noinput
+    if [[ -n "${TAMS_DEMO_REFRESH:-}" ]]; then
+        python -u render_demo.py
+    fi
 fi

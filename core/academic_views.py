@@ -108,12 +108,12 @@ def _get_accessible_class_levels(user, school: School | None, term: Term | None)
 
     ct_ids = set(
         ClassTeacherAssignment.objects.filter(teacher=user, is_active=True)
-        .filter(term__in=[term, None] if term else [None])
+        .filter(Q(term=term) | Q(term__isnull=True))
         .values_list("class_level_id", flat=True)
     )
     st_ids = set(
         SubjectTeacherAssignment.objects.filter(teacher=user, is_active=True)
-        .filter(term__in=[term, None] if term else [None])
+        .filter(Q(term=term) | Q(term__isnull=True))
         .values_list("class_level_id", flat=True)
     )
     allowed_ids = ct_ids | st_ids
@@ -172,11 +172,11 @@ def academics_home(request):
     scope = get_user_academic_scope(request.user, school, term=selected_term)
 
     my_class_assignments = ClassTeacherAssignment.objects.filter(
-        teacher=request.user, is_active=True
-    ).select_related("class_level", "term")
+        teacher=request.user, school=school, is_active=True
+    ).filter(Q(term=selected_term) | Q(term__isnull=True)).select_related("class_level", "term")
     my_subject_assignments = SubjectTeacherAssignment.objects.filter(
-        teacher=request.user, is_active=True
-    ).select_related("subject", "class_level", "term")
+        teacher=request.user, school=school, is_active=True
+    ).filter(Q(term=selected_term) | Q(term__isnull=True)).select_related("subject", "class_level", "term")
 
     accessible_classes = _get_accessible_class_levels(request.user, school, selected_term)
     subject_count = Subject.objects.filter(school=school, is_active=True).count() if school else 0
@@ -659,14 +659,18 @@ def academic_staff_hub(request):
             }
 
     class_assignments = (
-        ClassTeacherAssignment.objects.filter(school=school).select_related(
+        ClassTeacherAssignment.objects.filter(
+            Q(term=selected_term) | Q(term__isnull=True), school=school
+        ).select_related(
             "class_level", "teacher", "term"
         )
         if school
         else ClassTeacherAssignment.objects.none()
     )
     subject_assignments = (
-        SubjectTeacherAssignment.objects.filter(school=school).select_related(
+        SubjectTeacherAssignment.objects.filter(
+            Q(term=selected_term) | Q(term__isnull=True), school=school
+        ).select_related(
             "class_level", "subject", "teacher", "term"
         )
         if school
