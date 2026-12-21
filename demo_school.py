@@ -11,8 +11,9 @@ EXPECTED = {
     "roster": "18f5692aa900d884",
     "results": "273d05f3f2ab7660",
     "attendance": "7de78eba5f5648cc",
-    "finance": "23673b63e8ba1258",
+    "finance": "aeccb2fc3797ca79",
 }
+PREVIOUS = dict(EXPECTED, finance="23673b63e8ba1258")
 MARKER = "tams_mbc840_v1_seed"
 
 
@@ -42,6 +43,7 @@ def prepare(check=False):
     from django.contrib.auth import get_user_model
     from mbc_verify import signature, validate
     from mbc_seed import populate
+    from mbc_paystack import apply_samples
 
     if settings.SETTINGS_MODULE != "config.mbc_demo":
         raise SystemExit("Refusing to touch the default database.")
@@ -93,7 +95,7 @@ def prepare(check=False):
             if check:
                 raise SystemExit("Demo build is incomplete.")
             passwords = credentials()
-        elif json.loads(baseline[0]) != EXPECTED:
+        elif json.loads(baseline[0]) not in (EXPECTED, PREVIOUS):
             raise SystemExit("Unknown seed version. Refusing to mix demo data.")
     if not check:
         call_command("migrate", interactive=False, verbosity=0)
@@ -107,6 +109,8 @@ def prepare(check=False):
             if any(model.objects.exists() for model in models):
                 raise SystemExit("This namespace already has school data. Refusing to mix seeds.")
             populate(*passwords)
+            if not apply_samples():
+                raise RuntimeError("Unexpected Paystack sample records. Rolling back demo data.")
             validate()
             sums = signature()
             if sums != EXPECTED:
@@ -117,7 +121,24 @@ def prepare(check=False):
                     "INSERT INTO tams_mbc840_v1_seed (version,snapshot) VALUES (1,%s)",
                     [json.dumps(sums)],
                 )
-        print("[MBC840] Fresh data committed.")
+        print("[MBC840] Fresh data committed with 21 simulated Paystack payments.")
+    elif json.loads(baseline[0]) == PREVIOUS:
+        if check:
+            raise SystemExit("[MBC840] Paystack sample update pending. Run python demo_school.py --prepare first.")
+        with transaction.atomic():
+            if not apply_samples():
+                print("[MBC840] Paystack examples skipped. A target receipt is missing or edited. "
+                      "No payments changed. Existing demo preserved.")
+                return
+            sums = signature()
+            with connection.cursor() as cur:
+                cur.execute(
+                    "UPDATE tams_mbc840_v1_seed SET snapshot=%s WHERE version=1 AND snapshot=%s",
+                    [json.dumps(EXPECTED), baseline[0]],
+                )
+                if cur.rowcount != 1:
+                    raise RuntimeError("Demo marker changed during the update. Rolling back.")
+        print("[MBC840] Updated 21 simulated Paystack payments. No money moved.")
     else:
         print("[MBC840] Already prepared. Preserved users, passwords and edits.")
         sums = signature()
