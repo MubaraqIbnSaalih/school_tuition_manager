@@ -11,7 +11,7 @@ from django.utils import timezone
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Sum, Q
+from django.db.models import Sum, Q, F
 
 from .models import (
     AcademicSession,
@@ -87,8 +87,9 @@ def get_ordered_terms(school=None):
     return terms
 
 
-def get_current_term(school=None):
-    ordered = get_ordered_terms(school=school)
+def get_current_term(school=None, *, ordered=None):
+    if ordered is None:
+        ordered = get_ordered_terms(school=school)
     if not ordered:
         return None
     for term in reversed(ordered):
@@ -320,6 +321,15 @@ def get_payment_unallocated_amount(payment: Payment) -> Decimal:
     return payment.amount - get_payment_allocated_total(payment)
 
 
+def banks_with_inflows(school):
+    accounts = BankAccount.objects.filter(school=school).annotate(
+        active_inflow=Sum("payments__amount", filter=Q(payments__status=Payment.STATUS_ACTIVE))
+    ).order_by("bank_name", "account_number")
+    for account in accounts:
+        account.total_inflow = account.active_inflow or ZERO
+    return list(accounts)
+
+
 def get_bank_account_inflows(bank_account: BankAccount) -> Decimal:
     total = (
         Payment.objects.filter(
@@ -394,13 +404,26 @@ def void_payment(payment: Payment, reason: str, voided_by=None, *, school=None) 
 
 
 # --- Reports & Analytics ---
-def get_category_breakdown(term_ids=None):
-    categories = list(FeeCategory.objects.all().order_by("name"))
-    fees_qs = StudentFee.objects.select_related("category").prefetch_related(
-        "allocations__payment"
-    )
+def with_active_payments(fees):
+    """One row per invoice, even with instalments and cancelled receipts."""
+    return fees.annotate(active_paid=Sum(
+        "allocations__amount_allocated",
+        filter=Q(allocations__payment__status=Payment.STATUS_ACTIVE),
+    ))
+
+
+def report_fees(term_ids=None):
+    fees = StudentFee.objects.all()
     if term_ids is not None:
-        fees_qs = fees_qs.filter(term_id__in=term_ids)
+        fees = fees.filter(term_id__in=term_ids)
+    return with_active_payments(fees).order_by("pk")
+
+
+def get_category_breakdown(term_ids=None, *, fees=None, school=None):
+    categories = FeeCategory.objects.order_by("name")
+    if school is not None:
+        categories = categories.filter(Q(school=school) | Q(school__isnull=True))
+    fees_qs = report_fees(term_ids) if fees is None else fees
 
     by_cat = {
         cat.id: {
@@ -417,7 +440,7 @@ def get_category_breakdown(term_ids=None):
         entry = by_cat.get(fee.category_id)
         if not entry:
             continue
-        paid = get_student_fee_paid_total(fee)
+        paid = fee.active_paid or ZERO
         entry["expected"] += fee.net_amount
         entry["collected"] += paid
 
@@ -433,26 +456,24 @@ def get_category_breakdown(term_ids=None):
     return rows
 
 
-def get_term_session_breakdown(term_ids=None):
+def get_term_session_breakdown(term_ids=None, *, fees=None):
     terms_qs = Term.objects.select_related("session")
     if term_ids is not None:
         terms_qs = terms_qs.filter(id__in=term_ids)
     terms = list(terms_qs)
     terms.sort(key=lambda t: (t.session.name, TERM_ORDER.get(t.name, 99), t.id))
 
-    fees_qs = StudentFee.objects.prefetch_related("allocations__payment")
-    if term_ids is not None:
-        fees_qs = fees_qs.filter(term_id__in=term_ids)
-    fees = list(fees_qs)
+    if fees is None:
+        fees = report_fees(term_ids)
+    totals = {}
+    for fee in fees:
+        pair = totals.setdefault(fee.term_id, [ZERO, ZERO])
+        pair[0] += fee.net_amount
+        pair[1] += fee.active_paid or ZERO
 
     rows = []
     for term in terms:
-        expected = ZERO
-        collected = ZERO
-        for fee in fees:
-            if fee.term_id == term.id:
-                expected += fee.net_amount
-                collected += get_student_fee_paid_total(fee)
+        expected, collected = totals.get(term.pk, (ZERO, ZERO))
         outstanding = expected - collected
         rate = round(float(collected / expected * 100), 1) if expected > ZERO else 0.0
         rows.append(
@@ -467,12 +488,17 @@ def get_term_session_breakdown(term_ids=None):
     return rows
 
 
-def get_scoped_class_student_details(term_ids):
-    classes = list(ClassLevel.objects.order_by("name"))
-    students = list(
-        Student.objects.select_related("class_level")
-        .prefetch_related("fees__category", "fees__term", "fees__allocations__payment")
-        .order_by("class_level__name", "first_name", "last_name")
+def get_scoped_class_student_details(term_ids, *, fees=None, school=None):
+    classes = ClassLevel.objects.order_by("name")
+    if school is not None:
+        classes = classes.filter(school=school)
+    if fees is None:
+        fees = report_fees(term_ids or [])
+    by_student = {}
+    for fee in fees:
+        by_student.setdefault(fee.student_id, []).append(fee)
+    students = Student.objects.filter(class_level__in=classes).order_by(
+        "class_level__name", "first_name", "last_name"
     )
 
     by_class = {
@@ -487,18 +513,17 @@ def get_scoped_class_student_details(term_ids):
         for cls in classes
     }
 
-    term_id_set = set(term_ids or [])
     for student in students:
         cls_entry = by_class.get(student.class_level_id)
         if not cls_entry:
             continue
 
-        scoped_fees = [f for f in student.fees.all() if f.term_id in term_id_set]
+        scoped_fees = by_student.get(student.pk, [])
         if not scoped_fees:
             continue
 
         st_expected = sum((f.net_amount for f in scoped_fees), ZERO)
-        st_collected = sum((get_student_fee_paid_total(f) for f in scoped_fees), ZERO)
+        st_collected = sum((f.active_paid or ZERO for f in scoped_fees), ZERO)
         st_outstanding = st_expected - st_collected
 
         cls_entry["students"].append(
@@ -531,13 +556,16 @@ def get_debtors_grouped_by_class(
     term_id=None,
     category_id=None,
     exclude_rollover: bool = False,
+    school=None,
 ):
     fees_qs = StudentFee.objects.select_related(
         "student__class_level",
         "student__guardian",
         "term__session",
         "category",
-    ).prefetch_related("allocations__payment")
+    )
+    if school is not None:
+        fees_qs = fees_qs.filter(term__session__school=school)
 
     if class_id:
         fees_qs = fees_qs.filter(student__class_level_id=class_id)
@@ -551,11 +579,17 @@ def get_debtors_grouped_by_class(
     rollover_category_name = "Previous Term Arrears"
 
     by_student = {}
-    for fee in fees_qs:
+    # Discard fully paid gross invoices before instantiating related models.
+    # Apply discounts and check the exact net balance below.
+    candidates = with_active_payments(fees_qs).filter(
+        Q(active_paid__isnull=True) | Q(active_paid__lt=F("amount"))
+    )
+    for fee in candidates.order_by("pk").iterator(chunk_size=500):
         is_roll = fee.category.name.strip().casefold() == rollover_category_name.casefold()
         if exclude_rollover and is_roll:
             continue
-        bal = get_student_fee_balance(fee)
+        paid = fee.active_paid or ZERO
+        bal = fee.net_amount - paid
         if bal <= ZERO:
             continue
         st = fee.student
@@ -576,7 +610,6 @@ def get_debtors_grouped_by_class(
                 "unpaid_items": [],
             },
         )
-        paid = get_student_fee_paid_total(fee)
         entry["total_billed"] += fee.net_amount
         entry["total_paid"] += paid
         entry["balance"] += bal

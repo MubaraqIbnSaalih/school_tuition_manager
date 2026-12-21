@@ -116,6 +116,11 @@ class FeeCategoryForm(forms.ModelForm):
 
 
 class FeeStructureForm(forms.ModelForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field, related in (("class_level", "school"), ("term", "session")):
+            self.fields[field].queryset = self.fields[field].queryset.select_related(related)
+
     class Meta:
         model = FeeStructure
         fields = ["class_level", "term", "category", "amount"]
@@ -191,7 +196,7 @@ class StudentForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
 
         if school:
-            self.fields["class_level"].queryset = ClassLevel.objects.filter(school=school).order_by("name")
+            self.fields["class_level"].queryset = ClassLevel.objects.filter(school=school).select_related("school").order_by("name")
             self.fields["term"].queryset = Term.objects.filter(session__school=school).select_related("session").order_by("-session__name", "name")
         else:
             self.fields["class_level"].queryset = ClassLevel.objects.none()

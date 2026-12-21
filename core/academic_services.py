@@ -24,6 +24,7 @@ from .models import (
     TermReportRemark,
 )
 from .services import ZERO, get_ordered_terms
+from .academic_batch import AcademicBatch
 
 HUNDRED = Decimal("100.00")
 ONE = Decimal("1.0")
@@ -297,7 +298,7 @@ def get_student_term_class_level(student: Student, term: Term | None = None) -> 
     if term is not None:
         enrollment = (
             TermEnrollment.objects.filter(student=student, term=term)
-            .select_related("class_level")
+            .select_related("class_level__school")
             .order_by("-id")
             .first()
         )
@@ -528,6 +529,22 @@ def get_term_attendance_summary(student: Student, term: Term, period: str = "ter
     }
 
 
+def _attendance_totals(student_ids, term):
+    totals = {}
+    daily = DailyAttendance.objects.filter(student_id__in=student_ids, term=term)
+    for sid, opened, present in daily.order_by().values_list(
+            "student_id", "max_daily_units", "units_present").iterator():
+        pair = totals.setdefault(sid, [Decimal("0.0"), Decimal("0.0")])
+        pair[0] += opened or TWO
+        pair[1] += present or Decimal("0.0")
+    manual = TermAttendanceSummary.objects.filter(
+        student_id__in=student_ids, term=term, report_period=TermAttendanceSummary.PERIOD_TERMINAL
+    )
+    for sid, opened, present in manual.values_list("student_id", "times_school_opened", "times_present"):
+        totals[sid] = (Decimal(opened or 0), Decimal(present or 0))
+    return totals
+
+
 def build_weekly_attendance_register(
     class_level: ClassLevel,
     term: Term,
@@ -558,6 +575,7 @@ def build_weekly_attendance_register(
     )
 
     student_ids = [s.id for s in students]
+    term_totals = _attendance_totals(student_ids, term)
     week_records = DailyAttendance.objects.filter(
         student_id__in=student_ids,
         term=term,
@@ -589,11 +607,12 @@ def build_weekly_attendance_register(
                 cell_status = ""
             day_cells.append({"date": d, "display": cell_display, "status": cell_status})
 
-        term_summary = get_term_attendance_summary(st, term)
+        opened, present = term_totals.get(st.pk, (ZERO, ZERO))
+        term_pct = _q1(present / opened * HUNDRED) if opened else Decimal("0.0")
         class_week_units_obtained += week_units
         class_week_units_obtainable += week_max_units
-        class_term_units_obtained += term_summary["units_obtained"]
-        class_term_units_obtainable += term_summary["units_obtainable"]
+        class_term_units_obtained += present
+        class_term_units_obtainable += opened
 
         rows.append(
             {
@@ -601,11 +620,11 @@ def build_weekly_attendance_register(
                 "day_cells": day_cells,
                 "week_units": _q1(week_units),
                 "week_max_units": _q1(week_max_units),
-                "term_units_obtained": term_summary["units_obtained"],
-                "term_units_obtainable": term_summary["units_obtainable"],
-                "term_days_present": term_summary["days_present"],
-                "term_days_absent": term_summary["days_absent"],
-                "term_percentage": term_summary["percentage"],
+                "term_units_obtained": present,
+                "term_units_obtainable": opened,
+                "term_days_present": int(present // TWO) if st.pk in term_totals else None,
+                "term_days_absent": int(max(ZERO, opened - present) // TWO) if st.pk in term_totals else None,
+                "term_percentage": term_pct if st.pk in term_totals else None,
             }
         )
 
@@ -767,12 +786,15 @@ def _build_placement_cohort_context(
             Student.objects.filter(class_level=class_level).values_list("id", flat=True)
         )
 
-    cohort_students = list(Student.objects.filter(id__in=class_student_ids))
+    cohort_students = list(Student.objects.filter(id__in=class_student_ids).only("id", "class_level_id"))
+    legacy_batch = None if enrolled else AcademicBatch(
+        class_level.school, cohort_students, term, current_only=True
+    )
     all_class_scores = list(
         SubjectScore.objects.filter(
             student_id__in=class_student_ids,
             term=term,
-        ).select_related("subject")
+        ).only("student_id", "subject_id", "ca1_score", "ca2_score", "exam_score").order_by()
     )
 
     class_subj_pcts: dict[int, list[Decimal]] = {}
@@ -827,9 +849,7 @@ def _build_placement_cohort_context(
                 registered_ids = {s.subject_id for s in scores_by_student.get(sid, [])} & active
         else:
             # Legacy rosters may contain students with a different term class.
-            registered_ids = list(get_student_registered_subjects(
-                cohort_student, term=term
-            ).values_list("id", flat=True))
+            registered_ids = legacy_batch.registered(cohort_student, term)
         if not registered_ids:
             continue
 
@@ -904,23 +924,22 @@ def build_student_term_report(
     mode: str = "terminal",
     placement_context: dict | None = None,
     include_track_guidance: bool = True,
+    *,
+    batch=None,
+    purpose="report",
 ) -> dict:
-    class_level = get_student_term_class_level(student, term=term)
-    school = class_level.school if class_level else (student.guardian.school if student.guardian_id else None)
-    scheme = get_assessment_scheme(school=school, class_level=class_level, term=term)
+    if batch is None:
+        cls = get_student_term_class_level(student, term=term)
+        school = cls.school if cls else (student.guardian.school if student.guardian_id else None)
+        batch = AcademicBatch(school, [student], term)
+    school = batch.school
+    class_level = batch.class_for(student, term)
+    scheme = batch.scheme(class_level, term)
     is_midterm = (mode or "").lower() == "midterm"
-
-    offered_subjects = list(get_student_registered_subjects(student, term=term))
-    offered_subject_ids = {s.id for s in offered_subjects}
-
-    scores_map = {
-        sc.subject_id: sc
-        for sc in SubjectScore.objects.filter(
-            student=student, term=term, subject_id__in=offered_subject_ids
-        ).select_related("subject")
-    }
-
-    if placement_context is None and class_level:
+    offered_subject_ids = batch.registered(student, term)
+    offered_subjects = [subj for sid,subj in batch.subjects.items() if sid in offered_subject_ids]
+    scores_map = batch.marks.get((student.pk,term.pk), {})
+    if purpose == "report" and placement_context is None and class_level:
         placement_context = _build_placement_cohort_context(class_level, term, scheme, is_midterm)
     stats = placement_context or {}
     class_student_ids = stats.get("class_student_ids", [])
@@ -999,6 +1018,19 @@ def build_student_term_report(
         overall_letter, overall_auto_remark = "—", "Awaiting completion of all required assessments."
         standing_label, standing_tone = "Pending", "secondary"
 
+    if purpose == "intelligence":
+        # Intelligence displays subject and GPA summaries without class ranks,
+        # cumulative GPA, attendance or individual report remarks.
+        return {
+            "results_complete": results_complete, "overall_percentage": overall_pct,
+            "term_gpa": term_gpa, "class_level": class_level,
+            "score_rows": score_rows, "pending_subjects": pending_subjects,
+            "result_insight": build_result_insight(overall_pct, term_gpa, score_rows, school=school)
+            if results_complete else {},
+            "track_guidance": build_cumulative_track_guidance(student, term, school=school, batch=batch)
+            if results_complete and include_track_guidance else {},
+        }
+
     ranked_subjects = sorted(score_rows, key=lambda r: r["percentage"], reverse=True)
     strengths = [r for r in ranked_subjects if r["percentage"] >= Decimal("75.00")][:3]
     if not strengths:
@@ -1010,29 +1042,19 @@ def build_student_term_report(
         if results_complete else "Pending"
     )
 
-    ordered_terms = list(get_ordered_terms(school=school))
+    ordered_terms = batch.through(term)
     cgpa_gp_sum = ZERO
     cgpa_weight_sum = ZERO
     prev_term_gpa = None
     prev_term_pct = None
-
-    target_idx = next(
-        (i for i, t in enumerate(ordered_terms) if t.id == term.id), len(ordered_terms) - 1
-    )
-    for idx, t in enumerate(ordered_terms[: target_idx + 1]):
-        t_class_level = get_student_term_class_level(student, term=t)
-        t_reg_ids = list(
-            get_student_registered_subjects(student, term=t).values_list("id", flat=True)
-        )
-        t_scores = list(
-            SubjectScore.objects.filter(
-                student=student, term=t, subject_id__in=t_reg_ids
-            ).select_related("subject")
-        )
+    target_idx = len(ordered_terms) - 1
+    for idx, t in enumerate(ordered_terms):
+        t_class_level = batch.class_for(student, t)
+        t_reg_ids = batch.registered(student, t)
+        t_scores = batch.scores(student, t, t_reg_ids)
         if not t_scores:
             continue
-        t_school = t_class_level.school if t_class_level else school
-        t_scheme = get_assessment_scheme(school=t_school, class_level=t_class_level, term=t)
+        t_scheme = batch.scheme(t_class_level, t)
         use_midterm_here = bool(is_midterm and t.id == term.id)
         t_gp_num = ZERO
         t_w_den = ZERO
@@ -1066,6 +1088,8 @@ def build_student_term_report(
     gpa_delta = _q2(term_gpa - prev_term_gpa) if term_gpa is not None and prev_term_gpa is not None else None
     pct_delta = _q2(overall_pct - prev_term_pct) if overall_pct is not None and prev_term_pct is not None else None
 
+    if purpose == "placement":
+        return {"overall_percentage": overall_pct, "term_gpa": term_gpa, "cgpa": cgpa}
     attendance = get_term_attendance_summary(student, term, period=mode)
     remarks_obj = TermReportRemark.objects.filter(student=student, term=term).first()
     if results_complete:
@@ -1099,7 +1123,7 @@ def build_student_term_report(
         if results_complete else {"verdict": "Results Pending", "tone": "secondary", "message": "Some assessment marks are still outstanding."}
     )
     track_guidance = (
-        build_cumulative_track_guidance(student, term, school=school)
+        build_cumulative_track_guidance(student, term, school=school, batch=batch)
         if results_complete and include_track_guidance
         else {}
     )
@@ -1176,48 +1200,23 @@ def build_class_broadsheet(
         )
     )
 
-    all_subjects = (
-        list(Subject.objects.filter(school=school, is_active=True).order_by("name"))
-        if school
-        else []
-    )
+    batch = AcademicBatch(school, students, term)
     relevant_ids = set(
         ClassSubject.objects.filter(class_level=class_level)
         .filter(Q(term=term) | Q(term__isnull=True))
         .values_list("subject_id", flat=True)
     )
-    student_ids = [s.id for s in students]
-    if student_ids:
-        relevant_ids.update(
-            StudentSubject.objects.filter(student_id__in=student_ids, is_active=True)
-            .filter(Q(term=term) | Q(term__isnull=True))
-            .values_list("subject_id", flat=True)
-        )
-        relevant_ids.update(
-            SubjectScore.objects.filter(student_id__in=student_ids, term=term).values_list(
-                "subject_id", flat=True
-            )
-        )
-
-    subjects = [s for s in all_subjects if s.id in relevant_ids]
-    subject_ids = {s.id for s in subjects}
-
-    scores_qs = SubjectScore.objects.filter(
-        student_id__in=student_ids,
-        term=term,
-        subject_id__in=subject_ids,
-    )
-    score_lookup = {(sc.student_id, sc.subject_id): sc for sc in scores_qs}
-
-    ordered_terms = list(get_ordered_terms(school=school))
-    target_idx = next(
-        (i for i, t in enumerate(ordered_terms) if t.id == term.id), len(ordered_terms) - 1
-    )
-    prior_terms = ordered_terms[: target_idx + 1]
-
+    for st in students:
+        for key in ((st.pk, None), (st.pk, term.pk)):
+            if key in batch.overrides:
+                relevant_ids.update(batch.overrides[key][1])
+        relevant_ids.update(batch.marks.get((st.pk, term.pk), {}))
+    subjects = [s for s in batch.subjects.values() if s.pk in relevant_ids]
+    prior_terms = batch.through(term)
     rows = []
     for st in students:
-        reg_ids = set(get_student_registered_subjects(st, term=term).values_list("id", flat=True))
+        reg_ids = batch.registered(st, term)
+        score_lookup = batch.marks.get((st.pk, term.pk), {})
         ordered_cells = []
         cells_by_id = {}
         total_obt = ZERO
@@ -1228,7 +1227,7 @@ def build_class_broadsheet(
         completed_registered_ids = set()
 
         for subj in subjects:
-            sc = score_lookup.get((st.id, subj.id))
+            sc = score_lookup.get(subj.id)
             if subj.id not in reg_ids:
                 ordered_cells.append(None)
                 cells_by_id[subj.id] = None
@@ -1281,15 +1280,9 @@ def build_class_broadsheet(
         cgpa_gp_sum = ZERO
         cgpa_w_sum = ZERO
         for t in prior_terms:
-            t_reg_ids = list(
-                get_student_registered_subjects(st, term=t).values_list("id", flat=True)
-            )
-            t_scores = SubjectScore.objects.filter(
-                student=st, term=t, subject_id__in=t_reg_ids
-            ).select_related("subject")
-            t_class_level = get_student_term_class_level(st, term=t)
-            t_school = t_class_level.school if t_class_level else school
-            t_scheme = get_assessment_scheme(school=t_school, class_level=t_class_level, term=t)
+            t_reg_ids = batch.registered(st, t)
+            t_scores = batch.scores(st, t, t_reg_ids)
+            t_scheme = batch.scheme(batch.class_for(st, t), t)
             use_mid = bool(is_midterm and t.id == term.id)
             term_gp_sum = ZERO
             term_weight_sum = ZERO
@@ -1338,7 +1331,7 @@ def build_class_broadsheet(
     return subjects, rows
 
 
-def build_student_cumulative_transcript(student: Student) -> dict:
+def build_student_cumulative_transcript(student: Student, *, for_display=False) -> dict:
     first_enrollment = (
         TermEnrollment.objects.filter(student=student)
         .select_related("class_level__school")
@@ -1358,16 +1351,22 @@ def build_student_cumulative_transcript(student: Student) -> dict:
     cum_gp_sum = ZERO
     cum_weight_sum = ZERO
 
+    batch = AcademicBatch(school, [student], terms=ordered_terms)
+    attendance_terms = set(DailyAttendance.objects.filter(student=student)
+                           .order_by().values_list("term_id", flat=True).distinct())
+    score_terms = set(SubjectScore.objects.filter(student=student)
+                      .order_by().values_list("term_id", flat=True).distinct())
+    history = attendance_terms | score_terms
     for term in ordered_terms:
-        has_any_data = (
-            SubjectScore.objects.filter(student=student, term=term).exists()
-            or DailyAttendance.objects.filter(student=student, term=term).exists()
-            or TermEnrollment.objects.filter(student=student, term=term).exists()
-        )
-        if not has_any_data:
+        if (student.pk, term.pk) not in batch.enrolled and term.pk not in history:
             continue
-
-        rep = build_student_term_report(student, term, mode="terminal")
+        # The transcript template uses marks, attendance and GPA, without
+        # class rankings, subject comparisons or programme recommendations.
+        rep = build_student_term_report(
+            student, term, mode="terminal", batch=batch,
+            placement_context={} if for_display else None,
+            include_track_guidance=not for_display,
+        )
         if not rep["score_rows"] and rep["attendance"]["records_count"] == 0:
             continue
 
@@ -1761,17 +1760,16 @@ def build_cumulative_track_guidance(
     student: Student,
     term: Term,
     school: School | None = None,
+    *, batch=None,
 ) -> dict | None:
-    class_level = student.class_level
+    if batch is None:
+        school = school or (student.class_level.school if student.class_level_id else None)
+        batch = AcademicBatch(school, [student], term)
+    class_level = batch.classes.get(student.class_level_id)
     stage = _detect_class_stage(class_level)
     if stage not in ("JSS", "SSS"):
         return None
-
-    ordered_terms = list(get_ordered_terms(school=school))
-    target_idx = next(
-        (i for i, t in enumerate(ordered_terms) if t.id == term.id), len(ordered_terms) - 1
-    )
-    prior_terms = ordered_terms[: target_idx + 1]
+    prior_terms = batch.through(term)
 
     if stage == "JSS":
         bucket_gp = {"QUANT": ZERO, "SCIENCE": ZERO, "COMMERCIAL": ZERO, "ARTS_SOCIAL": ZERO}
@@ -1779,27 +1777,13 @@ def build_cumulative_track_guidance(
         jss_terms_used = 0
 
         for t in prior_terms:
-            enr = (
-                TermEnrollment.objects.filter(student=student, term=t)
-                .select_related("class_level")
-                .first()
-            )
-            t_class = enr.class_level if (enr and enr.class_level) else class_level
+            t_class = batch.class_for(student, t)
             if _detect_class_stage(t_class) != "JSS":
                 continue
-
-            t_reg_ids = list(
-                get_student_registered_subjects(student, term=t).values_list("id", flat=True)
-            )
-            t_scores = list(
-                SubjectScore.objects.filter(
-                    student=student, term=t, subject_id__in=t_reg_ids
-                ).select_related("subject")
-            )
+            t_scores = batch.scores(student, t)
             if not t_scores:
                 continue
-
-            t_scheme = get_assessment_scheme(school=school, class_level=t_class, term=t)
+            t_scheme = batch.scheme(t_class, t)
             term_had_score = False
             for sc in t_scores:
                 has_s, s_obt, s_max = _score_for_mode(sc, t_scheme, is_midterm=False)
@@ -1922,18 +1906,10 @@ def build_cumulative_track_guidance(
             "cluster_gpas": avgs,
         }
 
-    t_reg_ids = list(
-        get_student_registered_subjects(student, term=term).values_list("id", flat=True)
-    )
-    t_scores = list(
-        SubjectScore.objects.filter(
-            student=student, term=term, subject_id__in=t_reg_ids
-        ).select_related("subject")
-    )
+    t_scores = batch.scores(student, term)
     if not t_scores:
         return None
-
-    scheme = get_assessment_scheme(school=school, class_level=class_level, term=term)
+    scheme = batch.scheme(class_level, term)
     eng_credit = False
     mth_credit = False
     total_credits = 0
@@ -2063,26 +2039,14 @@ def build_ss1_stream_placement_sheet(
         if not students:
             continue
 
-        # The expensive class-wide calculations are shared by every report
-        # generated for this class on this page.
-        scheme = get_assessment_scheme(school=school, class_level=cls, term=selected_term)
-        cohort_context = _build_placement_cohort_context(
-            class_level=cls,
-            term=selected_term,
-            scheme=scheme,
-            is_midterm=False,
-        )
-
+        batch = AcademicBatch(school, students, selected_term, terms=ordered_terms)
         for student in students:
             report = build_student_term_report(
-                student,
-                selected_term,
-                mode="terminal",
-                placement_context=cohort_context,
+                student, selected_term, batch=batch, purpose="placement",
                 include_track_guidance=False,
             )
             guidance = build_cumulative_track_guidance(
-                student, selected_term, school=school
+                student, selected_term, school=school, batch=batch
             )
             percentage = report["overall_percentage"]
             term_gpa = report["term_gpa"]

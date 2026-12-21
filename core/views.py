@@ -12,13 +12,15 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Q, Prefetch, Sum
+from django.core.paginator import Paginator
 from django.http import HttpResponse, HttpResponseBadRequest, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.cache import never_cache
+from django.views.decorators.gzip import gzip_page
 from django.views.decorators.http import require_GET, require_POST
 
 from .excel_exports import (
@@ -67,8 +69,10 @@ from .services import (
     ZERO,
     PaystackServiceError,
     auto_rollover_for_new_term,
-    get_bank_account_inflows,
+    banks_with_inflows,
     get_category_breakdown,
+    with_active_payments,
+    report_fees,
     get_current_term,
     get_debtors_grouped_by_class,
     get_ordered_terms,
@@ -190,7 +194,7 @@ def payment_access_pins(request):
     if not school:
         messages.error(request, "No school is assigned to this account.")
         return redirect("desk_home")
-    students = Student.objects.filter(Q(class_level__school=school) | Q(guardian__school=school)).select_related("class_level", "guardian", "payment_access_pin").distinct().order_by("class_level__name", "first_name", "last_name")
+    students = Student.objects.filter(Q(class_level__school=school) | Q(guardian__school=school)).select_related("class_level__school", "guardian", "payment_access_pin").distinct().order_by("class_level__name", "first_name", "last_name")
     class_id = request.GET.get("class", "")
     query = (request.GET.get("q") or "").strip()
     if class_id.isdigit():
@@ -224,7 +228,7 @@ def payment_access_slips(request):
         school = _get_request_school(request)
     if not school:
         return HttpResponseForbidden("No school is assigned to this account.")
-    qs = Student.objects.filter(Q(class_level__school=school) | Q(guardian__school=school)).select_related("class_level", "guardian", "payment_access_pin").distinct()
+    qs = Student.objects.filter(Q(class_level__school=school) | Q(guardian__school=school)).select_related("class_level__school", "guardian", "payment_access_pin").distinct()
     class_id = request.GET.get("class", "")
     if class_id.isdigit():
         qs = qs.filter(class_level_id=int(class_id))
@@ -279,8 +283,7 @@ def _get_filtered_payments(request):
         qs = (
             Payment.objects.filter(Q(student__class_level__school=school) | Q(guardian__school=school) | Q(allocations__student_fee__student__class_level__school=school))
             .select_related("student", "guardian", "bank_account", "recorded_by", "voided_by")
-            .prefetch_related("allocations__student_fee__student")
-            .distinct().order_by("-payment_datetime")
+            .distinct().order_by("-payment_datetime", "-pk")
         )
 
     if query:
@@ -316,6 +319,7 @@ def _get_filtered_payments(request):
 # --- Dashboard & School ---
 @login_required
 @require_bursary_access
+@gzip_page
 def dashboard(request):
     school = _get_request_school(request)
     if not school:
@@ -328,7 +332,7 @@ def dashboard(request):
     if requested_term_id.isdigit():
         selected_term = next((t for t in ordered_terms if t.id == int(requested_term_id)), None)
     if not selected_term:
-        selected_term = get_current_term(school=school)
+        selected_term = get_current_term(school=school, ordered=ordered_terms)
 
     from django.db.models import Count, Sum, F
     # One fee query and one enrolment query, irrespective of school size.
@@ -428,6 +432,7 @@ def school_detail(request, school_id):
 # --- Classes & Students ---
 @login_required
 @require_bursary_access
+@gzip_page
 def class_detail(request, class_id):
     school = _get_request_school(request)
     class_level = get_object_or_404(ClassLevel, id=class_id, school=school)
@@ -547,9 +552,12 @@ def class_detail(request, class_id):
             )
             return redirect("class_detail", class_id=class_level.id)
 
+    class_fees = StudentFee.objects.select_related("category")
+    if active_term:
+        class_fees = class_fees.filter(term=active_term)
     students = (
         Student.objects.filter(class_level=class_level)
-        .prefetch_related("fees__category", "fees__term", "fees__allocations__payment")
+        .prefetch_related(Prefetch("fees", queryset=with_active_payments(class_fees), to_attr="display_fees"))
         .order_by("first_name", "last_name")
     )
 
@@ -566,13 +574,9 @@ def class_detail(request, class_id):
             if student.status != filter_enrollment:
                 continue
 
-        all_fees = list(student.fees.all())
-        scoped_fees = [
-            fee for fee in all_fees if (not active_term or fee.term_id == active_term.id)
-        ]
-
+        scoped_fees = student.display_fees
         total_owed = sum((fee.net_amount for fee in scoped_fees), ZERO)
-        total_paid = sum((get_student_fee_paid_total(fee) for fee in scoped_fees), ZERO)
+        total_paid = sum((fee.active_paid or ZERO for fee in scoped_fees), ZERO)
         balance = total_owed - total_paid
 
         if total_owed == ZERO:
@@ -637,7 +641,7 @@ def export_class_students(request, class_id):
     school = _get_request_school(request)
     class_level = get_object_or_404(ClassLevel, id=class_id, school=school)
     students = Student.objects.filter(class_level=class_level).prefetch_related(
-        "fees__category", "fees__allocations__payment"
+        Prefetch("fees", queryset=with_active_payments(StudentFee.objects.select_related("category")))
     )
 
     filter_category = request.GET.get("filter_category")
@@ -650,7 +654,7 @@ def export_class_students(request, class_id):
     for student in students:
         fees = list(student.fees.all())
         total_owed = sum((fee.net_amount for fee in fees), ZERO)
-        total_paid = sum((get_student_fee_paid_total(fee) for fee in fees), ZERO)
+        total_paid = sum((fee.active_paid or ZERO for fee in fees), ZERO)
         balance = total_owed - total_paid
 
         if total_owed == ZERO:
@@ -854,6 +858,7 @@ def register_student(request, class_id=None):
 
 @login_required
 @require_registry_access
+@gzip_page
 def student_list(request):
     school = _get_request_school(request)
     terms = get_ordered_terms(school=school)
@@ -1079,6 +1084,7 @@ def student_list(request):
 
 @login_required
 @require_registry_access
+@gzip_page
 def new_term_registration(request):
     school = _get_request_school(request)
     if not user_can_manage_student_status(request.user):
@@ -1526,13 +1532,19 @@ def assign_fee(request, student_id):
 # --- Payments & Allocations ---
 @login_required
 @require_bursary_access
+@gzip_page
 def payment_list(request):
     qs, query, method_filter, status_filter, bank_filter = _get_filtered_payments(request)
-    payments = list(qs)
-
+    # Page before fetching allocations. A search can match several invoices
+    # on one payment, so use a separate sum over exactly the visible receipts.
+    page = Paginator(qs, 50).get_page(request.GET.get("page"))
+    payments = list(page.object_list)
+    totals = dict(PaymentAllocation.objects.filter(payment_id__in=[p.pk for p in payments])
+                  .order_by().values_list("payment_id").annotate(total=Sum("amount_allocated")))
     for payment in payments:
-        payment.allocated_total = get_payment_allocated_total(payment)
-        payment.unallocated = get_payment_unallocated_amount(payment)
+        payment.allocated_total = totals.get(payment.pk, ZERO)
+        payment.unallocated = (ZERO if payment.status == Payment.STATUS_VOID
+                               else payment.amount - payment.allocated_total)
 
     bank_accounts = BankAccount.objects.filter(school=_get_request_school(request))
 
@@ -1541,6 +1553,7 @@ def payment_list(request):
         "payment_list.html",
         {
             "payments": payments,
+            "page_obj": page,
             "query": query,
             "method_filter": method_filter,
             "status_filter": status_filter,
@@ -1557,7 +1570,7 @@ def export_payments_csv(request):
     qs, query, method_filter, status_filter, bank_filter = _get_filtered_payments(request)
     rows = []
     resolved_school = None
-    for p in qs:
+    for p in qs.prefetch_related("allocations__student_fee__student").iterator(chunk_size=300):
         if not resolved_school and p.guardian and p.guardian.school:
             resolved_school = p.guardian.school
         students = sorted(
@@ -1572,7 +1585,7 @@ def export_payments_csv(request):
             {
                 "payment": p,
                 "students_str": ", ".join(students) if students else "—",
-                "allocated": get_payment_allocated_total(p),
+                "allocated": sum((a.amount_allocated for a in p.allocations.all()), ZERO),
             }
         )
 
@@ -1631,10 +1644,10 @@ def allocate_payment(request, payment_id):
     allowed_student_ids = [st.id for st in associated_students]
     if not allowed_student_ids:
         return HttpResponseForbidden("This payment must be associated with a student before it can be allocated.")
-    student_fees = list(StudentFee.objects.filter(student_id__in=allowed_student_ids, student__class_level__school=school).select_related("student", "term", "category"))
+    student_fees = list(with_active_payments(StudentFee.objects.filter(student_id__in=allowed_student_ids, student__class_level__school=school).select_related("student", "term__session", "category")))
     for fee in student_fees:
-        fee.paid_so_far = get_student_fee_paid_total(fee)
-        fee.remaining_balance = get_student_fee_balance(fee)
+        fee.paid_so_far = fee.active_paid or ZERO
+        fee.remaining_balance = fee.net_amount - fee.paid_so_far
 
     allocated_total = get_payment_allocated_total(payment)
     unallocated_balance = get_payment_unallocated_amount(payment)
@@ -1833,6 +1846,7 @@ def edit_fee_category(request, category_id):
 # --- School Settings ---
 @login_required
 @require_bursary_access
+@gzip_page
 def school_settings(request):
     school = _get_request_school(request)
 
@@ -1863,12 +1877,12 @@ def school_settings(request):
         bank_form = BankAccountForm(initial={"is_active": True})
 
     sessions = AcademicSession.objects.filter(school=school)
-    terms = Term.objects.filter(session__school=school)
+    terms = Term.objects.filter(session__school=school).select_related("session")
     classes = ClassLevel.objects.filter(school=school)
-    fee_structures = FeeStructure.objects.filter(class_level__school=school)
-    bank_accounts = list(BankAccount.objects.filter(school=school))
-    for bank in bank_accounts:
-        bank.total_inflow = get_bank_account_inflows(bank)
+    fee_structures = FeeStructure.objects.filter(class_level__school=school).select_related(
+        "class_level__school", "term__session", "category"
+    )
+    bank_accounts = banks_with_inflows(school)
 
     context = {
         "session_form": session_form,
@@ -1997,6 +2011,7 @@ def paystack_webhook(request):
 # --- Reports, Debtors & Term Rollovers ---
 @login_required
 @require_bursary_access
+@gzip_page
 def financial_reports(request):
     school = _get_request_school(request)
     terms = get_ordered_terms(school=school)
@@ -2044,9 +2059,10 @@ def financial_reports(request):
     )
     scoped_term_ids = [t.id for t in scoped_terms]
 
-    category_rows = get_category_breakdown(term_ids=scoped_term_ids)
-    term_rows = get_term_session_breakdown(term_ids=scoped_term_ids)
-    scoped_class_details = get_scoped_class_student_details(scoped_term_ids)
+    fees = list(report_fees(scoped_term_ids))
+    category_rows = get_category_breakdown(scoped_term_ids, fees=fees, school=school)
+    term_rows = get_term_session_breakdown(scoped_term_ids, fees=fees)
+    scoped_class_details = get_scoped_class_student_details(scoped_term_ids, fees=fees, school=school)
 
     scope_expected = sum((r["expected"] for r in category_rows), ZERO)
     scope_collected = sum((r["collected"] for r in category_rows), ZERO)
@@ -2056,15 +2072,9 @@ def financial_reports(request):
         1,
     )
 
-    bank_accounts = list(BankAccount.objects.all())
-    bank_inflows = []
-    for b in bank_accounts:
-        bank_inflows.append(
-            {
-                "bank": b,
-                "inflow": get_bank_account_inflows(b),
-            }
-        )
+    bank_inflows = [
+        {"bank": bank, "inflow": bank.total_inflow} for bank in banks_with_inflows(school)
+    ]
     paystack_total = get_paystack_inflows()
 
     context = {
@@ -2091,6 +2101,7 @@ def financial_reports(request):
 
 @login_required
 @require_bursary_access
+@gzip_page
 def debtors_list(request):
     school = _get_request_school(request)
     ordered_terms = get_ordered_terms(school=school)
@@ -2111,6 +2122,7 @@ def debtors_list(request):
         term_id=term_filter or None,
         category_id=category_filter or None,
         exclude_rollover=exclude_rollover,
+        school=school,
     )
 
     selected_term_obj = (
@@ -2290,7 +2302,6 @@ def generate_invoices(request, class_id):
 def print_class_bills(request, class_id):
     school = _get_request_school(request)
     class_level = get_object_or_404(ClassLevel, id=class_id, school=school)
-    from django.db.models import Prefetch
     term_id = request.GET.get("term")
     students = Student.objects.filter(class_level=class_level)
     fees = StudentFee.objects.select_related("category", "term__session")

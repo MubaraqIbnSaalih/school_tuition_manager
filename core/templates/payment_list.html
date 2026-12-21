@@ -79,7 +79,7 @@
 
 <!-- Payments Table -->
 <div class="card">
-    <div class="card-header p-3 p-md-4 fw-bold">Recorded Payments ({{ payments|length }})</div>
+    <div class="card-header p-3 p-md-4 fw-bold">Recorded Payments ({{ page_obj.paginator.count }})</div>
     <div class="card-body p-0">
         <div class="table-responsive tabular-nums">
             <table class="table table-hover align-middle mb-0">
@@ -146,4 +146,20 @@
         </div>
     </div>
 </div>
+{% if page_obj.has_other_pages %}
+<nav class="d-flex flex-wrap gap-2 my-3 align-items-center justify-content-between" aria-label="Payment records">
+    <span class="small">Showing {{ page_obj.start_index }}–{{ page_obj.end_index }} of {{ page_obj.paginator.count }}</span>
+    <div class="d-flex align-items-center gap-2">
+        {% if page_obj.has_previous %}
+            <a class="btn btn-outline-secondary btn-sm" href="{% querystring page=1 %}">First</a>
+            <a class="btn btn-outline-secondary btn-sm" href="{% querystring page=page_obj.previous_page_number %}">Previous</a>
+        {% endif %}
+        <span class="small">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+        {% if page_obj.has_next %}
+            <a class="btn btn-outline-secondary btn-sm" href="{% querystring page=page_obj.next_page_number %}">Next</a>
+            <a class="btn btn-outline-secondary btn-sm" href="{% querystring page=page_obj.paginator.num_pages %}">Last</a>
+        {% endif %}
+    </div>
+</nav>
+{% endif %}
 {% endblock %}

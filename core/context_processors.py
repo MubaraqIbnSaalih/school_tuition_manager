@@ -110,7 +110,7 @@ def workspace_context(request):
     )
 
     ordered_terms = get_ordered_terms(school=school)
-    current_term = get_current_term(school=school)
+    current_term = get_current_term(school=school, ordered=ordered_terms)
 
     bursary_enabled = bool(getattr(school, "enable_bursary_module", True)) if school else True
     academics_enabled = bool(getattr(school, "enable_academics_module", True)) if school else True

@@ -10,10 +10,13 @@ from django.db import transaction
 from django.db.models import Q
 from django.http import HttpResponse
 from django.views.decorators.cache import never_cache
+from django.views.decorators.gzip import gzip_page
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
+from .academic_batch import AcademicBatch
 from .academic_services import (
+    _detect_class_stage,
     build_class_broadsheet,
     build_cumulative_track_guidance,
     build_ss1_stream_placement_sheet,
@@ -30,7 +33,6 @@ from .academic_services import (
     can_view_subject_broadsheet,
     get_academic_role,
     get_assessment_scheme,
-    get_student_registered_subjects,
     get_user_academic_scope,
     grade_from_percentage,
     sync_compulsory_subjects_for_class,
@@ -79,7 +81,7 @@ def _get_selected_term(request, school: School | None) -> Term | None:
         match = next((t for t in ordered_terms if str(t.id) == str(term_id)), None)
         if match:
             return match
-    return get_current_term(school=school) if school else None
+    return get_current_term(school=school, ordered=ordered_terms) if school else None
 
 
 def _get_students_for_class_term(class_level: ClassLevel, term: Term) -> list[Student]:
@@ -89,13 +91,13 @@ def _get_students_for_class_term(class_level: ClassLevel, term: Term) -> list[St
             class_level=class_level,
             status=Student.STATUS_ACTIVE,
         )
-        .select_related("student")
+        .select_related("student__class_level")
         .order_by("student__first_name", "student__last_name")
     )
     if enrollments:
         return [e.student for e in enrollments]
     return list(
-        Student.objects.filter(class_level=class_level, status=Student.STATUS_ACTIVE).order_by(
+        Student.objects.filter(class_level=class_level, status=Student.STATUS_ACTIVE).select_related("class_level").order_by(
             "first_name", "last_name"
         )
     )
@@ -201,6 +203,7 @@ def academics_home(request):
 
 
 @login_required
+@gzip_page
 def academic_staff_hub(request):
     role = get_academic_role(request.user)
     if role not in (StaffProfile.ROLE_OWNER, StaffProfile.ROLE_REGISTRAR):
@@ -642,7 +645,7 @@ def academic_staff_hub(request):
 
     class_subjects = (
         ClassSubject.objects.filter(school=school)
-        .select_related("class_level", "subject", "term")
+        .select_related("class_level", "subject", "term__session")
         .order_by("class_level__name", "subject__name")
         if school
         else []
@@ -736,8 +739,8 @@ def academic_staff_hub(request):
         else:
             ss_qs = ss_qs.filter(term__isnull=True)
 
-        for ss in ss_qs:
-            student_subjects_map.setdefault(str(ss.student_id), []).append(ss.subject_id)
+        for student_id, subject_id in ss_qs.values_list("student_id", "subject_id"):
+            student_subjects_map.setdefault(str(student_id), []).append(subject_id)
 
     return render(
         request,
@@ -765,6 +768,7 @@ def academic_staff_hub(request):
 
 @login_required
 @require_academics_access
+@gzip_page
 def attendance_register(request):
     school = _get_school(request)
     ordered_terms = list(get_ordered_terms(school=school))
@@ -909,7 +913,7 @@ def attendance_register(request):
                 student__in=students,
                 term=selected_term,
                 date=selected_date,
-            )
+            ).select_related("recorded_by")
         }
         for st in students:
             rec = existing_map.get(st.id)
@@ -950,7 +954,6 @@ def attendance_register(request):
 
     manual_attendance_rows = []
     if selected_class and selected_term:
-        students = _get_students_for_class_term(selected_class, selected_term)
         manual_map = {item.student_id: item for item in TermAttendanceSummary.objects.filter(student__in=students, term=selected_term, report_period=period_code)}
         for st in students:
             item = manual_map.get(st.id)
@@ -979,6 +982,7 @@ def attendance_register(request):
 
 @login_required
 @require_academics_access
+@gzip_page
 def score_entry(request):
     school = _get_school(request)
     ordered_terms = list(get_ordered_terms(school=school))
@@ -1050,12 +1054,8 @@ def score_entry(request):
         class_obj: ClassLevel, subj_obj: Subject, term_obj: Term
     ) -> list[Student]:
         class_students = _get_students_for_class_term(class_obj, term_obj)
-        eligible = []
-        for st in class_students:
-            reg_subjects = get_student_registered_subjects(st, term=term_obj)
-            if reg_subjects.filter(id=subj_obj.id).exists():
-                eligible.append(st)
-        return eligible
+        batch = AcademicBatch(school, class_students, term_obj, current_only=True)
+        return [st for st in class_students if subj_obj.pk in batch.registered(st, term_obj)]
 
     if request.method == "POST":
         if not (selected_class and selected_subject and selected_term):
@@ -1134,7 +1134,7 @@ def score_entry(request):
                 student__in=students,
                 subject=selected_subject,
                 term=selected_term,
-            )
+            ).select_related("updated_by")
         }
         total_max = scheme.total_obtainable or Decimal("100.00")
         for st in students:
@@ -1232,19 +1232,12 @@ def academic_preview(request):
         class_subjects = _get_class_relevant_subjects(
             students, selected_term, school, class_level=selected_class
         )
+        batch = AcademicBatch(school, students, selected_term, current_only=True)
+        registrations = {st.pk: batch.registered(st, selected_term) for st in students}
         for subj in class_subjects:
-            eligible_students = [
-                st
-                for st in students
-                if get_student_registered_subjects(st, term=selected_term)
-                .filter(id=subj.id)
-                .exists()
-            ]
-            scores = list(
-                SubjectScore.objects.filter(
-                    student__in=eligible_students, subject=subj, term=selected_term
-                )
-            )
+            eligible_students = [sid for sid, subjects in registrations.items() if subj.pk in subjects]
+            scores = [sid for sid in eligible_students
+                      if subj.pk in batch.marks.get((sid, selected_term.pk), {})]
             subject_summary_rows.append(
                 {
                     "subject": subj,
@@ -1270,6 +1263,7 @@ def academic_preview(request):
 
 @login_required
 @require_academics_access
+@gzip_page
 def broadsheet_view(request):
     school = _get_school(request)
     ordered_terms = list(get_ordered_terms(school=school))
@@ -1632,7 +1626,7 @@ def student_transcript(request, student_id):
         ).distinct(),
         id=student_id,
     )
-    transcript = build_student_cumulative_transcript(student)
+    transcript = build_student_cumulative_transcript(student, for_display=True)
 
     return render(
         request,
@@ -1647,6 +1641,7 @@ def student_transcript(request, student_id):
 
 @login_required
 @require_academics_access
+@gzip_page
 def academic_intelligence(request):
     school = _get_school(request)
     term = _get_selected_term(request, school)
@@ -1673,7 +1668,7 @@ def academic_intelligence(request):
     if is_school_wide_view and school:
         students = list(Student.objects.filter(
             Q(class_level__school=school) | Q(guardian__school=school), status=Student.STATUS_ACTIVE
-        ).distinct().order_by("class_level__name", "first_name", "last_name"))
+        ).select_related("class_level").distinct().order_by("class_level__name", "first_name", "last_name"))
     else:
         students = _get_students_for_class_term(selected_class, term) if selected_class and term else []
     if scope["is_academic_admin"]:
@@ -1754,15 +1749,34 @@ def academic_intelligence(request):
         return redirect(f"{request.path}?term={term.id}&class_level={selected_class.id}")
 
     # Calculate only from completed assessment components; blanks are never treated as zero.
-    class_level_view = scope["is_academic_admin"] or scope["is_class_teacher"]
+    # A class teacher can also teach a subject in a different class.
+    class_level_view = scope["is_academic_admin"] or bool(
+        selected_class and selected_class.pk in scope["managed_class_ids"]
+    )
     allowed_subject_ids = {sid for cid, sid in pairs if selected_class and cid == selected_class.id}
     complete_count = incomplete_count = support_count = 0
     average_values = []
     subject_stats = {}
     student_analytics = []
     class_stats = {}
-    for student in students:
-        report = build_student_term_report(student, term)
+    def reports_for_scope():
+        # Bound memory for a whole school. No pupil or term data survives this request.
+        if term is None:
+            return
+        ordered = get_ordered_terms(school=school)
+        for start in range(0, len(students), 200):
+            group = students[start:start+200]
+            needs_history = class_level_view and any(
+                _detect_class_stage(st.class_level) == "JSS" for st in group
+            )
+            batch = AcademicBatch(school, group, term, terms=ordered, current_only=not needs_history)
+            for student in group:
+                yield student, build_student_term_report(
+                    student, term, batch=batch, purpose="intelligence",
+                    include_track_guidance=class_level_view,
+                )
+
+    for student, report in reports_for_scope():
         if not report:
             continue
         if class_level_view:
@@ -1948,6 +1962,7 @@ def _resolve_ss1_placement_context(request):
 
 
 @login_required
+@gzip_page
 def ss1_stream_placement(request):
     if not can_view_broadsheets_and_reports(request.user):
         messages.error(request, "You do not have permission to view SS 1 stream placement.")
